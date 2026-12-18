@@ -129,6 +129,7 @@ room-gradlePlugin = { module = "androidx.room:room-gradle-plugin", version.ref =
 android-application = { id = "com.android.application", version.ref = "androidGradlePlugin" }
 android-library = { id = "com.android.library", version.ref = "androidGradlePlugin" }
 android-lint = { id = "com.android.lint", version.ref = "androidGradlePlugin" }
+android-test = { id = "com.android.test", version.ref = "androidGradlePlugin" }
 compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
 detekt = { id = "dev.detekt", version.ref = "detekt" }
 hilt = { id = "com.google.dagger.hilt.android", version.ref = "hilt" }
@@ -148,6 +149,7 @@ chalkmate-android-library-compose = { id = "chalkmate.android.library.compose" }
 chalkmate-android-lint = { id = "chalkmate.android.lint" }
 chalkmate-android-room = { id = "chalkmate.android.room" }
 chalkmate-android-screenshot = { id = "chalkmate.android.screenshot" }
+chalkmate-android-test = { id = "chalkmate.android.test" }
 chalkmate-hilt = { id = "chalkmate.hilt" }
 chalkmate-jvm-library = { id = "chalkmate.jvm.library" }
 chalkmate-kotlin-serialization = { id = "chalkmate.kotlin.serialization" }

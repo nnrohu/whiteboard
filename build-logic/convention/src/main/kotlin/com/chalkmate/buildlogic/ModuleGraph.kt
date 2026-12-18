@@ -32,9 +32,14 @@ private val allowedDependencies: Map<String, Set<String>> = mapOf(
     ":core:testing" to setOf(":core:domain"),
     ":architecture-tests" to emptySet(),
     ":contracts" to emptySet(),
+    ":benchmarks" to setOf(":core:testing"),
+    ":e2e" to setOf(":core:testing"),
 )
 
 private val featureDependencies = setOf(":core:domain", ":core:ui", ":core:designsystem")
+
+/** `com.android.test` modules that target `:app` via `targetProjectPath` (`*TestedApks`). */
+private val testAppTargetModules = setOf(":benchmarks", ":e2e")
 
 /** Test source sets may also use the shared fakes. */
 private const val TESTING_MODULE = ":core:testing"
@@ -95,7 +100,13 @@ abstract class CheckModuleDependenciesTask : DefaultTask() {
         }
         val violations = declared.get().flatMap { (configuration, paths) ->
             val isTest = configuration.contains("test", ignoreCase = true)
-            val allowedHere = if (isTest) allowed.get() + TESTING_MODULE else allowed.get()
+            val allowsTestedApp = module in testAppTargetModules &&
+                (configuration == "testedApks" || configuration.endsWith("TestedApks"))
+            val allowedHere = buildSet {
+                addAll(allowed.get())
+                if (isTest) add(TESTING_MODULE)
+                if (allowsTestedApp) add(APP_MODULE)
+            }
             (paths - allowedHere).map { "$configuration -> $it" }
         }
         val summary = if (violations.isEmpty()) "OK" else violations.joinToString("\n")

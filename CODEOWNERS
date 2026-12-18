@@ -76,6 +76,7 @@ README.md                           @chalkmate/a10-docs
 **/src/test/                        @chalkmate/a7-qa
 **/src/androidTest/                 @chalkmate/a7-qa
 /benchmarks/                        @chalkmate/a7-qa
+/e2e/                               @chalkmate/a7-qa
 
 # --- Exceptions (must stay last) ---
 # Architecture and contract tests belong to A0, not A7.

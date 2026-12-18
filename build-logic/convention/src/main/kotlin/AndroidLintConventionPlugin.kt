@@ -1,6 +1,7 @@
 import com.android.build.api.dsl.ApplicationExtension
 import com.android.build.api.dsl.LibraryExtension
 import com.android.build.api.dsl.Lint
+import com.android.build.api.dsl.TestExtension
 import org.gradle.api.Plugin
 import org.gradle.api.Project
 import org.gradle.kotlin.dsl.apply
@@ -16,6 +17,9 @@ abstract class AndroidLintConventionPlugin : Plugin<Project> {
 
                 pluginManager.hasPlugin("com.android.library") ->
                     configure<LibraryExtension> { lint(Lint::configure) }
+
+                pluginManager.hasPlugin("com.android.test") ->
+                    configure<TestExtension> { lint(Lint::configure) }
 
                 else -> {
                     apply(plugin = "com.android.lint")

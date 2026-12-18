@@ -18,7 +18,7 @@ import org.jetbrains.kotlin.gradle.dsl.KotlinJvmProjectExtension
  * the `kotlin {}` extension it registers instead of applying org.jetbrains.kotlin.android.
  * https://developer.android.com/build/migrate-to-built-in-kotlin
  */
-internal fun Project.configureKotlinAndroid(commonExtension: CommonExtension) {
+internal fun Project.configureKotlinAndroid(commonExtension: CommonExtension, withUnitTests: Boolean = true) {
     commonExtension.apply {
         compileSdk = ChalkmateSdk.COMPILE
         defaultConfig.apply {
@@ -34,7 +34,7 @@ internal fun Project.configureKotlinAndroid(commonExtension: CommonExtension) {
     }
 
     configureKotlin<KotlinAndroidProjectExtension>()
-    configureUnitTests()
+    if (withUnitTests) configureUnitTests()
 
     dependencies {
         "coreLibraryDesugaring"(libs.findLibrary("android.desugarJdkLibs").get())

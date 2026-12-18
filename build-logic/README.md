@@ -17,6 +17,7 @@ Kotlin or lint themselves.
 | `chalkmate.android.lint` | applied by the plugins above | Android Lint for Android and JVM modules |
 | `chalkmate.android.room` | `core:data` | Room Gradle plugin (schema export), KSP, Room runtime and test helpers |
 | `chalkmate.android.screenshot` | UI/feature modules with screenshot tests | Roborazzi, Robolectric, JUnit 4, Compose UI test and accessibility checks |
+| `chalkmate.android.test` | `benchmarks`, `e2e` | `com.android.test`, SDK levels, Java 17, desugaring, lint, module graph check |
 | `chalkmate.kotlin.serialization` | `core:model` and serialization modules | `org.jetbrains.kotlin.plugin.serialization` and `kotlinx-serialization-json` |
 
 Shared values live in `com.chalkmate.buildlogic`: SDK levels in `ChalkmateSdk.kt`, Kotlin and test
