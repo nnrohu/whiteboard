@@ -1,0 +1,177 @@
+# Chalkmate architecture
+
+This page is the map every agent reads before touching code. It describes layers, modules and the
+rules CI enforces. The reasons behind the big choices are in the ADRs:
+
+- [ADR 0001: Clean Architecture with a multi-module layout](adr/0001-clean-architecture.md)
+- [ADR 0002: Canvas operations are the single write path](adr/0002-canvas-ops-as-single-write-path.md)
+- [ADR 0003: The app reaches cloud AI models only through our backend](adr/0003-ai-only-via-backend.md)
+
+Words in *italics* are defined in the [glossary](glossary.md).
+
+## One rule holds the design together
+
+Teachers and the AI change the board the same way: by producing versioned *canvas operations*
+(`CanvasOp`). A pen stroke, a tap on "Simplify" and an AI tool call all become records in the same
+append-only *op log*. Undo/redo, sync, offline saving and "added by AI" marking all come from that
+one path. The contract is [`contracts/canvas-ops.schema.json`](../contracts/canvas-ops.schema.json).
+
+## Layers
+
+Every dependency points inward, to the domain. UI and data both depend on the domain, never the
+reverse, and the domain depends on nothing but the model.
+
+```mermaid
+flowchart LR
+    subgraph UI
+        feature["feature:*"]
+        ui["core:ui"]
+        ds["core:designsystem"]
+    end
+    subgraph Domain["Domain (pure Kotlin)"]
+        domain["core:domain"]
+        model["core:model"]
+    end
+    subgraph Data
+        data["core:data"]
+        network["core:network"]
+        ai["core:ai"]
+    end
+    subgraph Platform
+        ink["core:ink"]
+        recognition["core:recognition"]
+    end
+    app["app (wiring)"]
+
+    feature --> domain
+    feature --> ui --> ds
+    ui --> model
+    domain --> model
+    data --> domain
+    data --> network --> model
+    ai --> domain
+    ai --> network
+    recognition --> domain
+    ink --> model
+    app --> feature
+    app --> data
+    app --> ai
+    app --> recognition
+    app --> ink
+```
+
+The app follows the [Android guide to app architecture](https://developer.android.com/topic/architecture):
+
+- **UI layer**: Compose screens are stateless. A ViewModel exposes `StateFlow<UiState>` and receives
+  events (unidirectional data flow).
+- **Domain layer**: one use case per action (`GenerateLessonUseCase`), plus the interfaces that
+  data and platform modules implement (`BoardRepository`, `AiProvider`, `StrokeRecognizer`,
+  `MathSolver`).
+- **Data layer**: repositories, the Room database and op log, sync workers and the backend client.
+
+Hilt binds implementations to domain interfaces in `app` (or in the implementing module's Hilt
+module). Feature code only ever sees the interface.
+
+## Modules
+
+| Module | Layer | Owns | May depend on |
+| --- | --- | --- | --- |
+| `core:model` | Domain (pure Kotlin) | Scene graph: `Board`, `Page`, `Element`, `Stroke`, `CanvasOp`, `Author` | Nothing |
+| `core:domain` | Domain (pure Kotlin) | Use cases + repository and service interfaces | `core:model` |
+| `core:data` | Data | Room database, op log, repositories, sync worker | `core:domain`, `core:model`, `core:network` |
+| `core:network` | Data | HTTP client, auth, streaming (SSE/WebSocket) to our backend | `core:model` |
+| `core:ink` | Platform | Jetpack Ink wrapper: live strokes, rendering, hit-testing | `core:model` |
+| `core:recognition` | Platform | ML Kit Digital Ink + typesetting; implements `StrokeRecognizer` | `core:domain` |
+| `core:ai` | Data | Agent client: board snapshot out, tool calls in, mapped to `CanvasOp`s; implements `AiProvider` | `core:domain`, `core:network` |
+| `core:designsystem` | UI | Compose theme (light/dark tokens), typography, components | Nothing app-specific |
+| `core:ui` | UI | Shared composables (page thumbnails, AI badge, mic button) | `core:designsystem`, `core:model` |
+| `core:testing` | Test | Fakes for every domain interface, test rules, fixture boards | `core:domain` |
+| `feature:home`, `feature:board`, `feature:autopilot`, `feature:present`, `feature:share`, `feature:settings` | UI | One screen family each: ViewModel + Compose UI + navigation entry | `core:domain`, `core:ui`, `core:designsystem` |
+| `app` | Wiring | Hilt graph, navigation host, build flavours | Everything |
+| `backend/agent-gateway` | Server | Auth, quotas, LLM orchestration, tool registry, safety filters | Own modules only |
+| `backend/tools` | Server | Maths solver, curriculum lookup, PDF export | Own modules only |
+| `contracts/` | Shared | JSON Schemas for `CanvasOp` and agent tool calls | Nothing |
+| `architecture-tests` | Test | Konsist tests for the rules on this page | Nothing (reads sources) |
+
+`core:domain` exposes `core:model` as an `api` dependency, so modules that depend on the domain see
+model types without declaring `core:model` themselves. Any module may use `core:testing` in its
+test source sets.
+
+## Dependency rules
+
+CI fails the build when any of these break:
+
+1. **Features never import other features.** They navigate through routes: a feature exposes its
+   navigation entry and takes lambdas for outgoing navigation (`onOpenBoard: (BoardId) -> Unit`);
+   `app` wires the lambdas to the navigation host.
+2. **`core:model` and `core:domain` are pure Kotlin.** They may import only the Kotlin standard
+   library, `kotlinx.coroutines`, `kotlinx.serialization` and `javax.inject`. No `android.*`,
+   `androidx.*`, Google Play services or other third-party SDKs.
+3. **One module per technology.** Only `core:data` imports Room; only `core:network` imports HTTP
+   clients; only `core:ink` imports the Jetpack Ink API; only `core:recognition` imports ML Kit.
+4. **Public API lives in an `api` package.** A module's types meant for other modules live in
+   `com.chalkmate.<core|feature>.<module>.api`. Everything else is `internal`. A module may import
+   another module's code only from its `api` package. `core:model` and `core:designsystem` are
+   exempt: their whole surface is public API.
+5. **Gradle module graph matches the table above.** A `project(...)` dependency that is not in the
+   "May depend on" column fails the build.
+
+Rules 1-4 are [Konsist](https://docs.konsist.lemonappdev.com/) tests in `architecture-tests`. Rule 5
+is a Gradle check in `build-logic`. Both run in `./gradlew check`.
+
+## Packages
+
+| Module | Root package |
+| --- | --- |
+| `app` | `com.chalkmate.app` |
+| `core:<name>` | `com.chalkmate.core.<name>` |
+| `feature:<name>` | `com.chalkmate.feature.<name>` |
+
+## Build setup
+
+The Gradle build copies the [Now in Android](https://github.com/android/nowinandroid) layout:
+
+- `build-logic/` holds convention plugins (`chalkmate.android.library`, `chalkmate.android.feature`,
+  `chalkmate.jvm.library`, `chalkmate.hilt`, ...). A module's `build.gradle.kts` applies one or two
+  of these and lists its dependencies; it never configures SDK levels, Kotlin options or lint itself.
+- `gradle/libs.versions.toml` is the only place versions are declared.
+- Kotlin warnings, including deprecations, are errors.
+
+## AI and the backend
+
+The app never holds model API keys. Cloud model calls go through `backend/agent-gateway`, which
+owns auth, quotas, prompts, safety filters and provider choice (see ADR 0003). The agent reads a
+*board snapshot* and can only answer with *tool calls*. `core:ai` validates every tool call against
+the schema in `contracts/` and maps it to `CanvasOp`s before anything touches the board.
+
+```mermaid
+sequenceDiagram
+    participant T as Teacher
+    participant VM as BoardViewModel
+    participant UC as Use case (core:domain)
+    participant AI as core:ai
+    participant GW as agent-gateway
+    participant Log as Op log (core:data)
+    T->>VM: "Explain photosynthesis"
+    VM->>UC: generate(board, prompt)
+    UC->>AI: AiProvider.run(snapshot, prompt)
+    AI->>GW: snapshot + prompt (TLS, user token)
+    GW-->>AI: tool calls (streamed)
+    AI->>AI: validate against contracts/, map to CanvasOps
+    AI-->>UC: CanvasOps (author = ai)
+    UC->>Log: append ops
+    Log-->>VM: board state updates
+```
+
+## Open decisions
+
+These are product-owner decisions from the Day-1 checklist. Until they are recorded in an ADR, the
+scaffold uses the defaults below and nothing depends on them yet.
+
+| Decision | Scaffold default | Why |
+| --- | --- | --- |
+| Minimum SDK | 24 | Floor set by Compose UI 1.13; Jetpack Ink needs 23 |
+| HTTP client | None added yet | Ktor or Retrofit: decide before `core:network` work starts |
+| Backend language | None added yet | Kotlin/Ktor or Python/FastAPI |
+| First AI provider and cost cap | None | Needed before `core:ai` work starts |
+| Application ID | `com.advik.whiteboard` | Change before the first Play upload if needed |

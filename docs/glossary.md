@@ -1,0 +1,59 @@
+# Glossary
+
+Use these words, with these meanings, in code, specs, issues and PRs. If you need a new term, add it
+here in the same PR.
+
+## Board content
+
+| Term | Meaning | In code |
+| --- | --- | --- |
+| **Board** | One teacher's whiteboard document: an ordered list of pages. A lesson usually lives on one board. | `Board`, id prefix `b_` |
+| **Page** | One screen-sized canvas inside a board, with a background (plain, ruled, grid, dots). | `Page`, id prefix `p_` |
+| **Element** | Anything placed on a page: a stroke, text, shape, equation or image. Has an id, a kind and bounds. | `Element`, id prefix `e_` |
+| **Stroke** | Freehand ink: a list of points (position, pressure, time) drawn with a brush. | `Stroke` |
+| **Bounds** | An element's axis-aligned box on the page, in page units: `x`, `y`, `w`, `h`. | `Bounds` |
+| **Page units** | The page's own coordinate space, independent of screen size and zoom. A page is 1600 x 900 units at 16:9. | |
+| **Design token** | A named style value such as `ink.primary`, resolved to a real colour by the current theme (light or dark). Elements store tokens, never raw colours. | `core:designsystem` |
+| **Scene graph** | The in-memory tree Board → Page → Element that the canvas renders. | `core:model` |
+
+## Changing the board
+
+| Term | Meaning | In code |
+| --- | --- | --- |
+| **CanvasOp** (canvas operation, op) | One change to a board, such as `add_element` or `update_element`. The only way anything changes a board. Defined in `contracts/canvas-ops.schema.json`. | `CanvasOp` |
+| **Op log** | The append-only list of every `CanvasOp` applied to a board. The board's state is the result of replaying it. | `core:data` |
+| **Author** | Who produced an op: a `teacher`, the `ai` (with its run id) or the `system` (migrations, imports). Drives "added by AI" marking. | `Author` |
+| **Undo / redo** | Appending the inverse op (undo) or re-appending the original (redo). Ops are never deleted from the log. | |
+| **Contract version** | The `schemaVersion` carried by every op (`1.0`). Minor = backwards-compatible addition; major = breaking change with an ADR. | `schemaVersion` |
+
+## AI
+
+| Term | Meaning | In code |
+| --- | --- | --- |
+| **Agent** | The AI model plus our orchestration in `backend/agent-gateway`, acting on a teacher's request. Not to be confused with an *agent role*. | |
+| **Run** | One agent request from start to finish ("explain photosynthesis on page 3"). Every op it produces carries its run id. | `runId`, prefix `run_` |
+| **Tool** | A named action the agent may request, such as `add_element`, `create_page`, `insert_equation` or `create_quiz`. Each has a JSON Schema in `contracts/`. | `CanvasTool`, `ToolRegistry` |
+| **Tool call** | One request from the agent to use a tool, with arguments. The app validates it against the schema and maps it to one or more ops. | |
+| **Board snapshot** | What the agent sees: a rendered image of the page plus a JSON description of its elements. The agent never reads the database. | |
+| **AI provider** | Something that runs a model: our backend (cloud models) or on-device Gemini Nano. All implement `AiProvider`. | `AiProvider` |
+| **Autopilot** | The feature where the AI plans and draws a whole lesson for the teacher to review before presenting. | `feature:autopilot` |
+
+## Product
+
+| Term | Meaning |
+| --- | --- |
+| **Teacher** | The app's user. The MVP has no student accounts. |
+| **Present mode** | Full-screen board for projecting to a class, without editing chrome. `feature:present`. |
+| **Share** | Exporting a board (PDF, image, link) for students. `feature:share`. |
+
+## How we work
+
+| Term | Meaning |
+| --- | --- |
+| **Agent role** | One of A0-A10 in [the plan](plan.md#3-agent-team): a fixed job with owned paths (see `CODEOWNERS`). |
+| **Spec** | `docs/specs/<feature>.md`: user goal, screens, acceptance criteria, out of scope. Approved by the product owner before any code. |
+| **ADR** | Architecture Decision Record in `docs/adr/`: one significant decision, its context and the options we rejected. |
+| **Use case** | One domain action in `core:domain`, such as `GenerateLessonUseCase`. Does one thing. |
+| **Repository** | A domain interface for reading and writing data (`BoardRepository`), implemented in `core:data`. |
+| **Fake** | A simple working implementation of a domain interface for tests, in `core:testing`. Preferred over mocks. |
+| **Convention plugin** | A Gradle plugin in `build-logic/` that holds shared build setup, such as `chalkmate.android.feature`. |

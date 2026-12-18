@@ -1,0 +1,21 @@
+# Architecture Decision Records
+
+Each significant decision gets one numbered file here, following
+[adr.github.io](https://adr.github.io/). ADRs stop agents from re-proposing rejected options, so
+always list what was considered and why it lost.
+
+| # | Title | Status |
+| --- | --- | --- |
+| [0001](0001-clean-architecture.md) | Clean Architecture with a multi-module layout | Accepted |
+| [0002](0002-canvas-ops-as-single-write-path.md) | Canvas operations are the single write path | Accepted |
+| [0003](0003-ai-only-via-backend.md) | The app reaches cloud AI models only through our backend | Accepted |
+
+## Process
+
+1. Copy [template.md](template.md) to `NNNN-short-title.md` with the next free number.
+2. Open a PR with status "Proposed". A0 reviews; the product owner merges.
+3. Merging to `main` accepts the ADR: set its status to "Accepted" in the same PR before merge.
+4. Never edit the decision of an accepted ADR. Write a new ADR that supersedes it and set the old
+   one's status to "Superseded by NNNN".
+
+Every change to a contract in `contracts/` needs an ADR.
