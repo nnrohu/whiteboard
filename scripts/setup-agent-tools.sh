@@ -90,7 +90,12 @@ fi
 info "Android skills"
 if command -v android >/dev/null 2>&1; then
   if $CHECK_ONLY; then
-    android skills list --agent=claude-code,codex,github-copilot 2>/dev/null | grep -E '^[a-z0-9-]+$' || true
+    skills=$(android skills list --agent=claude-code,codex,github-copilot 2>/dev/null | grep -E '^[a-z0-9-]+$' || true)
+    if [[ -n "$skills" ]]; then
+      printf '%s\n' "$skills"
+    else
+      fail "No Android skills installed. Run scripts/setup-agent-tools.sh without --check."
+    fi
     warn "--check cannot tell whether installed skills are current; run without --check, or ask the user to."
   else
     android skills add --all
