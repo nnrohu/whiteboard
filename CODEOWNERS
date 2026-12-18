@@ -1,0 +1,85 @@
+# Chalkmate CODEOWNERS: every path maps to exactly one agent role (docs/plan.md, section 3).
+#
+# Each role is a GitHub team in the Chalkmate organisation. Create these teams when the
+# organisation exists (Day-1 checklist), or replace the handles here in one PR:
+#   @chalkmate/product-owner   You: specs, final approval of every merge
+#   @chalkmate/a0-architect    A0  @chalkmate/a1-design-system  A1  @chalkmate/a2-canvas-ink    A2
+#   @chalkmate/a3-recognition  A3  @chalkmate/a4-ai-runtime     A4  @chalkmate/a5-feature-builder A5
+#   @chalkmate/a6-data-sync    A6  @chalkmate/a7-qa             A7  @chalkmate/a8-devops         A8
+#   @chalkmate/a9-security     A9  @chalkmate/a10-docs          A10
+#
+# GitHub uses the LAST matching pattern, so general rules come first and exceptions last.
+# Need a change in a path you don't own? Open an issue for its owner instead of editing it.
+
+# Default: anything not listed below needs the product owner.
+*                                   @chalkmate/product-owner
+
+# --- A0 Architect: boundaries, build logic, contracts, wiring ---
+/build-logic/                       @chalkmate/a0-architect
+/app/                             @chalkmate/a0-architect
+/settings.gradle.kts                @chalkmate/a0-architect
+/build.gradle.kts                   @chalkmate/a0-architect
+/gradle/libs.versions.toml          @chalkmate/a0-architect
+
+# --- A1 Design system ---
+/core/designsystem/                 @chalkmate/a1-design-system
+/core/ui/                           @chalkmate/a1-design-system
+
+# --- A2 Canvas and ink ---
+/core/model/                        @chalkmate/a2-canvas-ink
+/core/ink/                          @chalkmate/a2-canvas-ink
+/feature/board/                     @chalkmate/a2-canvas-ink
+
+# --- A3 Recognition ---
+/core/recognition/                  @chalkmate/a3-recognition
+
+# --- A4 AI runtime ---
+/core/ai/                           @chalkmate/a4-ai-runtime
+/backend/agent-gateway/             @chalkmate/a4-ai-runtime
+/backend/tools/                     @chalkmate/a4-ai-runtime
+
+# --- A5 Feature builder (one instance per feature) ---
+/feature/home/                      @chalkmate/a5-feature-builder
+/feature/autopilot/                 @chalkmate/a5-feature-builder
+/feature/present/                   @chalkmate/a5-feature-builder
+/feature/share/                     @chalkmate/a5-feature-builder
+/feature/settings/                  @chalkmate/a5-feature-builder
+
+# --- A6 Data and sync ---
+/core/data/                         @chalkmate/a6-data-sync
+/core/network/                      @chalkmate/a6-data-sync
+
+# --- A8 DevOps and release: CI, Gradle wrapper, static analysis, dependency updates ---
+/.github/                           @chalkmate/a8-devops
+/gradle/wrapper/                    @chalkmate/a8-devops
+/gradlew                            @chalkmate/a8-devops
+/gradlew.bat                        @chalkmate/a8-devops
+/gradle.properties                  @chalkmate/a8-devops
+/config/                            @chalkmate/a8-devops
+/scripts/                           @chalkmate/a8-devops
+/renovate.json                      @chalkmate/a8-devops
+/.editorconfig                      @chalkmate/a8-devops
+
+# --- A10 Docs keeper: agent instructions, READMEs, docs (except ADRs, specs, security) ---
+/AGENTS.md                          @chalkmate/a10-docs
+/CLAUDE.md                          @chalkmate/a10-docs
+/CODEOWNERS                         @chalkmate/a10-docs
+/docs/                              @chalkmate/a10-docs
+README.md                           @chalkmate/a10-docs
+/.github/ISSUE_TEMPLATE/            @chalkmate/a10-docs
+/.github/PULL_REQUEST_TEMPLATE.md   @chalkmate/a10-docs
+
+# --- A7 QA: all tests, fakes and benchmarks (overrides module owners for test code) ---
+/core/testing/                      @chalkmate/a7-qa
+**/src/test/                        @chalkmate/a7-qa
+**/src/androidTest/                 @chalkmate/a7-qa
+/benchmarks/                        @chalkmate/a7-qa
+
+# --- Exceptions (must stay last) ---
+# Architecture and contract tests belong to A0, not A7.
+/architecture-tests/                @chalkmate/a0-architect
+/contracts/                         @chalkmate/a0-architect
+/docs/adr/                          @chalkmate/a0-architect
+/docs/specs/                        @chalkmate/product-owner
+/docs/security/                     @chalkmate/a9-security
+/docs/plan.md                       @chalkmate/product-owner
