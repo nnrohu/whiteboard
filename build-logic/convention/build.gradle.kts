@@ -28,8 +28,11 @@ dependencies {
     compileOnly(libs.compose.gradlePlugin)
     compileOnly(libs.detekt.gradlePlugin)
     compileOnly(libs.kotlin.gradlePlugin)
+    compileOnly(libs.kotlin.serialization.gradlePlugin)
     compileOnly(libs.ksp.gradlePlugin)
     compileOnly(libs.ktlint.gradlePlugin)
+    compileOnly(libs.roborazzi.gradlePlugin)
+    compileOnly(libs.room.gradlePlugin)
 }
 
 // Same static analysis as the app modules (StaticAnalysis.kt). The root `check` runs it.
@@ -76,6 +79,14 @@ gradlePlugin {
             id = libs.plugins.chalkmate.android.lint.get().pluginId
             implementationClass = "AndroidLintConventionPlugin"
         }
+        register("androidRoom") {
+            id = libs.plugins.chalkmate.android.room.get().pluginId
+            implementationClass = "AndroidRoomConventionPlugin"
+        }
+        register("androidScreenshot") {
+            id = libs.plugins.chalkmate.android.screenshot.get().pluginId
+            implementationClass = "AndroidScreenshotConventionPlugin"
+        }
         register("hilt") {
             id = libs.plugins.chalkmate.hilt.get().pluginId
             implementationClass = "HiltConventionPlugin"
@@ -83,6 +94,10 @@ gradlePlugin {
         register("jvmLibrary") {
             id = libs.plugins.chalkmate.jvm.library.get().pluginId
             implementationClass = "JvmLibraryConventionPlugin"
+        }
+        register("kotlinSerialization") {
+            id = libs.plugins.chalkmate.kotlin.serialization.get().pluginId
+            implementationClass = "KotlinSerializationConventionPlugin"
         }
     }
 }
