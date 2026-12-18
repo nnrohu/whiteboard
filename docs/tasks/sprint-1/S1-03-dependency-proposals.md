@@ -23,7 +23,7 @@ None
 - In: Decide how ULIDs are generated. Whatever is chosen must pass ARCH-002: either kotlin.* only in core:model (kotlin.random plus kotlin.time, behind an injectable clock and random source), or a library-backed generator behind a core:domain interface implemented outside core:model
 - In: Test infrastructure the sprint-1 tests need: androidx.test runner, core, ext-junit and rules; UI Automator; the Room Gradle plugin (schema export); Robolectric and JUnit 4 with the vintage engine only if the chosen screenshot library needs them (with the build-logic change to run both engines); hilt-android-testing if used; a navigation library only if S1-19 needs one
 - In: Before this task closes, A6 records the storage choice for the teacher id and session settings (Room or DataStore) here
-- In: Every version must work with the pinned toolchain: AGP 9.2.1, Kotlin 2.4.21, compileSdk 37.0, minSdk 24 (check AAR metadata and the Kotlin metadata version)
+- In: Every version must work with the pinned toolchain in gradle/libs.versions.toml and ChalkmateSdk (AGP, Kotlin, compileSdk, minSdk 24) as it is on main when the PR opens; check AAR metadata and the Kotlin metadata version
 - In: May be split into one PR per library
 - Out: Using the libraries in feature code
 
