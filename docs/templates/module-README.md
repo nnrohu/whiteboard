@@ -8,7 +8,8 @@
 One or two sentences: what this module is for and what it is not for.
 
 ## Public API
-Types other modules may use, all in `com.chalkmate.<core|feature>.<module>.api`.
+Types other modules may use, all in `com.chalkmate.<core|feature>.<module>.api`. A10 adds each type here when
+the module owner's PR that adds it merges.
 
 | Type | What it does |
 | --- | --- |

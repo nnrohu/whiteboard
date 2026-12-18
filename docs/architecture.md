@@ -108,7 +108,8 @@ CI fails the build when any of these break:
    library, `kotlinx.coroutines`, `kotlinx.serialization` and `javax.inject`. No `android.*`,
    `androidx.*`, Google Play services or other third-party SDKs.
 3. **One module per technology.** Only `core:data` imports Room; only `core:network` imports HTTP
-   clients; only `core:ink` imports the Jetpack Ink API; only `core:recognition` imports ML Kit.
+   clients; only `core:ink` imports the Jetpack Ink API; only `core:recognition` imports ML Kit
+   Digital Ink; only `core:ai` imports on-device AI APIs such as ML Kit GenAI (Gemini Nano).
 4. **Public API lives in an `api` package.** A module's types meant for other modules live in
    `com.chalkmate.<core|feature>.<module>.api`. Everything else is `internal`. A module may import
    another module's code only from its `api` package. `core:model` and `core:designsystem` are

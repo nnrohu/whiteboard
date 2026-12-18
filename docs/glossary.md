@@ -22,7 +22,7 @@ here in the same PR.
 | --- | --- | --- |
 | **CanvasOp** (canvas operation, op) | One change to a board, such as `add_element` or `update_element`. The only way anything changes a board. Defined in `contracts/canvas-ops.schema.json`. | `CanvasOp` |
 | **Op log** | The append-only list of every `CanvasOp` applied to a board. The board's state is the result of replaying it. | `core:data` |
-| **Author** | Who produced an op: a `teacher`, the `ai` (with its run id) or the `system` (migrations, imports). Drives "added by AI" marking. | `Author` |
+| **Author** | Who produced an op: a `teacher`, the `ai` (with its run id) or the `system` (migration, import or template). Drives "added by AI" marking. | `Author` |
 | **Undo / redo** | Appending the inverse op (undo) or re-appending the original (redo). Ops are never deleted from the log. | |
 | **Contract version** | The `schemaVersion` carried by every op (`1.0`). Minor = backwards-compatible addition; major = breaking change with an ADR. | `schemaVersion` |
 

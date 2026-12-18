@@ -22,7 +22,8 @@ quotas, cost caps or safety filters for content shown to children.
 4. In the app, `core:ai` implements the domain interface `AiProvider`. Feature code never knows
    which model or provider is behind it.
 5. On-device models (for example Gemini Nano through ML Kit) are allowed in the app, because they
-   need no key and no network. They also implement `AiProvider`.
+   need no key and no network. They also implement `AiProvider` and live in `core:ai` (ML Kit
+   GenAI is the only ML Kit API allowed outside `core:recognition`).
 6. Anything returned by the gateway is treated as untrusted input: `core:ai` validates every tool
    call against the schemas in `contracts/` before it becomes a `CanvasOp` (see ADR 0002).
 

@@ -15,8 +15,10 @@
 *                                   @chalkmate/product-owner
 
 # --- A0 Architect: boundaries, build logic, contracts, wiring ---
+# core:domain holds the interfaces every module depends on; new interfaces go "contract first" (plan, section 5).
 /build-logic/                       @chalkmate/a0-architect
-/app/                             @chalkmate/a0-architect
+/app/                               @chalkmate/a0-architect
+/core/domain/                       @chalkmate/a0-architect
 /settings.gradle.kts                @chalkmate/a0-architect
 /build.gradle.kts                   @chalkmate/a0-architect
 /gradle/libs.versions.toml          @chalkmate/a0-architect
@@ -83,3 +85,5 @@ README.md                           @chalkmate/a10-docs
 /docs/specs/                        @chalkmate/product-owner
 /docs/security/                     @chalkmate/a9-security
 /docs/plan.md                       @chalkmate/product-owner
+# Every README.md stays with A10, even inside directories owned by A0 or A7.
+README.md                           @chalkmate/a10-docs
