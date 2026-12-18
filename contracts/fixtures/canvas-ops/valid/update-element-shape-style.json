@@ -1,0 +1,19 @@
+{
+  "schemaVersion": "1.0",
+  "opId": "01J9ZQ4X7M2K8B3N5P6R7S8TB3",
+  "boardId": "b_42",
+  "pageId": "p_3",
+  "author": {
+    "kind": "teacher",
+    "userId": "u_7"
+  },
+  "type": "update_element",
+  "elementId": "e_90",
+  "changes": {
+    "style": {
+      "stroke": "ink.secondary",
+      "strokeWidth": 2
+    }
+  },
+  "createdAt": "2026-12-18T09:00:10Z"
+}

@@ -21,9 +21,10 @@
       "enum": ["add_element", "update_element", "remove_element", "create_page", "remove_page"]
     },
     "createdAt": {
-      "description": "When the op was created, RFC 3339 UTC.",
+      "description": "When the op was created: RFC 3339 in UTC, with a capital T and Z (for example Instant.toString()).",
       "type": "string",
-      "format": "date-time"
+      "format": "date-time",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,9})?Z$"
     },
     "revertsOpId": {
       "description": "Set on an op appended by undo: the opId of the op it reverts.",
@@ -76,9 +77,9 @@
 
   "$defs": {
     "ulid": {
-      "description": "ULID: 26 characters, Crockford base32, time-sortable.",
+      "description": "ULID: 26 characters, Crockford base32, time-sortable. 128 bits, so the first character is 0 to 7.",
       "type": "string",
-      "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$"
+      "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$"
     },
     "boardId": { "type": "string", "pattern": "^b_[A-Za-z0-9]{1,40}$" },
     "pageId": { "type": "string", "pattern": "^p_[A-Za-z0-9]{1,40}$" },
