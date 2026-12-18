@@ -1,0 +1,106 @@
+package com.chalkmate.core.designsystem
+
+import androidx.compose.runtime.Immutable
+import androidx.compose.ui.graphics.Color
+
+/**
+ * Board surface and chrome tokens outside Material's [ColorScheme].
+ */
+@Immutable
+data class ChalkmateBoardColors(
+    val page: Color,
+    val surround: Color,
+    val pageEdge: Color,
+    val toolbarSurface: Color,
+    val selectionIndicator: Color,
+    val swatchOutline: Color,
+)
+
+/**
+ * Theme-resolved placeholder colour tokens for the Chalkmate board (`S1-05`).
+ *
+ * Stroke tokens ([inkColors], [highlightColors]) are opaque (`alpha = 1f`) per ADR 0007 and are
+ * independent of UI chrome tokens in [ChalkmateTheme]'s Material `ColorScheme`.
+ */
+@Immutable
+data class ChalkmateColors(
+    val isDark: Boolean,
+    val board: ChalkmateBoardColors,
+    val inkColors: Map<String, Color>,
+    val highlightColors: Map<String, Color>,
+) {
+    /** Complete token-to-colour map for all Sprint 1 pen and highlighter tokens. */
+    val strokeColors: Map<String, Color> = inkColors + highlightColors
+
+    val inkDefault: Color get() = inkColors.getValue(ChalkmateStrokeTokens.INK_DEFAULT)
+    val inkBlue: Color get() = inkColors.getValue(ChalkmateStrokeTokens.INK_BLUE)
+    val inkRed: Color get() = inkColors.getValue(ChalkmateStrokeTokens.INK_RED)
+    val inkGreen: Color get() = inkColors.getValue(ChalkmateStrokeTokens.INK_GREEN)
+    val inkOrange: Color get() = inkColors.getValue(ChalkmateStrokeTokens.INK_ORANGE)
+
+    val highlightYellow: Color get() = highlightColors.getValue(ChalkmateStrokeTokens.HIGHLIGHT_YELLOW)
+    val highlightGreen: Color get() = highlightColors.getValue(ChalkmateStrokeTokens.HIGHLIGHT_GREEN)
+    val highlightPink: Color get() = highlightColors.getValue(ChalkmateStrokeTokens.HIGHLIGHT_PINK)
+
+    /**
+     * Resolves any stroke [token] to its theme [Color], falling back without throwing to
+     * [highlightYellow] for unknown `highlight.*` or [inkDefault] for unknown `ink.*` and others.
+     */
+    fun strokeColor(token: String): Color = strokeColors[ChalkmateStrokeTokens.resolveOrFallback(token)] ?: inkDefault
+
+    /** Resolves a pen [token], falling back to [inkDefault] if unknown. */
+    fun penColor(token: String): Color = inkColors[token] ?: inkDefault
+
+    /** Resolves a highlighter [token], falling back to [highlightYellow] if unknown. */
+    fun highlighterColor(token: String): Color = highlightColors[token] ?: highlightYellow
+}
+
+/** Light-theme placeholder board and stroke tokens (`BlendMode.Modulate` highlighters). */
+val LightChalkmateColors: ChalkmateColors = ChalkmateColors(
+    isDark = false,
+    board = ChalkmateBoardColors(
+        page = Color(0xFFFFFFFF),
+        surround = Color(0xFFF3F5F9),
+        pageEdge = Color(0xFF7B8494),
+        toolbarSurface = Color(0xFFFFFFFF),
+        selectionIndicator = Color(0xFF111827),
+        swatchOutline = Color(0xFF7C8594),
+    ),
+    inkColors = mapOf(
+        ChalkmateStrokeTokens.INK_DEFAULT to Color(0xFF111827),
+        ChalkmateStrokeTokens.INK_BLUE to Color(0xFF1D4ED8),
+        ChalkmateStrokeTokens.INK_RED to Color(0xFFB91C1C),
+        ChalkmateStrokeTokens.INK_GREEN to Color(0xFF15803D),
+        ChalkmateStrokeTokens.INK_ORANGE to Color(0xFFC2570C),
+    ),
+    highlightColors = mapOf(
+        ChalkmateStrokeTokens.HIGHLIGHT_YELLOW to Color(0xFFFEF08A),
+        ChalkmateStrokeTokens.HIGHLIGHT_GREEN to Color(0xFFBBF7D0),
+        ChalkmateStrokeTokens.HIGHLIGHT_PINK to Color(0xFFFBCFE8),
+    ),
+)
+
+/** Dark-theme placeholder board and stroke tokens (`BlendMode.Screen` highlighters). */
+val DarkChalkmateColors: ChalkmateColors = ChalkmateColors(
+    isDark = true,
+    board = ChalkmateBoardColors(
+        page = Color(0xFF1B2230),
+        surround = Color(0xFF0B0F17),
+        pageEdge = Color(0xFF64748B),
+        toolbarSurface = Color(0xFF151B26),
+        selectionIndicator = Color(0xFFF1F5F9),
+        swatchOutline = Color(0xFF64748B),
+    ),
+    inkColors = mapOf(
+        ChalkmateStrokeTokens.INK_DEFAULT to Color(0xFFF1F5F9),
+        ChalkmateStrokeTokens.INK_BLUE to Color(0xFF60A5FA),
+        ChalkmateStrokeTokens.INK_RED to Color(0xFFF87171),
+        ChalkmateStrokeTokens.INK_GREEN to Color(0xFF4ADE80),
+        ChalkmateStrokeTokens.INK_ORANGE to Color(0xFFFB923C),
+    ),
+    highlightColors = mapOf(
+        ChalkmateStrokeTokens.HIGHLIGHT_YELLOW to Color(0xFF503B00),
+        ChalkmateStrokeTokens.HIGHLIGHT_GREEN to Color(0xFF0E4E2E),
+        ChalkmateStrokeTokens.HIGHLIGHT_PINK to Color(0xFF6A1E44),
+    ),
+)
