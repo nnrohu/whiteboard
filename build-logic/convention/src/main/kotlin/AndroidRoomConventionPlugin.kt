@@ -14,7 +14,7 @@ abstract class AndroidRoomConventionPlugin : Plugin<Project> {
             apply(plugin = "androidx.room")
 
             extensions.configure<RoomExtension> {
-                schemaDirectory("$projectDir/schemas")
+                schemaDirectory(layout.projectDirectory.dir("schemas"))
             }
 
             dependencies {

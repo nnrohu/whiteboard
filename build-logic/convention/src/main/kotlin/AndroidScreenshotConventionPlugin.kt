@@ -1,4 +1,4 @@
-import com.android.build.api.dsl.LibraryExtension
+import com.android.build.api.dsl.CommonExtension
 import com.chalkmate.buildlogic.libs
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import io.github.takahirom.roborazzi.RoborazziExtension
@@ -19,7 +19,7 @@ abstract class AndroidScreenshotConventionPlugin : Plugin<Project> {
         with(target) {
             apply(plugin = "io.github.takahirom.roborazzi")
 
-            extensions.configure<LibraryExtension> {
+            extensions.configure<CommonExtension> {
                 testOptions.unitTests.isIncludeAndroidResources = true
             }
 
@@ -30,6 +30,9 @@ abstract class AndroidScreenshotConventionPlugin : Plugin<Project> {
             }
 
             dependencies {
+                val composeBom = platform(libs.findLibrary("androidx.compose.bom").get())
+                "testImplementation"(composeBom)
+                "debugImplementation"(composeBom)
                 "testImplementation"(libs.findLibrary("roborazzi").get())
                 "testImplementation"(libs.findLibrary("roborazzi.compose").get())
                 "testImplementation"(libs.findLibrary("roborazzi.junit.rule").get())
