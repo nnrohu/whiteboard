@@ -118,7 +118,8 @@ CI fails the build when any of these break:
    "May depend on" column fails the build.
 
 Rules 1-4 are [Konsist](https://docs.konsist.lemonappdev.com/) tests in `architecture-tests`. Rule 5
-is a Gradle check in `build-logic`. Both run in `./gradlew check`.
+is a Gradle check in `build-logic`; test ARCH-006 makes sure every module applies the convention
+plugins that add it. All of them run in `./gradlew check`.
 
 ## Packages
 

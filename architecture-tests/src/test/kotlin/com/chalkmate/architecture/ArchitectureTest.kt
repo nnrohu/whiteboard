@@ -66,7 +66,7 @@ class ArchitectureTest {
         production.assertTrue(
             rule = KoRule(
                 id = "ARCH-003",
-                title = "Only the owning module imports Room, HTTP clients, Jetpack Ink or ML Kit.",
+                title = "Only the owning module imports Room, HTTP clients, Jetpack Ink or an ML Kit API.",
                 reason = "Swapping or upgrading a technology must touch one module, owned by one role.",
                 description = TECHNOLOGY_OWNERS.entries.joinToString("; ") { (prefix, module) -> "$prefix -> $module" },
                 howToFix = "Call an interface from core:domain; the owning module implements it.",
@@ -147,7 +147,8 @@ class ArchitectureTest {
             "okhttp3." to "core/network",
             "retrofit2." to "core/network",
             "androidx.ink." to "core/ink",
-            "com.google.mlkit." to "core/recognition",
+            "com.google.mlkit.vision.digitalink." to "core/recognition",
+            "com.google.mlkit.genai." to "core/ai",
         )
 
         val API_EXEMPT = setOf("core/model", "core/designsystem")
