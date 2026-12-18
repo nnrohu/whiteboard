@@ -20,7 +20,11 @@ import org.jetbrains.kotlin.gradle.dsl.KotlinJvmProjectExtension
  */
 internal fun Project.configureKotlinAndroid(commonExtension: CommonExtension) {
     commonExtension.apply {
-        compileSdk = ChalkmateSdk.COMPILE
+        compileSdk {
+            version = release(ChalkmateSdk.COMPILE) {
+                minorApiLevel = ChalkmateSdk.COMPILE_MINOR
+            }
+        }
         defaultConfig.apply {
             minSdk = ChalkmateSdk.MIN
         }

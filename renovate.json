@@ -13,7 +13,7 @@
   "minimumReleaseAge": "3 days",
   "packageRules": [
     {
-      "description": "AGP and its plugins move together. Matched by depName: for catalog plugins Renovate's packageName is '<id>:<id>.gradle.plugin'. PINNED to what Android Studio 2025.3 supports; remove allowedVersions after the Studio upgrade (docs/architecture.md#open-decisions).",
+      "description": "AGP and its plugins move together. Matched by depName: for catalog plugins Renovate's packageName is '<id>:<id>.gradle.plugin'. PINNED to what Android Studio 2026.2 supports (AGP 7.1-9.5); raise or remove allowedVersions after the Studio upgrade (docs/architecture.md#open-decisions).",
       "groupName": "Android Gradle plugin",
       "matchDepNames": [
         "com.android.application",
@@ -21,30 +21,15 @@
         "com.android.lint",
         "com.android.tools.build:gradle"
       ],
-      "allowedVersions": "<=9.2.1"
+      "allowedVersions": "<=9.5.99"
     },
     {
-      "description": "Kotlin, the Compose compiler plugin and Kotlin libraries share one version. PINNED below 2.5 for Android Studio 2025.3.",
+      "description": "Kotlin, the Compose compiler plugin and Kotlin libraries share one version. PINNED below 2.6 for Android Studio 2026.2 (bundles a Kotlin 2.4 analyzer that reads metadata up to 2.5).",
       "groupName": "Kotlin",
       "matchPackageNames": [
         "/^org\\.jetbrains\\.kotlin[.:]/"
       ],
-      "allowedVersions": "<2.5.0"
-    },
-    {
-      "description": "Compose 1.13+ needs compileSdk 37.1, which AGP 9.2 does not support. PINNED until the AGP upgrade.",
-      "groupName": "Compose BOM",
-      "matchPackageNames": [
-        "androidx.compose:compose-bom"
-      ],
-      "allowedVersions": "(,2026.11.00)"
-    },
-    {
-      "description": "detekt 2.0.0-alpha.8+ is built against Kotlin 2.5. PINNED with Kotlin; remove after the Studio upgrade.",
-      "matchPackageNames": [
-        "dev.detekt**"
-      ],
-      "allowedVersions": "<=2.0.0-alpha.7"
+      "allowedVersions": "<2.6.0"
     },
     {
       "description": "Static analysis tools: one PR, so formatting and rule changes land together.",

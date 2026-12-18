@@ -178,5 +178,5 @@ scaffold uses the defaults below and nothing depends on them yet.
 | HTTP client | Ktor client, OkHttp engine (added with the first `core:network` task) | Decided in [ADR 0004](adr/0004-ktor-http-client.md): one coroutine API for requests, SSE and WebSockets, using `kotlinx.serialization` |
 | Backend language | Python with FastAPI | Decided in [ADR 0005](adr/0005-python-fastapi-backend.md): the maths solver (SymPy) is Python; the app and backend share only the JSON Schemas in `contracts/` |
 | First AI provider and cost cap | None | Needed before `core:ai` work starts |
-| Toolchain | AGP 9.2.1, Kotlin 2.4.21, Compose BOM 2026.09.00 | Newest that Android Studio 2025.3 supports. Upgrade to AGP 9.5+, Kotlin 2.5 and Compose 1.13 (needs compileSdk 37.1) once the team uses a newer Studio |
+| Toolchain | AGP 9.5.3, Kotlin 2.5.0, Compose BOM 2026.12.00 | Newest stable toolchain supported by Android Studio 2026.2 (AGP 7.1-9.5, Kotlin 2.5 metadata, compileSdk 37.1 for Compose 1.13) |
 | Application ID | `com.advik.whiteboard` | Change before the first Play upload if needed |
