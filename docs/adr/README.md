@@ -11,6 +11,7 @@ always list what was considered and why it lost.
 | [0003](0003-ai-only-via-backend.md) | The app reaches cloud AI models only through our backend | Accepted |
 | [0004](0004-ktor-http-client.md) | The app talks to our backend with the Ktor client on the OkHttp engine | Accepted |
 | [0005](0005-python-fastapi-backend.md) | The backend is written in Python with FastAPI | Accepted |
+| [0006](0006-op-log-replay-and-undo-redo-rules.md) | Op log rules for redo and re-adding elements or pages | Accepted |
 
 ## Process
 
