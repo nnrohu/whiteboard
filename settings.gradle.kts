@@ -54,6 +54,8 @@ include(":feature:settings")
 // Checks, not app code
 include(":architecture-tests")
 include(":contracts")
+include(":benchmarks")
+include(":e2e")
 
 check(JavaVersion.current().isCompatibleWith(JavaVersion.VERSION_17)) {
     """

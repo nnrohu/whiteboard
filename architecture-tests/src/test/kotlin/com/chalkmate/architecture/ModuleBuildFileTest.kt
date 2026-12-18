@@ -21,7 +21,10 @@ class ModuleBuildFileTest {
 
     @Test
     fun `settings includes the modules`() {
-        assertTrue(":app" in modules && modules.size > 1, "Found no modules in settings.gradle.kts: $modules")
+        assertTrue(
+            ":app" in modules && ":benchmarks" in modules && ":e2e" in modules && modules.size > 1,
+            "Missing required modules in settings.gradle.kts: $modules",
+        )
     }
 
     @Test
@@ -72,6 +75,7 @@ class ModuleBuildFileTest {
             "android.library",
             "android.library.compose",
             "android.feature",
+            "android.test",
             "jvm.library",
         )
     }

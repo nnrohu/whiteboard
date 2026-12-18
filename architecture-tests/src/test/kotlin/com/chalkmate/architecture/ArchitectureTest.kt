@@ -13,7 +13,11 @@ import org.junit.jupiter.api.Test
  */
 class ArchitectureTest {
     private val production = Konsist.scopeFromProduction().files
-        .filter { it.moduleName.startsWith("core/") || it.moduleName.startsWith("feature/") || it.moduleName == "app" }
+        .filter {
+            it.moduleName.startsWith("core/") ||
+                it.moduleName.startsWith("feature/") ||
+                it.moduleName in APP_AND_TEST_APK_MODULES
+        }
 
     @Test
     fun `konsist finds the app sources`() {
@@ -152,5 +156,6 @@ class ArchitectureTest {
         )
 
         val API_EXEMPT = setOf("core/model", "core/designsystem")
+        val APP_AND_TEST_APK_MODULES = setOf("app", "benchmarks", "e2e")
     }
 }
