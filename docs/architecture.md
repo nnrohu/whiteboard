@@ -8,6 +8,7 @@ rules CI enforces. The reasons behind the big choices are in the ADRs:
 - [ADR 0003: The app reaches cloud AI models only through our backend](adr/0003-ai-only-via-backend.md)
 - [ADR 0004: The app talks to our backend with the Ktor client on the OkHttp engine](adr/0004-ktor-http-client.md)
 - [ADR 0005: The backend is written in Python with FastAPI](adr/0005-python-fastapi-backend.md)
+- [ADR 0006: Op log rules for redo and re-adding elements or pages](adr/0006-op-log-replay-and-undo-redo-rules.md)
 
 Words in *italics* are defined in the [glossary](glossary.md).
 

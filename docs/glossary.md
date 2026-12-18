@@ -13,7 +13,7 @@ here in the same PR.
 | **Stroke** | Freehand ink: a list of points (position, pressure, time) drawn with a brush. | `Stroke` |
 | **Bounds** | An element's axis-aligned box on the page, in page units: `x`, `y`, `w`, `h`. | `Bounds` |
 | **Page units** | The page's own coordinate space, independent of screen size and zoom. A page is 1600 x 900 units at 16:9. | |
-| **Design token** | A named style value such as `ink.primary`, resolved to a real colour by the current theme (light or dark). Elements store tokens, never raw colours. | `core:designsystem` |
+| **Design token** | A named style value such as `ink.default`, resolved to a real colour by the current theme (light or dark). Elements store tokens, never raw colours. | `core:designsystem` |
 | **Scene graph** | The in-memory tree Board → Page → Element that the canvas renders. | `core:model` |
 
 ## Changing the board
@@ -23,7 +23,7 @@ here in the same PR.
 | **CanvasOp** (canvas operation, op) | One change to a board, such as `add_element` or `update_element`. The only way anything changes a board. Defined in `contracts/canvas-ops.schema.json`. | `CanvasOp` |
 | **Op log** | The append-only list of every `CanvasOp` applied to a board. The board's state is the result of replaying it. | `core:data` |
 | **Author** | Who produced an op: a `teacher`, the `ai` (with its run id) or the `system` (migration, import or template). Drives "added by AI" marking. | `Author` |
-| **Undo / redo** | Appending the inverse op (undo) or re-appending the original (redo). Ops are never deleted from the log. | |
+| **Undo / redo** | Appending the inverse op (undo) or the inverse of the undo op (redo), each with `revertsOpId` pointing to the op it reverts; re-adding an element or page restores its original stacking position or page index ([ADR 0006](adr/0006-op-log-replay-and-undo-redo-rules.md)). Ops are never deleted from the log. | |
 | **Contract version** | The `schemaVersion` carried by every op (`1.0`). Minor = backwards-compatible addition; major = breaking change with an ADR. | `schemaVersion` |
 
 ## AI
