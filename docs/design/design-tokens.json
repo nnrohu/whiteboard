@@ -1,0 +1,102 @@
+{
+  "$schema": "chalkmate-design-tokens/v1",
+  "source": "Chalkmate design canvas (light and dark theme pages)",
+  "color": {
+    "light": {
+      "background.app": "#F3F5F9",
+      "surface": "#FFFFFF",
+      "surface.subtle": "#F8FAFC",
+      "board": "#FFFFFF",
+      "board.dot": "#D5DBE5",
+      "border": "#E2E7EE",
+      "divider": "#EEF1F5",
+      "text.primary": "#111827",
+      "text.secondary": "#4B5563",
+      "nav.background": "#111827",
+      "nav.text": "#C9D0D8",
+      "primary": "#C2570C",
+      "onPrimary": "#FFFFFF",
+      "ai": "#7C3AED",
+      "onAi": "#FFFFFF",
+      "ai.tint": "#F3F0FF",
+      "ai.text": "#5B21B6",
+      "success": "#15803D",
+      "success.tint": "#DCFCE7",
+      "warning.text": "#92400E",
+      "warning.tint": "#FFFBEB",
+      "warning.border": "#FDE68A",
+      "danger": "#B91C1C",
+      "link": "#0F766E",
+      "ink.default": "#111827",
+      "ink.blue": "#1D4ED8",
+      "ink.orange": "#C2570C",
+      "ink.green": "#15803D",
+      "ink.amber": "#D97706"
+    },
+    "dark": {
+      "background.app": "#0B0F17",
+      "surface": "#151B26",
+      "surface.subtle": "#1B2230",
+      "board": "#1B2230",
+      "board.dot": "#2C3544",
+      "border": "#2A3342",
+      "divider": "#222B38",
+      "text.primary": "#F1F5F9",
+      "text.secondary": "#A3AEBF",
+      "nav.background": "#05080D",
+      "nav.text": "#C9D0D8",
+      "primary": "#FB923C",
+      "onPrimary": "#0B0F17",
+      "ai": "#A78BFA",
+      "onAi": "#0B0F17",
+      "ai.tint": "#2A2250",
+      "ai.text": "#DDD6FE",
+      "success": "#4ADE80",
+      "success.tint": "#0F2E1C",
+      "warning.text": "#FDE68A",
+      "warning.tint": "#2E2613",
+      "warning.border": "#5B4A1A",
+      "danger": "#FCA5A5",
+      "link": "#2DD4BF",
+      "ink.default": "#F1F5F9",
+      "ink.blue": "#60A5FA",
+      "ink.orange": "#FB923C",
+      "ink.green": "#4ADE80",
+      "ink.amber": "#FBBF24"
+    }
+  },
+  "typography": {
+    "fonts": {
+      "heading": "Space Grotesk (700, 500)",
+      "body": "Inter (400, 500, 600, 700)",
+      "handwriting": "Caveat (600, 700) - board text only",
+      "devanagari": "Noto Sans Devanagari (400, 600, 700) - fallback for Hindi in every style"
+    },
+    "scale_sp": {
+      "display": 34,
+      "titleLarge": 20,
+      "titleMedium": 17,
+      "bodyLarge": 15,
+      "body": 14,
+      "label": 13,
+      "caption": 12,
+      "minimum": 11
+    }
+  },
+  "shape_dp": {
+    "small": 8,
+    "button": 10,
+    "input": 12,
+    "card": 14,
+    "sheet": 20,
+    "pill": 999
+  },
+  "spacing_dp": [4, 8, 12, 16, 20, 24, 32],
+  "touchTarget_dp": 48,
+  "notes": [
+    "The canvas mockups used 44px targets; Android uses 48dp minimum - follow 48dp.",
+    "AI-made items are always marked with the ai colour (dashed 2dp outline on the board, ai badge in lists).",
+    "Primary (orange) is only for the main action on a screen: Present, Approve, Send.",
+    "Never hard-code colours in features; read them from core:designsystem."
+  ]
+}
