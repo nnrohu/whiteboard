@@ -47,8 +47,9 @@ Every agent and human contributor follows this file. If it is wrong or out of da
 | `feature/<module>/` | One screen family each: home, board, autopilot, present, share, settings |
 | `build-logic/` | Gradle convention plugins. Module build files only apply `chalkmate.*` plugins |
 | `gradle/libs.versions.toml` | The only place versions are declared |
-| `contracts/` | JSON Schemas shared by app and backend (CanvasOp, agent tool calls) |
+| `contracts/` | JSON Schemas shared by app and backend (CanvasOp, agent tool calls), with fixture tests |
 | `architecture-tests/` | Konsist tests for the rules above |
+| `config/detekt/`, `.editorconfig` | detekt and ktlint rules |
 | `docs/` | Architecture, glossary, ADRs, specs, security |
 
 ## Code style
@@ -65,7 +66,10 @@ Every agent and human contributor follows this file. If it is wrong or out of da
 - Build: ./gradlew assembleDebug
 - Unit tests: ./gradlew test
 - Format Kotlin: ./gradlew ktlintFormat
+- Static analysis: ./gradlew ktlintCheck detekt lint
 - Architecture tests: ./gradlew :architecture-tests:test
+- Contract tests: ./gradlew :contracts:test
+- Module dependency rules: ./gradlew checkModuleDependencies
 - All checks (what CI runs): ./gradlew check
 
 ## Branches and commits

@@ -27,8 +27,11 @@ abstract class AndroidLintConventionPlugin : Plugin<Project> {
 }
 
 private fun Lint.configure() {
-    // XML and SARIF reports are always generated since AGP 9.5.
     checkDependencies = true
-    // Renovate handles dependency updates; Lint's own check would only add noise.
-    disable += "GradleDependency"
+    abortOnError = true
+    // Warnings fail the build, like Kotlin warnings (AGENTS.md: no new warnings).
+    warningsAsErrors = true
+    // Version freshness is Renovate's job, and AGP/Kotlin are pinned on purpose
+    // (gradle/libs.versions.toml). These checks would fail every build until we upgrade.
+    disable += setOf("GradleDependency", "NewerVersionAvailable", "AndroidGradlePluginVersion")
 }

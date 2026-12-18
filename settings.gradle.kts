@@ -51,6 +51,10 @@ include(":feature:present")
 include(":feature:share")
 include(":feature:settings")
 
+// Checks, not app code
+include(":architecture-tests")
+include(":contracts")
+
 check(JavaVersion.current().isCompatibleWith(JavaVersion.VERSION_17)) {
     """
     Chalkmate requires JDK 17+ but it is currently using JDK ${JavaVersion.current()}.

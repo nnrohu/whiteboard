@@ -6,7 +6,15 @@ plugins {
     alias(libs.plugins.android.library) apply false
     alias(libs.plugins.android.lint) apply false
     alias(libs.plugins.compose) apply false
+    alias(libs.plugins.detekt) apply false
     alias(libs.plugins.hilt) apply false
     alias(libs.plugins.kotlin.jvm) apply false
     alias(libs.plugins.ksp) apply false
+
+    // Applied here too, so ktlint also checks the root *.gradle.kts files.
+    alias(libs.plugins.ktlint)
+}
+
+ktlint {
+    version = libs.versions.ktlint
 }

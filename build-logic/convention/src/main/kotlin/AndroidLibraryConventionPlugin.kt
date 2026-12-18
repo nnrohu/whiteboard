@@ -1,6 +1,8 @@
 import com.android.build.api.dsl.LibraryExtension
 import com.chalkmate.buildlogic.ChalkmateSdk
 import com.chalkmate.buildlogic.configureKotlinAndroid
+import com.chalkmate.buildlogic.configureModuleGraphCheck
+import com.chalkmate.buildlogic.configureStaticAnalysis
 import org.gradle.api.Plugin
 import org.gradle.api.Project
 import org.gradle.kotlin.dsl.apply
@@ -12,6 +14,9 @@ abstract class AndroidLibraryConventionPlugin : Plugin<Project> {
         with(target) {
             apply(plugin = "com.android.library")
             apply(plugin = "chalkmate.android.lint")
+
+            configureStaticAnalysis()
+            configureModuleGraphCheck()
 
             extensions.configure<LibraryExtension> {
                 configureKotlinAndroid(this)

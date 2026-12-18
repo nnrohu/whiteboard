@@ -1,4 +1,6 @@
 import com.chalkmate.buildlogic.configureKotlinJvm
+import com.chalkmate.buildlogic.configureModuleGraphCheck
+import com.chalkmate.buildlogic.configureStaticAnalysis
 import org.gradle.api.Plugin
 import org.gradle.api.Project
 import org.gradle.kotlin.dsl.apply
@@ -9,6 +11,9 @@ abstract class JvmLibraryConventionPlugin : Plugin<Project> {
         with(target) {
             apply(plugin = "org.jetbrains.kotlin.jvm")
             apply(plugin = "chalkmate.android.lint")
+            configureStaticAnalysis()
+            configureModuleGraphCheck()
+
             configureKotlinJvm()
         }
     }

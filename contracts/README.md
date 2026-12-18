@@ -23,3 +23,5 @@ and A0 review; a breaking change bumps the major version.
 that must be rejected, one broken rule per file (the file name says which). CI validates every
 fixture against the schema. When you change the schema, add fixtures for the new rule in both
 folders.
+
+Run the contract tests with `./gradlew :contracts:test` (also part of `./gradlew check`).
