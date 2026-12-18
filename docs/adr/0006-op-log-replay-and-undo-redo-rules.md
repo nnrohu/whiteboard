@@ -23,7 +23,8 @@ before an undo and after a redo, including across process restarts.
    - A new teacher op without `revertsOpId` is pushed onto the **undo stack** and clears the
      **redo stack**.
    - Non-teacher ops (such as `system` ops with reason `template` for a board's initial page) are
-     not pushed onto the undo stack and cannot be undone.
+     not pushed onto the undo stack and cannot be undone. How undo works with several teachers, or
+     around AI changes, is left to the specs that introduce them (the AI spec decides "Undo AI").
    - **Undo** pops the top op from the undo stack, appends its inverse with `revertsOpId` set to
      that op's `opId`, and pushes the new undo op onto the redo stack.
    - **Redo** pops the top op from the redo stack (which is itself an undo op), appends its
@@ -35,6 +36,11 @@ before an undo and after a redo, including across process restarts.
      - `add_element` ↔ `remove_element` (same `element.id`, restoring the full element payload).
      - `create_page` ↔ `remove_page` (same `pageId`, restoring `index`, `background`, and optional
        `title`).
+     - `update_element` → an `update_element` on the same element whose `changes` hold the values
+       that exactly the changed fields had just before the original was applied. If a changed field
+       had no value before, the op cannot be inverted in `canvas-ops` 1.0; the spec that first
+       writes `update_element` must avoid that case or add a way to clear a field (a minor version
+       with an ADR). Sprint 1 writes no `update_element`.
 
 2. **Log validation and stack reconstruction:**
    - Replaying the op log from the start reconstructs the undo and redo stacks using the same
@@ -43,15 +49,21 @@ before an undo and after a redo, including across process restarts.
    - Any op whose `revertsOpId` does not match the top of the undo stack or the top of the redo
      stack (for example, an unknown `opId`, a non-top op, or a `system` op) is invalid and must be
      rejected when written to the op log.
+   - An op with a matching `revertsOpId` must also be the exact inverse of the op it reverts, as
+     listed in Decision 1: the inverse type, the same `pageId` and element or page id, and the
+     payload the inverse rule gives. Otherwise it is rejected when written.
+   - Only an undo or redo may reuse an element id or page id that appeared earlier in the log. Any
+     other op that reuses one is rejected when written.
 
-3. **Restoring stacking order and page index on re-add:**
-   - Elements on a page have a deterministic stacking (z-order) sequence. When `add_element` is
-     applied for an `element.id` that was previously added on that board and later removed, the
-     element is placed back at the stacking position of its **first** `add_element` in the op log
-     (relative to surviving elements), not appended on top.
-   - Pages in a board are ordered by index. When `create_page` is applied for a `pageId` that
-     previously existed in the op log (for example, redoing a page creation after undoing it), the
-     page is restored at its `page.index` (matching its position before removal).
+3. **Stacking order and page order:**
+   - The elements on a page are drawn in the order of each element's **first** `add_element` in
+     the op log, earliest at the bottom. An element added back by undo or redo therefore returns to
+     its original place among the elements still on the page, not on top. No op in `canvas-ops`
+     1.0 changes this order.
+   - `create_page` inserts the page at `page.index` and moves every page at that index or later up
+     by one; `remove_page` removes the page and moves every later page down by one. The inverse of
+     `remove_page` carries the page's index from just before it was removed, so the page returns
+     to its earlier place.
 
 4. **Schema descriptions and default ink token naming:**
    - `contracts/canvas-ops.schema.json` remains at `schemaVersion` **1.0** with no structural
@@ -68,8 +80,9 @@ before an undo and after a redo, including across process restarts.
   drawn under a highlighter stays under that highlighter when erased and undone).
 - Existing fixtures in `contracts/fixtures/canvas-ops/` require no structural changes, and
   `schemaVersion` remains `1.0`.
-- Updating `docs/plan.md`, `contracts/README.md`, and existing fixtures from `ink.primary` to
-  `ink.default` is out of scope here and can be done separately if desired.
+- Updating `docs/plan.md`, `contracts/README.md`, ADR 0002 and existing fixtures from `ink.primary`
+  to `ink.default` is out of scope here and can be done separately if desired. They stay valid: the
+  token pattern accepts both names, and the app draws an unknown token in its fallback colour.
 
 ## Options considered
 
