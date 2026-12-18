@@ -1,0 +1,25 @@
+# contracts
+
+JSON Schemas shared by the app and the backend. Owner: **A0 Architect**. Every change needs an ADR
+and A0 review; a breaking change bumps the major version.
+
+| File | Version | What it describes |
+| --- | --- | --- |
+| [canvas-ops.schema.json](canvas-ops.schema.json) | 1.0 | `CanvasOp`: every change to a board ([ADR 0002](../docs/adr/0002-canvas-ops-as-single-write-path.md)) |
+| `agent-tools.schema.json` | not yet | Agent tool calls (`add_element`, `insert_equation`, `create_quiz`, ...). Owned by A4, reviewed by A0. |
+
+## Rules
+
+- Schemas use [JSON Schema 2020-12](https://json-schema.org/specification) and are strict: unknown
+  fields are rejected (`unevaluatedProperties: false`).
+- Every op carries `schemaVersion`. Minor versions only add optional fields, op types or element
+  kinds; anything else is a major version.
+- Colours are design tokens (`ink.primary`), positions are page units (a page is 1600 x 900).
+- Images carry an `assetId` and required `alt` text, never inline bytes.
+
+## Fixtures
+
+`fixtures/canvas-ops/valid/` holds ops that must validate; `fixtures/canvas-ops/invalid/` holds ops
+that must be rejected, one broken rule per file (the file name says which). CI validates every
+fixture against the schema. When you change the schema, add fixtures for the new rule in both
+folders.

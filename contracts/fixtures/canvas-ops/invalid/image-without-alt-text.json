@@ -1,0 +1,24 @@
+{
+  "schemaVersion": "1.0",
+  "opId": "01J9ZQ4X7M2K8B3N5P6R7S8TA1",
+  "boardId": "b_42",
+  "pageId": "p_3",
+  "author": {
+    "kind": "teacher",
+    "userId": "u_7"
+  },
+  "type": "add_element",
+  "element": {
+    "id": "e_91",
+    "kind": "image",
+    "bounds": {
+      "x": 80,
+      "y": 400,
+      "w": 300,
+      "h": 200
+    },
+    "rotation": -5,
+    "assetId": "a_leaf01"
+  },
+  "createdAt": "2026-12-18T09:00:03Z"
+}

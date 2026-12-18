@@ -1,0 +1,10 @@
+{
+  "schemaVersion": "1.0",
+  "opId": "01J9ZQ4X7M2K8B3N5P6R7S8TA4",
+  "boardId": "b_42",
+  "pageId": "p_4",
+  "author": { "kind": "system", "reason": "template" },
+  "type": "create_page",
+  "page": { "index": 3, "background": "grid", "title": "Practice" },
+  "createdAt": "2026-12-18T09:00:06Z"
+}

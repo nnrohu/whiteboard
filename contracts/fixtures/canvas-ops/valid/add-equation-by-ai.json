@@ -1,0 +1,16 @@
+{
+  "schemaVersion": "1.0",
+  "opId": "01J9ZQ4X7M2K8B3N5P6R7S8TA0",
+  "boardId": "b_42",
+  "pageId": "p_3",
+  "author": { "kind": "ai", "runId": "run_17" },
+  "type": "add_element",
+  "element": {
+    "id": "e_90",
+    "kind": "equation",
+    "bounds": { "x": 600, "y": 260, "w": 320, "h": 60 },
+    "latex": "6CO_2 + 6H_2O \\rightarrow C_6H_{12}O_6 + 6O_2",
+    "style": { "font": "print", "size": 32, "color": "ink.primary" }
+  },
+  "createdAt": "2026-12-18T09:00:02Z"
+}

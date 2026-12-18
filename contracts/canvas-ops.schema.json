@@ -1,0 +1,275 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:chalkmate:contracts:canvas-ops:1.0",
+  "title": "CanvasOp",
+  "description": "One change to a Chalkmate board. Every board change (teacher, UI command or AI) is a CanvasOp appended to the board's op log. See docs/adr/0002-canvas-ops-as-single-write-path.md.",
+  "type": "object",
+  "required": ["schemaVersion", "opId", "boardId", "pageId", "author", "type", "createdAt"],
+  "properties": {
+    "schemaVersion": {
+      "description": "Contract version this op was written against. Major.minor; this schema accepts 1.0 only.",
+      "const": "1.0"
+    },
+    "opId": { "$ref": "#/$defs/ulid" },
+    "boardId": { "$ref": "#/$defs/boardId" },
+    "pageId": {
+      "description": "Page the op applies to. For create_page, the id of the new page.",
+      "$ref": "#/$defs/pageId"
+    },
+    "author": { "$ref": "#/$defs/author" },
+    "type": {
+      "enum": ["add_element", "update_element", "remove_element", "create_page", "remove_page"]
+    },
+    "createdAt": {
+      "description": "When the op was created, RFC 3339 UTC.",
+      "type": "string",
+      "format": "date-time"
+    },
+    "revertsOpId": {
+      "description": "Set on an op appended by undo: the opId of the op it reverts.",
+      "$ref": "#/$defs/ulid"
+    }
+  },
+  "oneOf": [
+    {
+      "title": "add_element",
+      "properties": {
+        "type": { "const": "add_element" },
+        "element": { "$ref": "#/$defs/element" }
+      },
+      "required": ["type", "element"]
+    },
+    {
+      "title": "update_element",
+      "properties": {
+        "type": { "const": "update_element" },
+        "elementId": { "$ref": "#/$defs/elementId" },
+        "changes": { "$ref": "#/$defs/elementChanges" }
+      },
+      "required": ["type", "elementId", "changes"]
+    },
+    {
+      "title": "remove_element",
+      "properties": {
+        "type": { "const": "remove_element" },
+        "elementId": { "$ref": "#/$defs/elementId" }
+      },
+      "required": ["type", "elementId"]
+    },
+    {
+      "title": "create_page",
+      "properties": {
+        "type": { "const": "create_page" },
+        "page": { "$ref": "#/$defs/page" }
+      },
+      "required": ["type", "page"]
+    },
+    {
+      "title": "remove_page",
+      "properties": {
+        "type": { "const": "remove_page" }
+      },
+      "required": ["type"]
+    }
+  ],
+  "unevaluatedProperties": false,
+
+  "$defs": {
+    "ulid": {
+      "description": "ULID: 26 characters, Crockford base32, time-sortable.",
+      "type": "string",
+      "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$"
+    },
+    "boardId": { "type": "string", "pattern": "^b_[A-Za-z0-9]{1,40}$" },
+    "pageId": { "type": "string", "pattern": "^p_[A-Za-z0-9]{1,40}$" },
+    "elementId": { "type": "string", "pattern": "^e_[A-Za-z0-9]{1,40}$" },
+    "runId": { "type": "string", "pattern": "^run_[A-Za-z0-9]{1,40}$" },
+
+    "author": {
+      "description": "Who produced the op. Drives 'added by AI' marking.",
+      "type": "object",
+      "oneOf": [
+        {
+          "properties": {
+            "kind": { "const": "teacher" },
+            "userId": { "type": "string", "pattern": "^u_[A-Za-z0-9]{1,40}$" }
+          },
+          "required": ["kind", "userId"]
+        },
+        {
+          "properties": {
+            "kind": { "const": "ai" },
+            "runId": { "$ref": "#/$defs/runId" }
+          },
+          "required": ["kind", "runId"]
+        },
+        {
+          "properties": {
+            "kind": { "const": "system" },
+            "reason": { "enum": ["migration", "import", "template"] }
+          },
+          "required": ["kind", "reason"]
+        }
+      ],
+      "unevaluatedProperties": false
+    },
+
+    "colorToken": {
+      "description": "Design token resolved by the current theme, e.g. ink.primary. Never a raw colour.",
+      "type": "string",
+      "pattern": "^[a-z][a-zA-Z0-9]*(\\.[a-z][a-zA-Z0-9]*)+$"
+    },
+
+    "bounds": {
+      "description": "Axis-aligned box in page units. A page is 1600 x 900 units.",
+      "type": "object",
+      "properties": {
+        "x": { "type": "number" },
+        "y": { "type": "number" },
+        "w": { "type": "number", "minimum": 0 },
+        "h": { "type": "number", "minimum": 0 }
+      },
+      "required": ["x", "y", "w", "h"],
+      "additionalProperties": false
+    },
+
+    "point": {
+      "description": "One sampled stylus or finger point.",
+      "type": "object",
+      "properties": {
+        "x": { "type": "number" },
+        "y": { "type": "number" },
+        "p": { "description": "Pressure, 0 to 1.", "type": "number", "minimum": 0, "maximum": 1 },
+        "t": { "description": "Milliseconds since the stroke started.", "type": "integer", "minimum": 0 }
+      },
+      "required": ["x", "y", "t"],
+      "additionalProperties": false
+    },
+
+    "brush": {
+      "type": "object",
+      "properties": {
+        "family": { "enum": ["pen", "marker", "highlighter"] },
+        "size": { "description": "Nominal width in page units.", "type": "number", "exclusiveMinimum": 0, "maximum": 200 },
+        "color": { "$ref": "#/$defs/colorToken" }
+      },
+      "required": ["family", "size", "color"],
+      "additionalProperties": false
+    },
+
+    "textStyle": {
+      "type": "object",
+      "properties": {
+        "font": { "enum": ["hand", "print"] },
+        "size": { "description": "Font size in page units.", "type": "number", "exclusiveMinimum": 0, "maximum": 400 },
+        "color": { "$ref": "#/$defs/colorToken" }
+      },
+      "required": ["font", "color"],
+      "additionalProperties": false
+    },
+
+    "shapeStyle": {
+      "type": "object",
+      "properties": {
+        "stroke": { "$ref": "#/$defs/colorToken" },
+        "fill": { "$ref": "#/$defs/colorToken" },
+        "strokeWidth": { "type": "number", "exclusiveMinimum": 0, "maximum": 100 }
+      },
+      "required": ["stroke"],
+      "additionalProperties": false
+    },
+
+    "elementBase": {
+      "type": "object",
+      "properties": {
+        "id": { "$ref": "#/$defs/elementId" },
+        "bounds": { "$ref": "#/$defs/bounds" },
+        "rotation": { "description": "Degrees clockwise around the bounds centre.", "type": "number", "minimum": -360, "maximum": 360 }
+      },
+      "required": ["id", "kind", "bounds"]
+    },
+
+    "element": {
+      "allOf": [{ "$ref": "#/$defs/elementBase" }],
+      "oneOf": [
+        {
+          "title": "stroke",
+          "properties": {
+            "kind": { "const": "stroke" },
+            "brush": { "$ref": "#/$defs/brush" },
+            "points": { "type": "array", "items": { "$ref": "#/$defs/point" }, "minItems": 1, "maxItems": 10000 }
+          },
+          "required": ["kind", "brush", "points"]
+        },
+        {
+          "title": "text",
+          "properties": {
+            "kind": { "const": "text" },
+            "text": { "type": "string", "minLength": 1, "maxLength": 5000 },
+            "style": { "$ref": "#/$defs/textStyle" }
+          },
+          "required": ["kind", "text", "style"]
+        },
+        {
+          "title": "shape",
+          "properties": {
+            "kind": { "const": "shape" },
+            "shape": { "enum": ["line", "arrow", "rectangle", "ellipse", "triangle"] },
+            "style": { "$ref": "#/$defs/shapeStyle" }
+          },
+          "required": ["kind", "shape", "style"]
+        },
+        {
+          "title": "equation",
+          "properties": {
+            "kind": { "const": "equation" },
+            "latex": { "type": "string", "minLength": 1, "maxLength": 5000 },
+            "style": { "$ref": "#/$defs/textStyle" }
+          },
+          "required": ["kind", "latex", "style"]
+        },
+        {
+          "title": "image",
+          "properties": {
+            "kind": { "const": "image" },
+            "assetId": { "description": "Reference to an uploaded asset. Image bytes never travel inside an op.", "type": "string", "pattern": "^a_[A-Za-z0-9]{1,40}$" },
+            "alt": { "description": "Text alternative for screen readers (WCAG 2.2 1.1.1).", "type": "string", "minLength": 1, "maxLength": 1000 }
+          },
+          "required": ["kind", "assetId", "alt"]
+        }
+      ],
+      "unevaluatedProperties": false
+    },
+
+    "elementChanges": {
+      "description": "Fields to replace on an existing element. id and kind cannot change. Only fields valid for the element's kind may be sent; the app checks this when applying.",
+      "type": "object",
+      "properties": {
+        "bounds": { "$ref": "#/$defs/bounds" },
+        "rotation": { "type": "number", "minimum": -360, "maximum": 360 },
+        "brush": { "$ref": "#/$defs/brush" },
+        "points": { "type": "array", "items": { "$ref": "#/$defs/point" }, "minItems": 1, "maxItems": 10000 },
+        "text": { "type": "string", "minLength": 1, "maxLength": 5000 },
+        "latex": { "type": "string", "minLength": 1, "maxLength": 5000 },
+        "shape": { "enum": ["line", "arrow", "rectangle", "ellipse", "triangle"] },
+        "style": {
+          "anyOf": [{ "$ref": "#/$defs/textStyle" }, { "$ref": "#/$defs/shapeStyle" }]
+        },
+        "alt": { "type": "string", "minLength": 1, "maxLength": 1000 }
+      },
+      "minProperties": 1,
+      "additionalProperties": false
+    },
+
+    "page": {
+      "type": "object",
+      "properties": {
+        "index": { "description": "Zero-based position of the new page in the board.", "type": "integer", "minimum": 0 },
+        "background": { "enum": ["plain", "ruled", "grid", "dots"] },
+        "title": { "type": "string", "maxLength": 200 }
+      },
+      "required": ["index", "background"],
+      "additionalProperties": false
+    }
+  }
+}

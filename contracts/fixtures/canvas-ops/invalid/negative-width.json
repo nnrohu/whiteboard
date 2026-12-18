@@ -1,0 +1,27 @@
+{
+  "schemaVersion": "1.0",
+  "opId": "01J9ZQ4X7M2K8B3N5P6R7S8T9V",
+  "boardId": "b_42",
+  "pageId": "p_3",
+  "author": {
+    "kind": "ai",
+    "runId": "run_17"
+  },
+  "type": "add_element",
+  "element": {
+    "id": "e_88",
+    "kind": "text",
+    "bounds": {
+      "x": 600,
+      "y": 140,
+      "w": -1,
+      "h": 80
+    },
+    "text": "Leaves have tiny pores called stomata",
+    "style": {
+      "font": "hand",
+      "color": "ink.primary"
+    }
+  },
+  "createdAt": "2026-12-18T09:00:00Z"
+}
