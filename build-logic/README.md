@@ -15,6 +15,9 @@ Kotlin or lint themselves.
 | `chalkmate.jvm.library` | `core:model`, `core:domain`, `core:testing`, `contracts`, `architecture-tests` | Pure Kotlin/JVM, lint, JUnit Platform tests |
 | `chalkmate.hilt` | modules that bind or inject | KSP + Hilt (Android or JVM) |
 | `chalkmate.android.lint` | applied by the plugins above | Android Lint for Android and JVM modules |
+| `chalkmate.android.room` | `core:data` | Room Gradle plugin (schema export), KSP, Room runtime and test helpers |
+| `chalkmate.android.screenshot` | UI/feature modules with screenshot tests | Roborazzi, Robolectric, JUnit 4, Compose UI test and accessibility checks |
+| `chalkmate.kotlin.serialization` | `core:model` and serialization modules | `org.jetbrains.kotlin.plugin.serialization` and `kotlinx-serialization-json` |
 
 Shared values live in `com.chalkmate.buildlogic`: SDK levels in `ChalkmateSdk.kt`, Kotlin and test
 setup in `KotlinAndroid.kt`, Compose setup in `AndroidCompose.kt`.

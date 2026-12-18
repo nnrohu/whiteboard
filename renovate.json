@@ -61,6 +61,27 @@
       "matchManagers": [
         "gradle-wrapper"
       ]
+    },
+    {
+      "description": "Jetpack Ink libraries move together.",
+      "groupName": "Jetpack Ink",
+      "matchPackageNames": [
+        "androidx.ink**"
+      ]
+    },
+    {
+      "description": "Room plugin and libraries move together.",
+      "groupName": "Room",
+      "matchPackageNames": [
+        "androidx.room**"
+      ]
+    },
+    {
+      "description": "Roborazzi plugin and libraries move together.",
+      "groupName": "Roborazzi",
+      "matchPackageNames": [
+        "io.github.takahirom.roborazzi**"
+      ]
     }
   ]
 }

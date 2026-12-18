@@ -14,17 +14,32 @@ hilt = "2.61"
 # Android SDK levels: see build-logic/.../ChalkmateSdk.kt
 androidDesugarJdkLibs = "2.1.5"
 androidxActivity = "1.13.0"
+androidxBenchmark = "1.5.0"
 # PINNED with AGP 9.2.1: Compose 1.13 (BOM 2026.11.01+) needs compileSdk 37.1, which AGP 9.2 doesn't support.
 androidxComposeBom = "2026.09.00"
 androidxCore = "1.20.0"
+androidxDataStore = "1.3.0"
 androidxHiltLifecycleViewModelCompose = "1.4.0"
+androidxInk = "1.0.0"
+androidxInputMotionPrediction = "1.0.1"
 androidxLifecycle = "2.11.1"
+androidxProfileInstaller = "1.4.1"
+androidxRoom = "2.8.5"
 kotlinxCoroutines = "1.11.0"
+kotlinxSerializationJson = "1.13.0"
 
 # Tests
+androidxTestCore = "1.7.0"
+androidxTestExtJunit = "1.3.0"
+androidxTestRules = "1.7.0"
+androidxTestRunner = "1.7.0"
+androidxTestUiautomator = "2.4.1"
 jsonSchemaValidator = "3.0.9"
 junit = "6.1.3"
+junit4 = "4.13.2"
 konsist = "1.0.0-beta.1"
+robolectric = "4.18.1"
+roborazzi = "1.82.0"
 
 # Static analysis
 # detekt 2.0.0-alpha.7 is built against Kotlin 2.4.21 (our pinned Kotlin); alpha.8 moves to 2.5.
@@ -37,29 +52,63 @@ ktlintGradle = "15.0.1"
 [libraries]
 android-desugarJdkLibs = { module = "com.android.tools:desugar_jdk_libs", version.ref = "androidDesugarJdkLibs" }
 androidx-activity-compose = { module = "androidx.activity:activity-compose", version.ref = "androidxActivity" }
+androidx-benchmark-macro-junit4 = { module = "androidx.benchmark:benchmark-macro-junit4", version.ref = "androidxBenchmark" }
 androidx-compose-bom = { module = "androidx.compose:compose-bom", version.ref = "androidxComposeBom" }
 androidx-compose-material3 = { module = "androidx.compose.material3:material3" }
 androidx-compose-ui = { module = "androidx.compose.ui:ui" }
+androidx-compose-ui-test-junit4 = { module = "androidx.compose.ui:ui-test-junit4" }
+androidx-compose-ui-test-junit4-accessibility = { module = "androidx.compose.ui:ui-test-junit4-accessibility" }
+androidx-compose-ui-test-manifest = { module = "androidx.compose.ui:ui-test-manifest" }
 androidx-compose-ui-tooling = { module = "androidx.compose.ui:ui-tooling" }
 androidx-compose-ui-tooling-preview = { module = "androidx.compose.ui:ui-tooling-preview" }
 androidx-core-ktx = { module = "androidx.core:core-ktx", version.ref = "androidxCore" }
+androidx-datastore-preferences = { module = "androidx.datastore:datastore-preferences", version.ref = "androidxDataStore" }
 androidx-hilt-lifecycle-viewModelCompose = { module = "androidx.hilt:hilt-lifecycle-viewmodel-compose", version.ref = "androidxHiltLifecycleViewModelCompose" }
+androidx-ink-authoring = { module = "androidx.ink:ink-authoring", version.ref = "androidxInk" }
+androidx-ink-authoring-compose = { module = "androidx.ink:ink-authoring-compose", version.ref = "androidxInk" }
+androidx-ink-brush = { module = "androidx.ink:ink-brush", version.ref = "androidxInk" }
+androidx-ink-brush-compose = { module = "androidx.ink:ink-brush-compose", version.ref = "androidxInk" }
+androidx-ink-geometry = { module = "androidx.ink:ink-geometry", version.ref = "androidxInk" }
+androidx-ink-geometry-compose = { module = "androidx.ink:ink-geometry-compose", version.ref = "androidxInk" }
+androidx-ink-nativeloader = { module = "androidx.ink:ink-nativeloader", version.ref = "androidxInk" }
+androidx-ink-rendering = { module = "androidx.ink:ink-rendering", version.ref = "androidxInk" }
+androidx-ink-storage = { module = "androidx.ink:ink-storage", version.ref = "androidxInk" }
+androidx-ink-strokes = { module = "androidx.ink:ink-strokes", version.ref = "androidxInk" }
+androidx-input-motionprediction = { module = "androidx.input:input-motionprediction", version.ref = "androidxInputMotionPrediction" }
 androidx-lifecycle-runtimeCompose = { module = "androidx.lifecycle:lifecycle-runtime-compose", version.ref = "androidxLifecycle" }
 androidx-lifecycle-viewModelCompose = { module = "androidx.lifecycle:lifecycle-viewmodel-compose", version.ref = "androidxLifecycle" }
+androidx-profileinstaller = { module = "androidx.profileinstaller:profileinstaller", version.ref = "androidxProfileInstaller" }
+androidx-test-core = { module = "androidx.test:core-ktx", version.ref = "androidxTestCore" }
+androidx-test-ext-junit = { module = "androidx.test.ext:junit-ktx", version.ref = "androidxTestExtJunit" }
+androidx-test-rules = { module = "androidx.test:rules", version.ref = "androidxTestRules" }
+androidx-test-runner = { module = "androidx.test:runner", version.ref = "androidxTestRunner" }
+androidx-test-uiautomator = { module = "androidx.test.uiautomator:uiautomator", version.ref = "androidxTestUiautomator" }
 hilt-android = { module = "com.google.dagger:hilt-android", version.ref = "hilt" }
+hilt-android-testing = { module = "com.google.dagger:hilt-android-testing", version.ref = "hilt" }
 hilt-compiler = { module = "com.google.dagger:hilt-compiler", version.ref = "hilt" }
 hilt-core = { module = "com.google.dagger:hilt-core", version.ref = "hilt" }
 kotlin-metadata = { module = "org.jetbrains.kotlin:kotlin-metadata-jvm", version.ref = "kotlin" }
 kotlin-test = { module = "org.jetbrains.kotlin:kotlin-test", version.ref = "kotlin" }
 kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "kotlinxCoroutines" }
 kotlinx-coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "kotlinxCoroutines" }
+kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "kotlinxSerializationJson" }
 junit-bom = { module = "org.junit:junit-bom", version.ref = "junit" }
 junit-jupiter = { module = "org.junit.jupiter:junit-jupiter" }
 junit-platform-launcher = { module = "org.junit.platform:junit-platform-launcher" }
+junit-vintage-engine = { module = "org.junit.vintage:junit-vintage-engine" }
+junit4 = { module = "junit:junit", version.ref = "junit4" }
 json-schema-validator = { module = "com.networknt:json-schema-validator", version.ref = "jsonSchemaValidator" }
 konsist = { module = "com.lemonappdev:konsist", version.ref = "konsist" }
 # Not a dependency: lets Renovate track the ktlint version that ktlint-gradle runs.
 ktlint-cli = { module = "io.github.ktlint.core:ktlint-cli", version.ref = "ktlint" }
+robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
+roborazzi = { module = "io.github.takahirom.roborazzi:roborazzi", version.ref = "roborazzi" }
+roborazzi-compose = { module = "io.github.takahirom.roborazzi:roborazzi-compose", version.ref = "roborazzi" }
+roborazzi-junit-rule = { module = "io.github.takahirom.roborazzi:roborazzi-junit-rule", version.ref = "roborazzi" }
+room-compiler = { module = "androidx.room:room-compiler", version.ref = "androidxRoom" }
+room-ktx = { module = "androidx.room:room-ktx", version.ref = "androidxRoom" }
+room-runtime = { module = "androidx.room:room-runtime", version.ref = "androidxRoom" }
+room-testing = { module = "androidx.room:room-testing", version.ref = "androidxRoom" }
 
 # Gradle plugins used by build-logic (compileOnly)
 android-gradlePlugin = { module = "com.android.tools.build:gradle", version.ref = "androidGradlePlugin" }
@@ -67,7 +116,10 @@ detekt-gradlePlugin = { module = "dev.detekt:detekt-gradle-plugin", version.ref 
 ktlint-gradlePlugin = { module = "org.jlleitschuh.gradle:ktlint-gradle", version.ref = "ktlintGradle" }
 compose-gradlePlugin = { module = "org.jetbrains.kotlin:compose-compiler-gradle-plugin", version.ref = "kotlin" }
 kotlin-gradlePlugin = { module = "org.jetbrains.kotlin:kotlin-gradle-plugin", version.ref = "kotlin" }
+kotlin-serialization-gradlePlugin = { module = "org.jetbrains.kotlin:kotlin-serialization", version.ref = "kotlin" }
 ksp-gradlePlugin = { module = "com.google.devtools.ksp:com.google.devtools.ksp.gradle.plugin", version.ref = "ksp" }
+roborazzi-gradlePlugin = { module = "io.github.takahirom.roborazzi:roborazzi-gradle-plugin", version.ref = "roborazzi" }
+room-gradlePlugin = { module = "androidx.room:room-gradle-plugin", version.ref = "androidxRoom" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "androidGradlePlugin" }
@@ -77,8 +129,11 @@ compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
 detekt = { id = "dev.detekt", version.ref = "detekt" }
 hilt = { id = "com.google.dagger.hilt.android", version.ref = "hilt" }
 kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
+kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }
 ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }
 ktlint = { id = "org.jlleitschuh.gradle.ktlint", version.ref = "ktlintGradle" }
+roborazzi = { id = "io.github.takahirom.roborazzi", version.ref = "roborazzi" }
+room = { id = "androidx.room", version.ref = "androidxRoom" }
 
 # Convention plugins from build-logic (no version: they are part of this build)
 chalkmate-android-application = { id = "chalkmate.android.application" }
@@ -87,5 +142,8 @@ chalkmate-android-feature = { id = "chalkmate.android.feature" }
 chalkmate-android-library = { id = "chalkmate.android.library" }
 chalkmate-android-library-compose = { id = "chalkmate.android.library.compose" }
 chalkmate-android-lint = { id = "chalkmate.android.lint" }
+chalkmate-android-room = { id = "chalkmate.android.room" }
+chalkmate-android-screenshot = { id = "chalkmate.android.screenshot" }
 chalkmate-hilt = { id = "chalkmate.hilt" }
 chalkmate-jvm-library = { id = "chalkmate.jvm.library" }
+chalkmate-kotlin-serialization = { id = "chalkmate.kotlin.serialization" }

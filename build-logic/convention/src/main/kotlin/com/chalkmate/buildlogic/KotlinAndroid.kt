@@ -67,13 +67,14 @@ private inline fun <reified T : KotlinBaseExtension> Project.configureKotlin() =
     }
 }
 
-/** Local unit tests run on the JUnit Platform with kotlin.test assertions. */
+/** Local unit tests run on the JUnit Platform with JUnit 5 and JUnit 4 (vintage) engines. */
 private fun Project.configureUnitTests() {
     dependencies {
         "testImplementation"(libs.findLibrary("kotlin.test").get())
         "testImplementation"(platform(libs.findLibrary("junit.bom").get()))
         "testImplementation"(libs.findLibrary("junit.jupiter").get())
         "testRuntimeOnly"(libs.findLibrary("junit.platform.launcher").get())
+        "testRuntimeOnly"(libs.findLibrary("junit.vintage.engine").get())
     }
     tasks.withType<Test>().configureEach {
         useJUnitPlatform()
