@@ -31,8 +31,8 @@ The plan listed two candidates: Ktor, or Retrofit with OkHttp.
 - One API, built on coroutines, covers plain requests, SSE and WebSockets.
 - Ktor and our app share `kotlinx.serialization`, so the same `@Serializable` types serve both.
 - No Ktor artifact is added in Week 0. The first `core:network` task adds it through a
-  "Dependency proposal" (AGENTS.md). That PR must pick a Ktor release that works with our pinned
-  Kotlin 2.4.21 (see Toolchain in [architecture.md](../architecture.md#open-decisions)).
+  "Dependency proposal" (AGENTS.md). That PR must pick a Ktor release that works with the Kotlin
+  version pinned in `gradle/libs.versions.toml` (see Toolchain in [architecture.md](../architecture.md#open-decisions)).
 - Tests use Ktor's `MockEngine` instead of a real server, so `core:testing` fakes stay simple.
 - Agents must work from the Ktor docs for the version in `gradle/libs.versions.toml`, not from
   memory of Retrofit-style examples.
