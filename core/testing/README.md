@@ -8,7 +8,7 @@ Fakes for every `core:domain` interface, test rules and fixture boards. Used onl
 ## Public API
 Types other modules may use live in `com.chalkmate.core.testing.api`. Everything else is `internal`.
 
-Week 0: empty scaffold. The owner fills in this table as types are added.
+Week 0: empty scaffold. A10 fills in this table when the owner's PR that adds a type merges.
 
 | Type | What it does |
 | --- | --- |

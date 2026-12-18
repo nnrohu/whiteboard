@@ -3,7 +3,7 @@ import org.gradle.api.Plugin
 import org.gradle.api.Project
 import org.gradle.kotlin.dsl.apply
 
-/** `chalkmate.jvm.library`: pure Kotlin modules with no Android dependency (core:model, core:domain). */
+/** `chalkmate.jvm.library`: pure Kotlin modules with no Android dependency (core:model, core:domain, core:testing). */
 abstract class JvmLibraryConventionPlugin : Plugin<Project> {
     override fun apply(target: Project) {
         with(target) {

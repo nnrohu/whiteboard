@@ -1,6 +1,6 @@
 # core:domain
 
-**Owner:** A2 Canvas and ink · **Layer:** Domain (pure Kotlin)
+**Owner:** A0 Architect · **Layer:** Domain (pure Kotlin)
 
 ## Purpose
 Use cases (one action each) and the interfaces other layers implement: `BoardRepository`, `AiProvider`, `StrokeRecognizer`, `MathSolver`. Exposes `core:model` as an `api` dependency.
@@ -8,7 +8,7 @@ Use cases (one action each) and the interfaces other layers implement: `BoardRep
 ## Public API
 Types other modules may use live in `com.chalkmate.core.domain.api`. Everything else is `internal`.
 
-Week 0: empty scaffold. The owner fills in this table as types are added.
+Week 0: empty scaffold. A10 fills in this table when the owner's PR that adds a type merges.
 
 | Type | What it does |
 | --- | --- |

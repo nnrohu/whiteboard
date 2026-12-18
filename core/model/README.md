@@ -8,7 +8,7 @@ The scene graph: `Board`, `Page`, `Element`, `Stroke`, `CanvasOp`, `Author`. Pla
 ## Public API
 The whole module is public API (exempt from the `api` package rule). Package: `com.chalkmate.core.model`.
 
-Week 0: empty scaffold. The owner fills in this table as types are added.
+Week 0: empty scaffold. A10 fills in this table when the owner's PR that adds a type merges.
 
 | Type | What it does |
 | --- | --- |

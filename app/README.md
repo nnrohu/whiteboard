@@ -8,7 +8,7 @@ Application class (Hilt graph root), the single activity and the navigation host
 ## Public API
 None: nothing depends on `app`.
 
-Week 0: empty scaffold. The owner fills in this table as types are added.
+Week 0: empty scaffold. A10 fills in this table when the owner's PR that adds a type merges.
 
 | Type | What it does |
 | --- | --- |
