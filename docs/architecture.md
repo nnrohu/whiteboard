@@ -6,6 +6,8 @@ rules CI enforces. The reasons behind the big choices are in the ADRs:
 - [ADR 0001: Clean Architecture with a multi-module layout](adr/0001-clean-architecture.md)
 - [ADR 0002: Canvas operations are the single write path](adr/0002-canvas-ops-as-single-write-path.md)
 - [ADR 0003: The app reaches cloud AI models only through our backend](adr/0003-ai-only-via-backend.md)
+- [ADR 0004: The app talks to our backend with the Ktor client on the OkHttp engine](adr/0004-ktor-http-client.md)
+- [ADR 0005: The backend is written in Python with FastAPI](adr/0005-python-fastapi-backend.md)
 
 Words in *italics* are defined in the [glossary](glossary.md).
 
@@ -173,8 +175,8 @@ scaffold uses the defaults below and nothing depends on them yet.
 | Decision | Scaffold default | Why |
 | --- | --- | --- |
 | Minimum SDK | 24 | Compose UI 1.13 (our upgrade target) needs 24; Jetpack Ink needs 23 |
-| HTTP client | None added yet | Ktor or Retrofit: decide before `core:network` work starts |
-| Backend language | None added yet | Kotlin/Ktor or Python/FastAPI |
+| HTTP client | Ktor client, OkHttp engine (added with the first `core:network` task) | Decided in [ADR 0004](adr/0004-ktor-http-client.md): one coroutine API for requests, SSE and WebSockets, using `kotlinx.serialization` |
+| Backend language | Python with FastAPI | Decided in [ADR 0005](adr/0005-python-fastapi-backend.md): the maths solver (SymPy) is Python; the app and backend share only the JSON Schemas in `contracts/` |
 | First AI provider and cost cap | None | Needed before `core:ai` work starts |
 | Toolchain | AGP 9.2.1, Kotlin 2.4.21, Compose BOM 2026.09.00 | Newest that Android Studio 2025.3 supports. Upgrade to AGP 9.5+, Kotlin 2.5 and Compose 1.13 (needs compileSdk 37.1) once the team uses a newer Studio |
 | Application ID | `com.advik.whiteboard` | Change before the first Play upload if needed |

@@ -9,6 +9,8 @@ always list what was considered and why it lost.
 | [0001](0001-clean-architecture.md) | Clean Architecture with a multi-module layout | Accepted |
 | [0002](0002-canvas-ops-as-single-write-path.md) | Canvas operations are the single write path | Accepted |
 | [0003](0003-ai-only-via-backend.md) | The app reaches cloud AI models only through our backend | Accepted |
+| [0004](0004-ktor-http-client.md) | The app talks to our backend with the Ktor client on the OkHttp engine | Accepted |
+| [0005](0005-python-fastapi-backend.md) | The backend is written in Python with FastAPI | Accepted |
 
 ## Process
 
