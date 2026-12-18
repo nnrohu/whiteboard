@@ -13,9 +13,9 @@
   "minimumReleaseAge": "3 days",
   "packageRules": [
     {
-      "description": "AGP and its plugins move together. PINNED to what Android Studio 2025.3 supports; remove allowedVersions after the Studio upgrade (docs/architecture.md#open-decisions).",
+      "description": "AGP and its plugins move together. Matched by depName: for catalog plugins Renovate's packageName is '<id>:<id>.gradle.plugin'. PINNED to what Android Studio 2025.3 supports; remove allowedVersions after the Studio upgrade (docs/architecture.md#open-decisions).",
       "groupName": "Android Gradle plugin",
-      "matchPackageNames": [
+      "matchDepNames": [
         "com.android.application",
         "com.android.library",
         "com.android.lint",
@@ -37,7 +37,7 @@
       "matchPackageNames": [
         "androidx.compose:compose-bom"
       ],
-      "allowedVersions": "<2026.11.00"
+      "allowedVersions": "(,2026.11.00)"
     },
     {
       "description": "detekt 2.0.0-alpha.8+ is built against Kotlin 2.5. PINNED with Kotlin; remove after the Studio upgrade.",
