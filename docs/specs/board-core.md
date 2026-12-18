@@ -1,6 +1,6 @@
 # Board core
 
-- Status: Draft, waiting for product owner approval
+- Status: Approved by the product owner, 2026-12-18
 - Owner: product owner (drafted by A0)
 - Sprint: 1 (weeks 1-2)
 - CanvasOp contract: no schema change. Uses `canvas-ops` 1.0
@@ -215,7 +215,7 @@ need them.
 
 ## Open questions
 
-Each has a proposal. Approving the spec approves the proposals unless you say otherwise.
+Each has a proposal. The product owner approved all proposals with the spec. Question 2 still needs the device models.
 
 1. **Design.** There is no design canvas for the board screen, and the A1 design tokens are not done.
    Proposal: build with Material 3 and placeholder tokens; A1 replaces the values later without
