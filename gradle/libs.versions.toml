@@ -3,11 +3,11 @@
 
 [versions]
 # Android Gradle plugin 9.x has built-in Kotlin: do not add org.jetbrains.kotlin.android.
-# PINNED for Android Studio 2025.3 (supports AGP <= 9.2.1, bundles a Kotlin 2.3 analyzer that
-# reads metadata up to 2.4). Move to AGP 9.5+ and Kotlin 2.5 once the team is on a newer Studio:
-# docs/architecture.md#open-decisions. renovate.json holds these back until then.
-androidGradlePlugin = "9.2.1"
-kotlin = "2.4.21"
+# PINNED for Android Studio 2026.2 (supports AGP 7.1-9.5, bundles a Kotlin 2.4 analyzer that
+# reads metadata up to 2.5). Move to AGP 9.6+ and Kotlin 2.6 once Studio supports them:
+# docs/architecture.md#open-decisions. renovate.json holds those back until then.
+androidGradlePlugin = "9.5.3"
+kotlin = "2.5.0"
 ksp = "2.3.16"
 hilt = "2.61"
 
@@ -15,8 +15,7 @@ hilt = "2.61"
 androidDesugarJdkLibs = "2.1.5"
 androidxActivity = "1.13.0"
 androidxBenchmark = "1.5.0"
-# PINNED with AGP 9.2.1: Compose 1.13 (BOM 2026.11.01+) needs compileSdk 37.1, which AGP 9.2 doesn't support.
-androidxComposeBom = "2026.09.00"
+androidxComposeBom = "2026.12.00"
 androidxComposeMaterial3Adaptive = "1.3.0"
 androidxCore = "1.20.0"
 androidxDataStore = "1.3.0"
@@ -49,9 +48,9 @@ robolectric = "4.18.1"
 roborazzi = "1.82.0"
 
 # Static analysis
-# detekt 2.0.0-alpha.7 is built against Kotlin 2.4.21 (our pinned Kotlin); alpha.8 moves to 2.5.
+# detekt 2.0.0-alpha.8+ is built against Kotlin 2.5.0.
 # https://detekt.dev/docs/introduction/compatibility
-detekt = "2.0.0-alpha.7"
+detekt = "2.0.0-alpha.8"
 # ktlint 2.x moved to io.github.ktlint.core coordinates; ktlint-gradle 15+ resolves them.
 ktlint = "2.0.0"
 ktlintGradle = "15.0.1"
