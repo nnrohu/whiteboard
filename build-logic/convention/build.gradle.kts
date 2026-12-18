@@ -2,6 +2,7 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
     `kotlin-dsl`
+    alias(libs.plugins.detekt)
     alias(libs.plugins.ktlint)
 }
 
@@ -31,8 +32,15 @@ dependencies {
     compileOnly(libs.ktlint.gradlePlugin)
 }
 
+// Same static analysis as the app modules (StaticAnalysis.kt). The root `check` runs it.
 ktlint {
     version = libs.versions.ktlint
+}
+
+detekt {
+    buildUponDefaultConfig = true
+    config.setFrom(rootProject.layout.projectDirectory.file("../config/detekt/detekt.yml"))
+    basePath = rootProject.layout.projectDirectory.dir("..")
 }
 
 tasks {

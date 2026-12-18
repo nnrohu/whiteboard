@@ -13,6 +13,7 @@ import org.gradle.api.tasks.OutputFile
 import org.gradle.api.tasks.TaskAction
 import org.gradle.kotlin.dsl.assign
 import org.gradle.kotlin.dsl.register
+import org.gradle.work.DisableCachingByDefault
 
 /**
  * Rule 5 in docs/architecture.md: the Gradle module graph must match the "May depend on" column.
@@ -71,6 +72,7 @@ internal fun Project.configureModuleGraphCheck() {
     tasks.named("check") { dependsOn(checkTask) }
 }
 
+@DisableCachingByDefault(because = "Compares a few strings; loading a cached result would take longer.")
 abstract class CheckModuleDependenciesTask : DefaultTask() {
     @get:Input abstract val modulePath: Property<String>
 

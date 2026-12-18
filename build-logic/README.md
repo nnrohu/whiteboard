@@ -12,7 +12,7 @@ Kotlin or lint themselves.
 | `chalkmate.android.library` | Android `core:*` modules | AGP library, SDK levels, Java 17, desugaring, lint, JUnit Platform tests |
 | `chalkmate.android.library.compose` | `core:designsystem`, `core:ui` | Library + Compose |
 | `chalkmate.android.feature` | every `feature:*` | Library + Compose + Hilt + the only dependencies a feature may have |
-| `chalkmate.jvm.library` | `core:model`, `core:domain`, `core:testing` | Pure Kotlin/JVM, lint, JUnit Platform tests |
+| `chalkmate.jvm.library` | `core:model`, `core:domain`, `core:testing`, `contracts`, `architecture-tests` | Pure Kotlin/JVM, lint, JUnit Platform tests |
 | `chalkmate.hilt` | modules that bind or inject | KSP + Hilt (Android or JVM) |
 | `chalkmate.android.lint` | applied by the plugins above | Android Lint for Android and JVM modules |
 
@@ -25,3 +25,7 @@ Rules:
 - AGP 9 has built-in Kotlin. Never apply `org.jetbrains.kotlin.android`; configure the `kotlin {}`
   extension that AGP registers ([docs](https://developer.android.com/build/migrate-to-built-in-kotlin)).
 - Versions come only from `gradle/libs.versions.toml`.
+- Module build files apply only `chalkmate.*` plugins (ARCH-006 in `architecture-tests` checks it).
+- build-logic gets ktlint and detekt too. The root `./gradlew check`, `ktlintCheck` and
+  `ktlintFormat` also run them here, because task names on the command line don't reach into
+  included builds.
