@@ -171,8 +171,9 @@ scaffold uses the defaults below and nothing depends on them yet.
 
 | Decision | Scaffold default | Why |
 | --- | --- | --- |
-| Minimum SDK | 24 | Floor set by Compose UI 1.13; Jetpack Ink needs 23 |
+| Minimum SDK | 24 | Compose UI 1.13 (our upgrade target) needs 24; Jetpack Ink needs 23 |
 | HTTP client | None added yet | Ktor or Retrofit: decide before `core:network` work starts |
 | Backend language | None added yet | Kotlin/Ktor or Python/FastAPI |
 | First AI provider and cost cap | None | Needed before `core:ai` work starts |
+| Toolchain | AGP 9.2.1, Kotlin 2.4.21, Compose BOM 2026.09.00 | Newest that Android Studio 2025.3 supports. Upgrade to AGP 9.5+, Kotlin 2.5 and Compose 1.13 (needs compileSdk 37.1) once the team uses a newer Studio |
 | Application ID | `com.advik.whiteboard` | Change before the first Play upload if needed |

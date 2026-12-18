@@ -1,0 +1,33 @@
+# Gradle
+.gradle/
+build/
+!src/**/build/
+.kotlin/
+
+# Local configuration
+local.properties
+*.keystore
+*.jks
+keystore.properties
+secrets.properties
+
+# IDE
+.idea/
+*.iml
+.vscode/
+.fleet/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Android
+captures/
+.externalNativeBuild/
+.cxx/
+*.apk
+*.aab
+output.json
+
+# Agent tool state (each developer's own)
+.claude/settings.local.json

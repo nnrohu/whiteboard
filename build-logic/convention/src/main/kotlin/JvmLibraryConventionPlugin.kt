@@ -1,0 +1,15 @@
+import com.chalkmate.buildlogic.configureKotlinJvm
+import org.gradle.api.Plugin
+import org.gradle.api.Project
+import org.gradle.kotlin.dsl.apply
+
+/** `chalkmate.jvm.library`: pure Kotlin modules with no Android dependency (core:model, core:domain). */
+abstract class JvmLibraryConventionPlugin : Plugin<Project> {
+    override fun apply(target: Project) {
+        with(target) {
+            apply(plugin = "org.jetbrains.kotlin.jvm")
+            apply(plugin = "chalkmate.android.lint")
+            configureKotlinJvm()
+        }
+    }
+}
