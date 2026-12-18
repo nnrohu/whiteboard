@@ -1,0 +1,47 @@
+package com.chalkmate.core.domain.api
+
+import com.chalkmate.core.model.BoardId
+import com.chalkmate.core.model.ElementId
+import com.chalkmate.core.model.OpId
+import com.chalkmate.core.model.PageId
+import com.chalkmate.core.model.RunId
+import com.chalkmate.core.model.UserId
+import kotlinx.coroutines.CoroutineDispatcher
+
+/**
+ * Generates schema-valid typed identifiers for ops, boards, pages, elements, local teachers, and AI runs.
+ *
+ * Production bindings delegate to `UlidGenerator` with `Clock.System` and a secure `Random` (`S1-03`);
+ * tests substitute deterministic sequences via `core:testing`.
+ */
+interface IdGenerator {
+    /** Returns a new sortable ULID [OpId]. */
+    fun nextOpId(): OpId
+
+    /** Returns a new [BoardId] (`b_<ulid>`). */
+    fun nextBoardId(): BoardId
+
+    /** Returns a new [PageId] (`p_<ulid>`). */
+    fun nextPageId(): PageId
+
+    /** Returns a new [ElementId] (`e_<ulid>`). */
+    fun nextElementId(): ElementId
+
+    /** Returns a new local teacher [UserId] (`u_<ulid>`). */
+    fun nextUserId(): UserId
+
+    /** Returns a new AI [RunId] (`run_<ulid>`). */
+    fun nextRunId(): RunId
+}
+
+/**
+ * Injectable coroutine dispatchers for domain, data, and UI layers (`ARCH-002` pure Kotlin).
+ *
+ * Callers inject [DispatcherProvider] instead of referencing `kotlinx.coroutines.Dispatchers`
+ * directly so tests can substitute deterministic test dispatchers.
+ */
+interface DispatcherProvider {
+    val main: CoroutineDispatcher
+    val io: CoroutineDispatcher
+    val default: CoroutineDispatcher
+}

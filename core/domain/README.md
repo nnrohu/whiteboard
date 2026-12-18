@@ -3,19 +3,23 @@
 **Owner:** A0 Architect · **Layer:** Domain (pure Kotlin)
 
 ## Purpose
-Use cases (one action each) and the interfaces other layers implement: `BoardRepository`, `AiProvider`, `StrokeRecognizer`, `MathSolver`. Exposes `core:model` as an `api` dependency.
+Use cases (one action each) and the focused domain interfaces other layers implement (`BoardReader`, `OpLogReader`, `OpLogWriter`, `TeacherIdProvider`, `SessionSettingsRepository`, `IdGenerator`, `DispatcherProvider`). Exposes `core:model` and `kotlinx.coroutines` as `api` dependencies.
 
 ## Public API
 Types other modules may use live in `com.chalkmate.core.domain.api`. Everything else is `internal`.
 
-Week 0: empty scaffold. A10 fills in this table when the owner's PR that adds a type merges.
-
 | Type | What it does |
 | --- | --- |
-| | |
+| `BoardReader` | Read-only reactive and suspend queries for known board IDs and reconstructed `Board` state |
+| `OpLogReader` | Read-only reactive and suspend access to a board's append-only `CanvasOp` log |
+| `OpLogWriter`, `InvalidCanvasOpException` | Single validated atomic write path for appending `CanvasOp` records (`ADR 0002`, `ADR 0006`) |
+| `TeacherIdProvider` | Supplies the persistent local teacher `UserId` (`u_<ulid>`) for teacher-authored ops |
+| `SessionSettingsRepository`, `SessionSettings`, `DrawingTool` | Reactive persistence and transition rules for active board/page, tool, and per-tool colour tokens |
+| `IdGenerator` | Generates schema-valid typed IDs (`OpId`, `BoardId`, `PageId`, `ElementId`, `UserId`, `RunId`) |
+| `DispatcherProvider` | Injectable `main`, `io`, and `default` `CoroutineDispatcher` contract (`ARCH-002` pure Kotlin) |
 
 ## Allowed dependencies
-`core:model`. Imports limited to the Kotlin stdlib, `kotlinx.coroutines`, `kotlinx.serialization` and `javax.inject`. See [docs/architecture.md](../../docs/architecture.md#modules); anything else fails the build.
+`core:model`. Imports limited to the Kotlin stdlib, `kotlinx.coroutines`, `kotlinx.serialization` and `javax.inject`. See [docs/architecture.md](../../docs/architecture.md#modules); anything else fails the build (`ARCH-002`, `ARCH-004`, `ARCH-005`, `checkModuleDependencies`).
 
 ## How to test
 - Unit tests: `./gradlew :core:domain:test`
