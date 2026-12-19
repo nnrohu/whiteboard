@@ -1,6 +1,7 @@
 plugins {
     alias(libs.plugins.chalkmate.android.library)
     alias(libs.plugins.chalkmate.hilt)
+    alias(libs.plugins.chalkmate.android.room)
 }
 
 android {
@@ -13,4 +14,12 @@ dependencies {
     implementation(projects.core.network)
 
     testImplementation(projects.core.testing)
+    testImplementation(libs.kotlinx.coroutines.test)
+
+    androidTestImplementation(projects.core.testing)
+    androidTestImplementation(libs.androidx.test.core)
+    androidTestImplementation(libs.androidx.test.ext.junit)
+    androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.kotlinx.coroutines.test)
+    androidTestImplementation(libs.kotlin.test)
 }

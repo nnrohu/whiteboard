@@ -1,0 +1,23 @@
+package com.chalkmate.core.data.room
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import kotlinx.coroutines.flow.Flow
+
+/** Append-only DAO for `canvas_ops`; exposes only inserts and ordered reads. */
+@Dao
+internal interface CanvasOpDao {
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertAll(entities: List<CanvasOpEntity>)
+
+    @Query("SELECT * FROM canvas_ops WHERE board_id = :boardId ORDER BY seq ASC")
+    suspend fun getByBoardId(boardId: String): List<CanvasOpEntity>
+
+    @Query("SELECT * FROM canvas_ops WHERE board_id = :boardId ORDER BY seq ASC")
+    fun observeByBoardId(boardId: String): Flow<List<CanvasOpEntity>>
+
+    @Query("SELECT board_id FROM canvas_ops GROUP BY board_id ORDER BY MIN(seq) ASC")
+    fun observeBoardIds(): Flow<List<String>>
+}
