@@ -3,7 +3,7 @@
 **Owner:** A2 Canvas and ink · **Layer:** Domain (pure Kotlin)
 
 ## Purpose
-The scene graph (`Board`, `Page`, `Element`, `Stroke`), `CanvasOp` envelope matching `contracts/canvas-ops.schema.json` (1.0), typed identifiers, pure-Kotlin ULID generation, and strict JSON serialisation (`CanvasOpJson`). No behaviour beyond validation, ULID generation and copying.
+The scene graph (`Board`, `Page`, `Element`, `Stroke`), `CanvasOp` envelope matching `contracts/canvas-ops.schema.json` (1.0), deterministic op-log reducer (`BoardReducer`), typed identifiers, pure-Kotlin ULID generation, and strict JSON serialisation (`CanvasOpJson`).
 
 ## Public API
 The whole module is public API (exempt from the `api` package rule). Package: `com.chalkmate.core.model`.
@@ -11,6 +11,7 @@ The whole module is public API (exempt from the `api` package rule). Package: `c
 | Type | What it does |
 | --- | --- |
 | `Board`, `Page`, `PageBackground`, `PageSpec` | Immutable scene graph containers, 1600 x 900 page constants and `create_page` payload |
+| `BoardReducer` | Deterministic op-log reducer (`reduce` / `Session`) implementing ADR 0006 stacking and page-index rules |
 | `Element`, `Stroke`, `ElementChanges`, `ElementStyle`, `TextStyle`, `ShapeStyle` | Sealed `Element` hierarchy (`stroke`, `text`, `shape`, `equation`, `image`), `Stroke` alias, styles and partial updates |
 | `Bounds`, `StrokePoint`, `Brush`, `BrushFamily`, `TextFont`, `ShapeKind` | Page-unit geometry, sampled points, brush and typography definitions |
 | `Author`, `SystemReason` | Operation author (`teacher`, `ai`, `system`) matching `canvas-ops` 1.0 |
