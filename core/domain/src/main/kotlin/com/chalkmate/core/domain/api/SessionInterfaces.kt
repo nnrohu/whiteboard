@@ -1,0 +1,99 @@
+package com.chalkmate.core.domain.api
+
+import com.chalkmate.core.model.BoardId
+import com.chalkmate.core.model.ColorToken
+import com.chalkmate.core.model.PageId
+import com.chalkmate.core.model.UserId
+import kotlinx.coroutines.flow.Flow
+
+/**
+ * Supplies the local teacher identifier (`u_<ulid>`) attached as `author.userId` on teacher ops.
+ * Created once on first access and persisted on-device without requiring an account.
+ */
+interface TeacherIdProvider {
+    /** Returns the persisted teacher [UserId], generating and storing one on first call. */
+    suspend fun getOrCreateTeacherId(): UserId
+}
+
+/**
+ * Interactive tools available on the Sprint 1 board toolbar.
+ */
+enum class DrawingTool {
+    PEN,
+    HIGHLIGHTER,
+    ERASER,
+}
+
+/**
+ * Persisted UI session state: active board/page, selected tool, last active inking tool, and
+ * remembered [ColorToken] per inking tool.
+ */
+data class SessionSettings(
+    val lastBoardId: BoardId? = null,
+    val lastPageId: PageId? = null,
+    val selectedTool: DrawingTool = DrawingTool.PEN,
+    val lastInkingTool: DrawingTool = DrawingTool.PEN,
+    val penColor: ColorToken = DEFAULT_PEN_COLOR,
+    val highlighterColor: ColorToken = DEFAULT_HIGHLIGHTER_COLOR,
+) {
+    init {
+        require(lastInkingTool != DrawingTool.ERASER) {
+            "lastInkingTool must be PEN or HIGHLIGHTER, got $lastInkingTool"
+        }
+    }
+
+    /** Inking tool whose palette is shown (keeps [lastInkingTool] while [DrawingTool.ERASER] is selected). */
+    val activePaletteTool: DrawingTool
+        get() = if (selectedTool == DrawingTool.ERASER) lastInkingTool else selectedTool
+
+    /** Remembered colour for [activePaletteTool]. */
+    val activeColor: ColorToken
+        get() = colorFor(activePaletteTool)
+
+    /** Returns the remembered [ColorToken] for [tool] (or [lastInkingTool] when [tool] is [DrawingTool.ERASER]). */
+    fun colorFor(tool: DrawingTool): ColorToken = when (tool) {
+        DrawingTool.PEN -> penColor
+        DrawingTool.HIGHLIGHTER -> highlighterColor
+        DrawingTool.ERASER -> if (lastInkingTool == DrawingTool.HIGHLIGHTER) highlighterColor else penColor
+    }
+
+    /** Selects [tool], updating [lastInkingTool] when [tool] is an inking tool. */
+    fun withSelectedTool(tool: DrawingTool): SessionSettings = when (tool) {
+        DrawingTool.PEN, DrawingTool.HIGHLIGHTER -> copy(selectedTool = tool, lastInkingTool = tool)
+        DrawingTool.ERASER -> copy(selectedTool = tool)
+    }
+
+    /** Updates the remembered [color] for an inking [tool] (`PEN` or `HIGHLIGHTER`). */
+    fun withToolColor(tool: DrawingTool, color: ColorToken): SessionSettings = when (tool) {
+        DrawingTool.PEN -> copy(penColor = color)
+        DrawingTool.HIGHLIGHTER -> copy(highlighterColor = color)
+        DrawingTool.ERASER -> throw IllegalArgumentException("ERASER does not have a stroke colour")
+    }
+
+    /** Selects an inking [tool] and updates its remembered [color] in one transition. */
+    fun selectInkingToolAndColor(tool: DrawingTool, color: ColorToken): SessionSettings =
+        withSelectedTool(tool).withToolColor(tool, color)
+
+    /** Records the most recently viewed [boardId] and [pageId]. */
+    fun withLastLocation(boardId: BoardId, pageId: PageId): SessionSettings =
+        copy(lastBoardId = boardId, lastPageId = pageId)
+
+    companion object {
+        val DEFAULT_PEN_COLOR: ColorToken = ColorToken("ink.default")
+        val DEFAULT_HIGHLIGHTER_COLOR: ColorToken = ColorToken("highlight.yellow")
+    }
+}
+
+/**
+ * Persistence contract for reading, observing, and atomically updating [SessionSettings].
+ */
+interface SessionSettingsRepository {
+    /** Observes persisted [SessionSettings], emitting defaults before any update has been written. */
+    fun observeSettings(): Flow<SessionSettings>
+
+    /** Returns the current persisted [SessionSettings] snapshot. */
+    suspend fun getSettings(): SessionSettings
+
+    /** Atomically transforms and persists [SessionSettings]. */
+    suspend fun updateSettings(transform: (SessionSettings) -> SessionSettings)
+}
