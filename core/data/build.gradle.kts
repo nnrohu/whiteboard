@@ -12,6 +12,7 @@ dependencies {
     implementation(projects.core.domain)
     implementation(projects.core.model)
     implementation(projects.core.network)
+    implementation(libs.androidx.datastore.preferences)
 
     testImplementation(projects.core.testing)
     testImplementation(libs.kotlinx.coroutines.test)

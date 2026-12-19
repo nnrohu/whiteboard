@@ -8,7 +8,9 @@ Room database, the append-only op log, repository implementations and the sync w
 ## Public API
 Types other modules may use live in `com.chalkmate.core.data.api`. Everything else is `internal`.
 
-No public types yet; Hilt (`SingletonComponent`) binds internal `RoomBoardRepository` + `ChalkmateDatabase` (append-only `canvas_ops` table, exported schema v1 under `schemas/`) to `BoardReader`, `OpLogReader`, and `OpLogWriter` from `core:domain`.
+No public types yet; Hilt (`SingletonComponent`) binds:
+- `RoomBoardRepository` + `ChalkmateDatabase` (append-only `canvas_ops` table, exported schema v1 under `schemas/`) to `BoardReader`, `OpLogReader`, and `OpLogWriter` from `core:domain` (`OpLogDatabaseModule`).
+- `DataStoreTeacherIdProvider` and `DataStoreSessionSettingsRepository` (Preferences DataStore) to `TeacherIdProvider` and `SessionSettingsRepository` from `core:domain` (`SettingsModule`).
 
 | Type | What it does |
 | --- | --- |
@@ -19,5 +21,5 @@ No public types yet; Hilt (`SingletonComponent`) binds internal `RoomBoardReposi
 
 ## How to test
 - Unit tests: `./gradlew :core:data:testDebugUnitTest`
-- Instrumented Room tests (requires an emulator/device): `./gradlew :core:data:connectedDebugAndroidTest`
+- Instrumented Room & DataStore tests (requires an emulator/device): `./gradlew :core:data:connectedDebugAndroidTest`
 - Fakes for `core:domain` interfaces live in `core:testing`.

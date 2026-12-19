@@ -1,0 +1,96 @@
+package com.chalkmate.core.data.settings
+
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.MutablePreferences
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
+import com.chalkmate.core.domain.api.DispatcherProvider
+import com.chalkmate.core.domain.api.DrawingTool
+import com.chalkmate.core.domain.api.SessionSettings
+import com.chalkmate.core.domain.api.SessionSettingsRepository
+import com.chalkmate.core.model.BoardId
+import com.chalkmate.core.model.ColorToken
+import com.chalkmate.core.model.PageId
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
+
+/**
+ * Preferences DataStore-backed implementation of [SessionSettingsRepository] persisting the last
+ * viewed board/page, selected tool, last inking tool, and remembered colour per tool (spec S2, C4).
+ */
+internal class DataStoreSessionSettingsRepository(
+    private val dataStore: DataStore<Preferences>,
+    private val dispatchers: DispatcherProvider,
+) : SessionSettingsRepository {
+    override fun observeSettings(): Flow<SessionSettings> =
+        dataStore.data.map(::decodeSettings).distinctUntilChanged().flowOn(dispatchers.io)
+
+    override suspend fun getSettings(): SessionSettings = withContext(dispatchers.io) {
+        decodeSettings(dataStore.data.first())
+    }
+
+    override suspend fun updateSettings(transform: (SessionSettings) -> SessionSettings) {
+        withContext(dispatchers.io) {
+            dataStore.edit { prefs ->
+                encodeSettings(prefs, transform(decodeSettings(prefs)))
+            }
+        }
+    }
+
+    private fun decodeSettings(prefs: Preferences): SessionSettings {
+        val lastBoardId = prefs[KEY_LAST_BOARD_ID]?.takeIf(BoardId::isValid)?.let(::BoardId)
+        val lastPageId = prefs[KEY_LAST_PAGE_ID]?.takeIf(PageId::isValid)?.let(::PageId)
+        val selectedTool = prefs[KEY_SELECTED_TOOL]?.let(::parseToolOrNull) ?: DrawingTool.PEN
+        val lastInkingTool = prefs[KEY_LAST_INKING_TOOL]
+            ?.let(::parseToolOrNull)
+            ?.takeIf { it != DrawingTool.ERASER }
+            ?: DrawingTool.PEN
+        val penColor = prefs[KEY_PEN_COLOR]?.takeIf(ColorToken::isValid)?.let(::ColorToken)
+            ?: SessionSettings.DEFAULT_PEN_COLOR
+        val highlighterColor = prefs[KEY_HIGHLIGHTER_COLOR]?.takeIf(ColorToken::isValid)?.let(::ColorToken)
+            ?: SessionSettings.DEFAULT_HIGHLIGHTER_COLOR
+        return SessionSettings(
+            lastBoardId = lastBoardId,
+            lastPageId = lastPageId,
+            selectedTool = selectedTool,
+            lastInkingTool = lastInkingTool,
+            penColor = penColor,
+            highlighterColor = highlighterColor,
+        )
+    }
+
+    private fun encodeSettings(prefs: MutablePreferences, settings: SessionSettings) {
+        val boardId = settings.lastBoardId
+        if (boardId == null) {
+            prefs.remove(KEY_LAST_BOARD_ID)
+        } else {
+            prefs[KEY_LAST_BOARD_ID] = boardId.value
+        }
+        val pageId = settings.lastPageId
+        if (pageId == null) {
+            prefs.remove(KEY_LAST_PAGE_ID)
+        } else {
+            prefs[KEY_LAST_PAGE_ID] = pageId.value
+        }
+        prefs[KEY_SELECTED_TOOL] = settings.selectedTool.name
+        prefs[KEY_LAST_INKING_TOOL] = settings.lastInkingTool.name
+        prefs[KEY_PEN_COLOR] = settings.penColor.value
+        prefs[KEY_HIGHLIGHTER_COLOR] = settings.highlighterColor.value
+    }
+
+    private fun parseToolOrNull(raw: String): DrawingTool? = DrawingTool.entries.firstOrNull { it.name == raw }
+
+    private companion object {
+        val KEY_LAST_BOARD_ID = stringPreferencesKey("last_board_id")
+        val KEY_LAST_PAGE_ID = stringPreferencesKey("last_page_id")
+        val KEY_SELECTED_TOOL = stringPreferencesKey("selected_tool")
+        val KEY_LAST_INKING_TOOL = stringPreferencesKey("last_inking_tool")
+        val KEY_PEN_COLOR = stringPreferencesKey("pen_color")
+        val KEY_HIGHLIGHTER_COLOR = stringPreferencesKey("highlighter_color")
+    }
+}
