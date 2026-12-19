@@ -1,0 +1,152 @@
+package com.chalkmate.core.data.settings
+
+import androidx.datastore.core.DataStore
+import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.stringPreferencesKey
+import com.chalkmate.core.domain.api.DrawingTool
+import com.chalkmate.core.domain.api.IdGenerator
+import com.chalkmate.core.domain.api.SessionSettings
+import com.chalkmate.core.model.BoardId
+import com.chalkmate.core.model.ColorToken
+import com.chalkmate.core.model.PageId
+import com.chalkmate.core.model.UserId
+import com.chalkmate.core.testing.api.FakeDispatcherProvider
+import com.chalkmate.core.testing.api.FakeIdGenerator
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.runTest
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
+import java.io.File
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.test.assertEquals
+import kotlin.test.assertNotEquals
+import kotlin.test.assertTrue
+
+class SettingsStoresTest {
+    @TempDir
+    lateinit var tempDir: File
+
+    @Test
+    fun `teacher id matches schema pattern and stays stable across new provider over same storage`() = runTest {
+        val file = File(tempDir, "teacher_id.preferences_pb")
+        val dispatchers = FakeDispatcherProvider(testScheduler)
+        val genCalls = AtomicInteger(0)
+        val baseIds = FakeIdGenerator()
+        val countingIds = object : IdGenerator by baseIds {
+            override fun nextUserId(): UserId {
+                genCalls.incrementAndGet()
+                return baseIds.nextUserId()
+            }
+        }
+
+        val scope1 = newStoreScope()
+        val store1 = createStore(file, scope1)
+        val provider1 = DataStoreTeacherIdProvider(store1, countingIds, dispatchers)
+
+        val first = provider1.getOrCreateTeacherId()
+        val concurrent = coroutineScope { List(4) { async { provider1.getOrCreateTeacherId() } }.awaitAll() }
+        assertTrue(ULID_TEACHER_REGEX.matches(first.value))
+        assertTrue(SCHEMA_USER_REGEX.matches(first.value))
+        concurrent.forEach { assertEquals(first, it) }
+        assertEquals(1, genCalls.get())
+        scope1.coroutineContext[Job]!!.cancelAndJoin()
+
+        val scope2 = newStoreScope()
+        val store2 = createStore(file, scope2)
+        val noRegenIds = object : IdGenerator by baseIds {
+            override fun nextUserId(): UserId = error("must reuse persisted teacher id")
+        }
+        val provider2 = DataStoreTeacherIdProvider(store2, noRegenIds, dispatchers)
+        assertEquals(first, provider2.getOrCreateTeacherId())
+        scope2.coroutineContext[Job]!!.cancelAndJoin()
+    }
+
+    @Test
+    fun `teacher id recovers from invalid stored id and file corruption`() = runTest {
+        val file = File(tempDir, "corrupt_teacher.preferences_pb")
+        val dispatchers = FakeDispatcherProvider(testScheduler)
+        val ids = FakeIdGenerator()
+
+        val scope1 = newStoreScope()
+        val store1 = createStore(file, scope1)
+        store1.edit { it[stringPreferencesKey("teacher_user_id")] = "u_legacyInvalid" }
+        val repaired = DataStoreTeacherIdProvider(store1, ids, dispatchers).getOrCreateTeacherId()
+        assertNotEquals("u_legacyInvalid", repaired.value)
+        assertTrue(ULID_TEACHER_REGEX.matches(repaired.value))
+        scope1.coroutineContext[Job]!!.cancelAndJoin()
+
+        file.writeBytes(byteArrayOf(0x7F, 0x00, -1, 0x13))
+        val scope2 = newStoreScope()
+        val store2 = createStore(file, scope2)
+        val recovered = DataStoreTeacherIdProvider(store2, ids, dispatchers).getOrCreateTeacherId()
+        assertTrue(ULID_TEACHER_REGEX.matches(recovered.value))
+        scope2.coroutineContext[Job]!!.cancelAndJoin()
+    }
+
+    @Test
+    fun `session settings round-trip distinct pen and highlighter colours across instances`() = runTest {
+        val file = File(tempDir, "session_settings.preferences_pb")
+        val dispatchers = FakeDispatcherProvider(testScheduler)
+        val ids = FakeIdGenerator()
+        val boardId = ids.nextBoardId()
+        val pageId = ids.nextPageId()
+
+        val scope1 = newStoreScope()
+        val repo1 = DataStoreSessionSettingsRepository(createStore(file, scope1), dispatchers)
+        assertEquals(SessionSettings(), repo1.getSettings())
+        assertEquals(SessionSettings(), repo1.observeSettings().first())
+
+        repo1.updateSettings { current ->
+            current
+                .withLastLocation(boardId, pageId)
+                .selectInkingToolAndColor(DrawingTool.HIGHLIGHTER, ColorToken("highlight.pink"))
+                .selectInkingToolAndColor(DrawingTool.PEN, ColorToken("ink.blue"))
+                .withSelectedTool(DrawingTool.ERASER)
+        }
+        val expected = SessionSettings(
+            lastBoardId = boardId,
+            lastPageId = pageId,
+            selectedTool = DrawingTool.ERASER,
+            lastInkingTool = DrawingTool.PEN,
+            penColor = ColorToken("ink.blue"),
+            highlighterColor = ColorToken("highlight.pink"),
+        )
+        assertEquals(expected, repo1.getSettings())
+        assertEquals(expected, repo1.observeSettings().first())
+        scope1.coroutineContext[Job]!!.cancelAndJoin()
+
+        val scope2 = newStoreScope()
+        val repo2 = DataStoreSessionSettingsRepository(createStore(file, scope2), dispatchers)
+        assertEquals(expected, repo2.getSettings())
+
+        repo2.updateSettings { it.copy(lastBoardId = null, lastPageId = null) }
+        assertEquals(expected.copy(lastBoardId = null, lastPageId = null), repo2.getSettings())
+        scope2.coroutineContext[Job]!!.cancelAndJoin()
+    }
+
+    private fun newStoreScope(): CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    private fun createStore(file: File, scope: CoroutineScope): DataStore<Preferences> =
+        PreferenceDataStoreFactory.create(
+            corruptionHandler = ReplaceFileCorruptionHandler { emptyPreferences() },
+            scope = scope,
+            produceFile = { file },
+        )
+
+    private companion object {
+        val ULID_TEACHER_REGEX = Regex("^u_[0-7][0-9A-HJKMNP-TV-Z]{25}$")
+        val SCHEMA_USER_REGEX = Regex("^u_[A-Za-z0-9]{1,40}$")
+    }
+}
