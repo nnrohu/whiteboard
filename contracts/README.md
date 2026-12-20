@@ -17,11 +17,9 @@ and A0 review; a breaking change bumps the major version.
 - Colours are design tokens (`ink.primary`), positions are page units (a page is 1600 x 900).
 - Images carry an `assetId` and required `alt` text, never inline bytes.
 
-## Fixtures
+## Fixtures and contract tests
 
-`fixtures/canvas-ops/valid/` holds ops that must validate; `fixtures/canvas-ops/invalid/` holds ops
-that must be rejected, one broken rule per file (the file name says which). CI validates every
-fixture against the schema. When you change the schema, add fixtures for the new rule in both
-folders.
+- Static schema fixtures (`CanvasOpsSchemaTest`): `fixtures/canvas-ops/valid/` holds ops that must validate; `fixtures/canvas-ops/invalid/` holds ops that must be rejected, one broken rule per file (the file name says which). When you change the schema, add fixtures for the new rule in both folders.
+- App-emitted op validation (`AppCanvasOpsContractTest`, `S1-11`, test dependency on `core:testing`): executes the `S1-16` domain use cases (`OpenOrCreateBoardUseCase`, `AddStrokeUseCase`, `EraseStrokesUseCase`, `AddPageUseCase`, `UndoUseCase`, `RedoUseCase`), `S1-14`-shaped strokes (`StrokeSplitter` >10k split, pen, highlighter), and all `FixtureBoards.allNamed()` ops, asserting every emitted `CanvasOp` validates against `canvas-ops.schema.json` (with `formatAssertionsEnabled = true`) and round-trips through `CanvasOpJson`.
 
 Run the contract tests with `./gradlew :contracts:test` (also part of `./gradlew check`).
