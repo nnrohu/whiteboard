@@ -1,18 +1,18 @@
 package com.chalkmate.benchmarks
 
+import androidx.benchmark.macro.CompilationMode
 import androidx.benchmark.macro.StartupMode
 import androidx.benchmark.macro.StartupTimingMetric
 import androidx.benchmark.macro.junit4.MacrobenchmarkRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.LargeTest
-import androidx.test.uiautomator.uiAutomator
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * Placeholder Macrobenchmark (`S1-04`) verifying `:app` launches in the `benchmark` build type
- * until `S1-21` adds drawing frame-timing and seeded board-open benchmarks.
+ * Cold-start board-open Macrobenchmarks (`S1-21`, `F1` / stretch `F2`) covering an empty single-page
+ * board and the 1,000-stroke seeded board until `ReportDrawnWhen` fires after every stroke draws.
  */
 @LargeTest
 @RunWith(AndroidJUnit4::class)
@@ -21,20 +21,39 @@ class StartupBenchmark {
     val benchmarkRule = MacrobenchmarkRule()
 
     @Test
-    fun startup() = benchmarkRule.measureRepeated(
+    fun coldStartupEmptyBoard() = benchmarkRule.measureRepeated(
         packageName = TARGET_PACKAGE,
         metrics = listOf(StartupTimingMetric()),
-        iterations = PLACEHOLDER_ITERATIONS,
+        compilationMode = CompilationMode.DEFAULT,
+        iterations = BENCHMARK_ITERATIONS,
         startupMode = StartupMode.COLD,
+        setupBlock = {
+            if (iteration == null || iteration == 0) {
+                primeEmptyBoard()
+            }
+        },
     ) {
-        uiAutomator {
-            startApp(TARGET_PACKAGE)
-            waitForAppToBeVisible(TARGET_PACKAGE)
-        }
+        startActivityAndWait()
+        waitForPage(pageNumber = 1, pageCount = 1, itemCount = 0)
+        device.waitForIdle()
     }
 
-    private companion object {
-        const val TARGET_PACKAGE = "com.advik.whiteboard"
-        const val PLACEHOLDER_ITERATIONS = 1
+    @Test
+    fun coldStartupSeededBoard() = benchmarkRule.measureRepeated(
+        packageName = TARGET_PACKAGE,
+        metrics = listOf(StartupTimingMetric()),
+        compilationMode = CompilationMode.DEFAULT,
+        iterations = BENCHMARK_ITERATIONS,
+        startupMode = StartupMode.COLD,
+        setupBlock = {
+            if (iteration == null || iteration == 0) {
+                resetToCleanBoard()
+            }
+            seedThousandStrokeBoard()
+        },
+    ) {
+        startActivityAndWait()
+        waitForPage(pageNumber = 1, pageCount = 1, itemCount = EXPECTED_SEEDED_STROKES)
+        device.waitForIdle()
     }
 }
