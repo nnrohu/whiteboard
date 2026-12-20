@@ -3,6 +3,7 @@ package com.chalkmate.core.testing.api
 import com.chalkmate.core.domain.api.InvalidCanvasOpException
 import com.chalkmate.core.model.Author
 import com.chalkmate.core.model.BoardId
+import com.chalkmate.core.model.BoardReducer
 import com.chalkmate.core.model.Bounds
 import com.chalkmate.core.model.Brush
 import com.chalkmate.core.model.BrushFamily
@@ -45,7 +46,7 @@ class FakeBoardRepositoryTest {
         val strokeB = stroke(ElementId("e_b"), "highlight.yellow")
         val addA = addOp(2, strokeA)
         val addB = addOp(3, strokeB)
-        val eraseA = CanvasOp.RemoveElement(opId(4), boardId, page1, teacher, strokeA.id, timestamp, addA.opId)
+        val eraseA = CanvasOp.RemoveElement(opId(4), boardId, page1, teacher, strokeA.id, timestamp)
         val undoEraseA = addOp(5, strokeA, revertsOpId = eraseA.opId)
         val insertPage2AfterPage1 = createPageOp(6, page2, 1, teacher)
         val removePage2 = CanvasOp.RemovePage(opId(7), boardId, page2, teacher, timestamp, insertPage2AfterPage1.opId)
@@ -89,17 +90,64 @@ class FakeBoardRepositoryTest {
         repo.append(op1)
         assertFailsWith<InvalidCanvasOpException> { repo.append(op1) }
 
+        val createPage2 = createPageOp(3, page2, 1, system)
         repo.failNextWriteWith(InvalidCanvasOpException("bad revertsOpId"))
-        assertFailsWith<InvalidCanvasOpException> { repo.append(op1.copy(opId = opId(3))) }
+        assertFailsWith<InvalidCanvasOpException> { repo.append(createPage2) }
         assertEquals(1, repo.getOps(boardId).size)
 
         // Failure was one-shot; subsequent write succeeds.
-        repo.append(op1.copy(opId = opId(3)))
+        repo.append(createPage2)
         assertEquals(2, repo.getOps(boardId).size)
 
         repo.clear()
         assertNull(repo.getBoard(boardId))
         assertEquals(emptyList(), repo.observeBoardIds().first())
+    }
+
+    @Test
+    fun `default fake rejects every op the Room writer rejects and leaves the log unchanged`() = runTest {
+        val repo = FakeBoardRepository()
+        val createPage1 = createPageOp(1, page1, 0, system)
+        val strokeA = stroke(ElementId("e_a"), "ink.default")
+        val addA = addOp(2, strokeA)
+        repo.appendAll(listOf(createPage1, addA))
+
+        val rejected = listOf(
+            // Erasing a stroke that is not on the page (stale or already erased id).
+            CanvasOp.RemoveElement(opId(3), boardId, page1, teacher, ElementId("e_missing"), timestamp),
+            // Drawing on a page that does not exist.
+            addOp(3, stroke(ElementId("e_b"), "ink.default")).copy(pageId = page2),
+            // An "undo" whose revertsOpId is not the top of the undo stack.
+            addOp(3, stroke(ElementId("e_c"), "ink.default"), revertsOpId = createPage1.opId),
+            // Reusing an element id outside undo/redo.
+            addOp(3, strokeA),
+            // Undo by someone other than the teacher who made the op.
+            CanvasOp.RemoveElement(
+                opId(3),
+                boardId,
+                page1,
+                Author.Teacher(UserId("u_2")),
+                strokeA.id,
+                timestamp,
+                addA.opId,
+            ),
+        )
+        rejected.forEach { op ->
+            assertFailsWith<InvalidCanvasOpException>(op.toString()) { repo.append(op) }
+        }
+        assertEquals(listOf(createPage1, addA), repo.getOps(boardId))
+
+        // A batch is all-or-nothing: one bad op rejects the whole batch.
+        val validErase = CanvasOp.RemoveElement(opId(3), boardId, page1, teacher, strokeA.id, timestamp)
+        assertFailsWith<InvalidCanvasOpException> { repo.appendAll(listOf(validErase, rejected.first())) }
+        assertEquals(2, repo.getOps(boardId).size)
+    }
+
+    @Test
+    fun `default fake builds boards with BoardReducer`() = runTest {
+        val ops = listOf(createPageOp(1, page1, 0, system), addOp(2, stroke(ElementId("e_a"), "ink.default")))
+        val repo = FakeBoardRepository(ops)
+        assertEquals(BoardReducer.reduce(boardId, ops), repo.getBoard(boardId))
     }
 
     private fun createPageOp(n: Int, pageId: PageId, index: Int, author: Author) = CanvasOp.CreatePage(
