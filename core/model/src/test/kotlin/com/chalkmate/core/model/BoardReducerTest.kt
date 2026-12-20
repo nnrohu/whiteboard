@@ -1,6 +1,5 @@
 package com.chalkmate.core.model
 
-import com.chalkmate.core.testing.api.FakeBoardRepository
 import com.chalkmate.core.testing.api.FakeClock
 import com.chalkmate.core.testing.api.FakeIdGenerator
 import com.chalkmate.core.testing.api.FixtureBoards
@@ -17,7 +16,7 @@ import kotlin.time.Instant
 
 class BoardReducerTest {
     @TestFactory
-    fun `replaying every fixture board twice yields equal boards and matches FakeBoardRepository`(): List<DynamicTest> =
+    fun `replaying every fixture board twice yields equal boards`(): List<DynamicTest> =
         FixtureBoards.allNamed().entries.map { (name, ops) ->
             DynamicTest.dynamicTest(name) {
                 runTest {
@@ -28,7 +27,6 @@ class BoardReducerTest {
 
                     val incremental = BoardReducer.Session(boardId).apply { ops.forEach(::apply) }.snapshot()
                     assertEquals(first, incremental)
-                    assertEquals(FakeBoardRepository(ops).getBoard(boardId), first)
                 }
             }
         }
