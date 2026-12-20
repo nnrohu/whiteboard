@@ -8,6 +8,7 @@ import com.chalkmate.core.domain.api.AddStrokeUseCase
 import com.chalkmate.core.domain.api.DispatcherProvider
 import com.chalkmate.core.domain.api.DrawingTool
 import com.chalkmate.core.domain.api.EraseStrokesUseCase
+import com.chalkmate.core.domain.api.InvalidCanvasOpException
 import com.chalkmate.core.domain.api.ObserveBoardHistoryUseCase
 import com.chalkmate.core.domain.api.OpenOrCreateBoardUseCase
 import com.chalkmate.core.domain.api.RedoUseCase
@@ -86,7 +87,9 @@ class BoardViewModel(
     private var selectedPageId: PageId? = BoardSavedState.readSavedPageId(savedStateHandle)
     private var pendingCreatedPageId: PageId? = null
     private var currentSettings: SessionSettings = BoardSavedState.readInitialSettings(savedStateHandle)
-    private var toolOverriddenBeforeInit: Boolean = false
+
+    /** Tool and colour picks made before [initialize] loaded the saved settings; applied on top of them. */
+    private val toolEditsBeforeInit = mutableListOf<(SessionSettings) -> SessionSettings>()
     private var initialized: Boolean = false
 
     private val _uiState = MutableStateFlow(
@@ -110,10 +113,10 @@ class BoardViewModel(
     /** Appends finished wet strokes immediately onto [pageId] reported by the ink surface (`D4`). */
     fun onStrokesFinished(pageId: PageId, strokes: List<Element.Stroke>) {
         if (strokes.isEmpty()) return
-        launchSerialized {
-            val boardId = currentBoardId ?: return@launchSerialized
+        launchCommand {
+            val boardId = currentBoardId ?: return@launchCommand
             val previousSnapshot = historySnapshots.value
-            if (previousSnapshot?.board?.pages?.none { it.id == pageId } == true) return@launchSerialized
+            if (previousSnapshot?.board?.pages?.none { it.id == pageId } == true) return@launchCommand
             val appended = addStroke(boardId, pageId, strokes)
             if (appended.isNotEmpty()) {
                 historySnapshots.first { it != null && it !== previousSnapshot }
@@ -125,10 +128,10 @@ class BoardViewModel(
     fun onEraseHits(elementIds: List<ElementId>) {
         if (elementIds.isEmpty()) return
         val capturedPageId = _uiState.value.currentPage?.id ?: return
-        launchSerialized {
-            val boardId = currentBoardId ?: return@launchSerialized
+        launchCommand {
+            val boardId = currentBoardId ?: return@launchCommand
             val previousSnapshot = historySnapshots.value
-            if (previousSnapshot?.board?.pages?.none { it.id == capturedPageId } == true) return@launchSerialized
+            if (previousSnapshot?.board?.pages?.none { it.id == capturedPageId } == true) return@launchCommand
             val appended = eraseStrokes(boardId, capturedPageId, elementIds)
             if (appended.isNotEmpty()) {
                 historySnapshots.first { it != null && it !== previousSnapshot }
@@ -138,11 +141,11 @@ class BoardViewModel(
 
     /** Inserts a new plain page after the active page and switches to it (`P2`). */
     fun onAddPage() {
-        launchSerialized {
-            val boardId = currentBoardId ?: return@launchSerialized
+        launchCommand {
+            val boardId = currentBoardId ?: return@launchCommand
             val afterPageId = selectedPageId
                 ?: historySnapshots.value?.board?.pages?.lastOrNull()?.id
-                ?: return@launchSerialized
+                ?: return@launchCommand
             val createdOp = addPage(boardId, afterPageId)
             pendingCreatedPageId = createdOp.pageId
             selectPage(boardId, createdOp.pageId)
@@ -154,32 +157,32 @@ class BoardViewModel(
 
     /** Moves to the previous page without writing an op (`P3`, `P4`). */
     fun onPreviousPage() {
-        launchSerialized {
+        launchCommand {
             stepPage(delta = -1)
         }
     }
 
     /** Moves to the next page without writing an op (`P3`, `P4`). */
     fun onNextPage() {
-        launchSerialized {
+        launchCommand {
             stepPage(delta = 1)
         }
     }
 
     /** Reverts the top teacher op, navigating to its page first when on another page (`U7`). */
     fun onUndo() {
-        launchSerialized {
-            val snapshot = historySnapshots.value ?: return@launchSerialized
-            val targetOp = snapshot.nextUndo?.revertedOp ?: return@launchSerialized
+        launchCommand {
+            val snapshot = historySnapshots.value ?: return@launchCommand
+            val targetOp = snapshot.nextUndo?.revertedOp ?: return@launchCommand
             applyHistoryStep(snapshot, targetOp) { boardId -> undo(boardId) }
         }
     }
 
     /** Re-applies the top undone op, navigating to its page first when appropriate (`U7`). */
     fun onRedo() {
-        launchSerialized {
-            val snapshot = historySnapshots.value ?: return@launchSerialized
-            val targetOp = snapshot.nextRedo?.revertedOp ?: return@launchSerialized
+        launchCommand {
+            val snapshot = historySnapshots.value ?: return@launchCommand
+            val targetOp = snapshot.nextRedo?.revertedOp ?: return@launchCommand
             applyHistoryStep(snapshot, targetOp) { boardId -> redo(boardId) }
         }
     }
@@ -231,11 +234,10 @@ class BoardViewModel(
 
         val initialSnapshot = historySnapshots.filterNotNull().first()
         val resolvedPageId = resolvePageIdForBoard(initialSnapshot.board, savedPageId, persisted)
-        val resolvedToolSettings = if (toolOverriddenBeforeInit) {
-            currentSettings
-        } else {
-            BoardSavedState.mergeToolSettings(savedStateHandle, persisted)
-        }
+        val resolvedToolSettings = toolEditsBeforeInit.fold(
+            BoardSavedState.mergeToolSettings(savedStateHandle, persisted),
+        ) { settings, edit -> edit(settings) }
+        toolEditsBeforeInit.clear()
         val resolvedSettings = resolvedToolSettings.withLastLocation(initialSnapshot.board.id, resolvedPageId)
 
         currentBoardId = initialSnapshot.board.id
@@ -297,15 +299,17 @@ class BoardViewModel(
     }
 
     private fun updateToolSettings(transform: (SessionSettings) -> SessionSettings) {
-        toolOverriddenBeforeInit = true
-        val updated = transform(currentSettings)
-        currentSettings = updated
-        BoardSavedState.writeAll(savedStateHandle, updated)
+        currentSettings = transform(currentSettings)
         publishUiState(historySnapshots.value)
-        if (initialized) {
-            viewModelScope.launch {
-                persistLatestSettings()
-            }
+        if (!initialized) {
+            // The saved colours are not loaded yet: keep the pick and replay it on top of them in
+            // initialize(). Writing now would store default colours over the remembered ones.
+            toolEditsBeforeInit += transform
+            return
+        }
+        BoardSavedState.writeAll(savedStateHandle, currentSettings)
+        viewModelScope.launch {
+            persistLatestSettings()
         }
     }
 
@@ -322,6 +326,24 @@ class BoardViewModel(
         viewModelScope.launch {
             commandMutex.withLock {
                 block()
+            }
+        }
+    }
+
+    /**
+     * Runs one teacher command. A write the op log rejects ([InvalidCanvasOpException], for example
+     * an erase of a stroke an undo just removed) or a storage failure drops that command only: the
+     * board stays usable and shows the log as it is, instead of the whole app crashing.
+     */
+    @Suppress("TooGenericExceptionCaught") // A failed command must not tear down the board session.
+    private fun launchCommand(block: suspend () -> Unit) {
+        launchSerialized {
+            try {
+                block()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                publishUiState(historySnapshots.value)
             }
         }
     }
