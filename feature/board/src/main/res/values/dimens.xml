@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <dimen name="board_touch_target_min">48dp</dimen>
+    <dimen name="board_tool_container_size">40dp</dimen>
+    <dimen name="board_tool_corner_radius">10dp</dimen>
+    <dimen name="board_tool_icon_size">24dp</dimen>
+    <dimen name="board_swatch_ring_diameter">36dp</dimen>
+    <dimen name="board_swatch_ring_stroke">2dp</dimen>
+    <dimen name="board_swatch_overflow_ring_stroke">1.5dp</dimen>
+    <dimen name="board_swatch_fill_diameter">26dp</dimen>
+    <dimen name="board_swatch_outline_stroke">1dp</dimen>
+    <dimen name="board_page_edge_stroke">1dp</dimen>
+    <dimen name="board_bar_corner_radius">14dp</dimen>
+    <dimen name="board_bar_padding">8dp</dimen>
+    <dimen name="board_bar_item_spacing">4dp</dimen>
+    <dimen name="board_bar_divider_thickness">1dp</dimen>
+    <dimen name="board_bar_divider_length">24dp</dimen>
+    <dimen name="board_bar_divider_spacing">6dp</dimen>
+    <dimen name="board_stage_padding">12dp</dimen>
+    <dimen name="board_page_bar_compact_gap">12dp</dimen>
+    <dimen name="board_vertical_page_bar_min_width">64dp</dimen>
+    <dimen name="board_vertical_page_bar_max_width">112dp</dimen>
+    <dimen name="board_popup_corner_radius">14dp</dimen>
+    <dimen name="board_popup_elevation">6dp</dimen>
+</resources>

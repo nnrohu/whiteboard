@@ -1,0 +1,117 @@
+package com.chalkmate.feature.board.api
+
+import androidx.activity.ComponentActivity
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.performClick
+import com.chalkmate.core.designsystem.ChalkmateTheme
+import com.chalkmate.feature.board.R
+import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
+import com.github.takahirom.roborazzi.captureScreenRoboImage
+import com.github.takahirom.roborazzi.roborazziSystemPropertyOutputDirectory
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+
+@OptIn(ExperimentalRoborazziApi::class)
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [36])
+class BoardScreenScreenshotTest {
+    @get:Rule
+    val composeTestRule = createAndroidComposeRule<ComponentActivity>()
+
+    @Config(qualifiers = "w1280dp-h800dp-land-xhdpi")
+    @Test
+    fun `tablet landscape light`() = captureBoard(
+        name = "board_tablet_landscape_light",
+        darkTheme = false,
+    )
+
+    @Config(qualifiers = "w1280dp-h800dp-land-xhdpi")
+    @Test
+    fun `tablet landscape dark`() = captureBoard(
+        name = "board_tablet_landscape_dark",
+        darkTheme = true,
+    )
+
+    @Config(qualifiers = "w360dp-h800dp-port-xhdpi")
+    @Test
+    fun `compact portrait light`() = captureBoard(
+        name = "board_compact_portrait_light",
+        darkTheme = false,
+    )
+
+    @Config(qualifiers = "w360dp-h800dp-port-xhdpi")
+    @Test
+    fun `compact portrait dark`() = captureBoard(
+        name = "board_compact_portrait_dark",
+        darkTheme = true,
+    )
+
+    @Config(qualifiers = "w800dp-h360dp-land-xhdpi")
+    @Test
+    fun `compact height landscape light`() = captureBoard(
+        name = "board_compact_height_light",
+        darkTheme = false,
+    )
+
+    @Config(qualifiers = "w800dp-h360dp-land-xhdpi")
+    @Test
+    fun `compact height landscape dark`() = captureBoard(
+        name = "board_compact_height_dark",
+        darkTheme = true,
+    )
+
+    @Config(qualifiers = "w360dp-h800dp-port-xhdpi", fontScale = 1.8f)
+    @Test
+    fun `compact portrait large font scale`() = captureBoard(
+        name = "board_compact_portrait_large_font_light",
+        darkTheme = false,
+    )
+
+    @Config(qualifiers = "w800dp-h360dp-land-xhdpi", fontScale = 1.8f)
+    @Test
+    fun `compact height large font scale`() = captureBoard(
+        name = "board_compact_height_large_font_light",
+        darkTheme = false,
+    )
+
+    @Config(qualifiers = "w360dp-h800dp-port-xhdpi")
+    @Test
+    fun `compact portrait colour popup open light`() {
+        composeTestRule.setContent { SampleBoardContent(darkTheme = false) }
+        val res = composeTestRule.activity.resources
+        val overflowDesc = res.getString(
+            R.string.board_palette_button_description,
+            res.getString(R.string.board_color_ink_default_light),
+        )
+        composeTestRule.onNodeWithContentDescription(overflowDesc).performClick()
+        composeTestRule.waitForIdle()
+        captureScreenRoboImage(
+            file = File(roborazziSystemPropertyOutputDirectory(), "board_compact_popup_open_light.png"),
+        )
+    }
+
+    private fun captureBoard(name: String, darkTheme: Boolean) {
+        composeTestRule.setContent { SampleBoardContent(darkTheme = darkTheme) }
+        composeTestRule.waitForIdle()
+        captureScreenRoboImage(
+            file = File(roborazziSystemPropertyOutputDirectory(), "$name.png"),
+        )
+    }
+
+    @Composable
+    private fun SampleBoardContent(darkTheme: Boolean) {
+        ChalkmateTheme(darkTheme = darkTheme) {
+            BoardScreen(uiState = BoardScreenTestFixtures.sampleUiState()) { slotState ->
+                TestStrokeCanvasStandIn(slotState)
+            }
+        }
+    }
+}

@@ -1,0 +1,304 @@
+package com.chalkmate.feature.board.internal
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.VerticalDivider
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.dimensionResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.isTraversalGroup
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.traversalIndex
+import androidx.compose.ui.text.style.TextAlign
+import com.chalkmate.core.designsystem.ChalkmateTheme
+import com.chalkmate.feature.board.R
+import com.chalkmate.feature.board.api.BoardUiState
+
+private const val DISABLED_ICON_ALPHA = 0.38f
+private const val TRAVERSAL_INDEX_PAGE_BAR = 0f
+
+@Composable
+internal fun BoardPageBar(
+    uiState: BoardUiState,
+    placement: PageBarPlacement,
+    onPreviousPage: () -> Unit,
+    onNextPage: () -> Unit,
+    onAddPage: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val groupModifier = modifier.semantics {
+        isTraversalGroup = true
+        traversalIndex = TRAVERSAL_INDEX_PAGE_BAR
+    }
+
+    when (placement) {
+        PageBarPlacement.TOP_BAR -> TopPageBar(
+            uiState = uiState,
+            onPreviousPage = onPreviousPage,
+            onNextPage = onNextPage,
+            onAddPage = onAddPage,
+            modifier = groupModifier,
+        )
+
+        PageBarPlacement.BELOW_PAGE -> BelowPagePillBar(
+            uiState = uiState,
+            onPreviousPage = onPreviousPage,
+            onNextPage = onNextPage,
+            onAddPage = onAddPage,
+            modifier = groupModifier,
+        )
+
+        PageBarPlacement.END_COLUMN -> EndColumnPageBar(
+            uiState = uiState,
+            onPreviousPage = onPreviousPage,
+            onNextPage = onNextPage,
+            onAddPage = onAddPage,
+            modifier = groupModifier,
+        )
+    }
+}
+
+@Composable
+private fun TopPageBar(
+    uiState: BoardUiState,
+    onPreviousPage: () -> Unit,
+    onNextPage: () -> Unit,
+    onAddPage: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val barSurface = ChalkmateTheme.colors.board.toolbarSurface
+    val dividerThickness = dimensionResource(R.dimen.board_bar_divider_thickness)
+    val barPadding = dimensionResource(R.dimen.board_bar_padding)
+    val itemSpacing = dimensionResource(R.dimen.board_bar_item_spacing)
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(barSurface),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .windowInsetsPadding(
+                    WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
+                )
+                .padding(horizontal = barPadding, vertical = itemSpacing),
+            contentAlignment = Alignment.Center,
+        ) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(itemSpacing, Alignment.CenterHorizontally),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                PageBarControls(
+                    uiState = uiState,
+                    onPreviousPage = onPreviousPage,
+                    onNextPage = onNextPage,
+                    onAddPage = onAddPage,
+                    pageCounter = {
+                        PageCounterText(
+                            pageNumber = uiState.pageNumber,
+                            pageCount = uiState.pageCount,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                    },
+                )
+            }
+        }
+        HorizontalDivider(
+            thickness = dividerThickness,
+            color = MaterialTheme.colorScheme.outlineVariant,
+        )
+    }
+}
+
+@Composable
+private fun BelowPagePillBar(
+    uiState: BoardUiState,
+    onPreviousPage: () -> Unit,
+    onNextPage: () -> Unit,
+    onAddPage: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = ChalkmateTheme.colors
+    val cornerRadius = dimensionResource(R.dimen.board_bar_corner_radius)
+    val borderStroke = dimensionResource(R.dimen.board_page_edge_stroke)
+    val barPadding = dimensionResource(R.dimen.board_bar_padding)
+    val itemSpacing = dimensionResource(R.dimen.board_bar_item_spacing)
+
+    Surface(
+        modifier = modifier,
+        color = colors.board.toolbarSurface,
+        shape = RoundedCornerShape(cornerRadius),
+        border = BorderStroke(borderStroke, MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = barPadding, vertical = itemSpacing),
+            horizontalArrangement = Arrangement.spacedBy(itemSpacing, Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            PageBarControls(
+                uiState = uiState,
+                onPreviousPage = onPreviousPage,
+                onNextPage = onNextPage,
+                onAddPage = onAddPage,
+                pageCounter = {
+                    PageCounterText(
+                        pageNumber = uiState.pageNumber,
+                        pageCount = uiState.pageCount,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun EndColumnPageBar(
+    uiState: BoardUiState,
+    onPreviousPage: () -> Unit,
+    onNextPage: () -> Unit,
+    onAddPage: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val barSurface = ChalkmateTheme.colors.board.toolbarSurface
+    val dividerThickness = dimensionResource(R.dimen.board_bar_divider_thickness)
+    val barPadding = dimensionResource(R.dimen.board_bar_padding)
+    val itemSpacing = dimensionResource(R.dimen.board_bar_item_spacing)
+    val minWidth = dimensionResource(R.dimen.board_vertical_page_bar_min_width)
+    val maxWidth = dimensionResource(R.dimen.board_vertical_page_bar_max_width)
+
+    Row(
+        modifier = modifier
+            .fillMaxHeight()
+            .background(barSurface),
+    ) {
+        VerticalDivider(
+            thickness = dividerThickness,
+            color = MaterialTheme.colorScheme.outlineVariant,
+        )
+        Column(
+            modifier = Modifier
+                .windowInsetsPadding(
+                    WindowInsets.safeDrawing.only(WindowInsetsSides.End + WindowInsetsSides.Vertical),
+                )
+                .verticalScroll(rememberScrollState())
+                .widthIn(min = minWidth, max = maxWidth)
+                .padding(barPadding),
+            verticalArrangement = Arrangement.spacedBy(itemSpacing, Alignment.CenterVertically),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            PageBarControls(
+                uiState = uiState,
+                onPreviousPage = onPreviousPage,
+                onNextPage = onNextPage,
+                onAddPage = onAddPage,
+                pageCounter = {
+                    PageCounterText(
+                        pageNumber = uiState.pageNumber,
+                        pageCount = uiState.pageCount,
+                        modifier = Modifier.widthIn(max = maxWidth - barPadding * 2),
+                    )
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun PageBarControls(
+    uiState: BoardUiState,
+    onPreviousPage: () -> Unit,
+    onNextPage: () -> Unit,
+    onAddPage: () -> Unit,
+    pageCounter: @Composable () -> Unit,
+) {
+    val targetMin = dimensionResource(R.dimen.board_touch_target_min)
+    val iconSize = dimensionResource(R.dimen.board_tool_icon_size)
+    val onSurface = MaterialTheme.colorScheme.onSurface
+    val disabledTint = onSurface.copy(alpha = DISABLED_ICON_ALPHA)
+    val hasPages = uiState.pageCount > 0
+    val canAdd = uiState.isReady && hasPages
+    val addPageTarget = if (uiState.pageNumber > 0) uiState.pageNumber else 1
+
+    IconButton(
+        onClick = onPreviousPage,
+        enabled = uiState.canGoPrevious,
+        modifier = Modifier.sizeIn(minWidth = targetMin, minHeight = targetMin),
+    ) {
+        Icon(
+            imageVector = BoardIcons.PreviousPage,
+            contentDescription = stringResource(R.string.board_page_previous),
+            tint = if (uiState.canGoPrevious) onSurface else disabledTint,
+            modifier = Modifier.size(iconSize),
+        )
+    }
+
+    if (hasPages) {
+        pageCounter()
+    }
+
+    IconButton(
+        onClick = onNextPage,
+        enabled = uiState.canGoNext,
+        modifier = Modifier.sizeIn(minWidth = targetMin, minHeight = targetMin),
+    ) {
+        Icon(
+            imageVector = BoardIcons.NextPage,
+            contentDescription = stringResource(R.string.board_page_next),
+            tint = if (uiState.canGoNext) onSurface else disabledTint,
+            modifier = Modifier.size(iconSize),
+        )
+    }
+
+    IconButton(
+        onClick = onAddPage,
+        enabled = canAdd,
+        modifier = Modifier.sizeIn(minWidth = targetMin, minHeight = targetMin),
+    ) {
+        Icon(
+            imageVector = BoardIcons.AddPage,
+            contentDescription = stringResource(R.string.board_page_add_description, addPageTarget),
+            tint = if (canAdd) onSurface else disabledTint,
+            modifier = Modifier.size(iconSize),
+        )
+    }
+}
+
+@Composable
+private fun PageCounterText(pageNumber: Int, pageCount: Int, modifier: Modifier = Modifier) {
+    Text(
+        text = stringResource(R.string.board_page_counter, pageNumber, pageCount),
+        color = MaterialTheme.colorScheme.onSurface,
+        style = MaterialTheme.typography.labelLarge,
+        textAlign = TextAlign.Center,
+        softWrap = true,
+        modifier = modifier.padding(horizontal = dimensionResource(R.dimen.board_bar_item_spacing)),
+    )
+}
