@@ -3,20 +3,26 @@
 **Owner:** A0 Architect · **Layer:** Wiring
 
 ## Purpose
-Application class (Hilt graph root), the single activity and the navigation host that wires features together.
+Application class (Hilt graph root), single activity, app-level DI bindings (`DispatcherProvider`, `IdGenerator`), board-to-Ink slot wiring (`ADR 0007`), and the benchmark-only pre-launch fixture seeding hook (`S1-19`).
 
 ## Public API
 None: nothing depends on `app`.
 
-Week 0: empty scaffold. A10 fills in this table when the owner's PR that adds a type merges.
-
 | Type | What it does |
 | --- | --- |
-| | |
+| `ChalkmateApplication` | Hilt `@HiltAndroidApp` root attaching the app component graph |
+| `AppModule` | Provides `@Singleton DispatcherProvider` and `@Singleton IdGenerator` (`UlidGenerator` + `SecureRandom`), overriding module-local `@BindsOptionalOf` fallbacks |
+| `MainActivity` | Launches directly into `ChalkmateTheme` -> `BoardRoute` with edge-to-edge enabled and injects `IdGenerator` |
+| `BoardInkPageSlot` | Maps `BoardPageSlotState` (`DrawingTool`, theme palette) into `core:ink`'s `InkDrawingSurface` (`ADR 0007`) |
+| `BenchmarkSeedProvider` / `BenchmarkBoardSeeder` | `benchmark`-build-only exported `ContentProvider` (`com.advik.whiteboard.benchmark.seed`) that idempotently seeds `benchmark-1000-strokes.json` into the Room op log and points `SessionSettingsRepository` at its board/page before cold launch (`S1-21`) |
 
 ## Allowed dependencies
 Everything. See [docs/architecture.md](../docs/architecture.md#modules); anything else fails the build.
 
 ## How to test
 - Unit tests: `./gradlew :app:testDebugUnitTest`
+- Clean-install smoke test (device/emulator): `./gradlew :app:connectedDebugAndroidTest`
+- Release manifest offline check: `./gradlew :app:checkReleaseNoInternetPermission`
+- Seed 1,000-stroke fixture in `benchmark` APK before launch (`S1-21`):
+  `./gradlew :app:installBenchmark && adb shell content call --uri content://com.advik.whiteboard.benchmark.seed --method seed`
 - Fakes for `core:domain` interfaces live in `core:testing`.

@@ -4,31 +4,30 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource
+import com.chalkmate.core.designsystem.ChalkmateTheme
+import com.chalkmate.core.domain.api.IdGenerator
+import com.chalkmate.feature.board.api.BoardRoute
 import dagger.hilt.android.AndroidEntryPoint
+import javax.inject.Inject
 
 /**
- * Single activity. Week 0 placeholder: the navigation host and the Chalkmate theme from
- * core:designsystem replace this content once the first features land.
+ * Single activity launching straight onto the wired board screen (`S1-19`, `ADR 0007`).
  */
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
+    @Inject
+    internal lateinit var idGenerator: IdGenerator
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            MaterialTheme {
-                Surface(modifier = Modifier.fillMaxSize()) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Text(text = stringResource(R.string.app_name))
-                    }
+            ChalkmateTheme {
+                BoardRoute { slotState ->
+                    BoardInkPageSlot(
+                        slotState = slotState,
+                        idGenerator = idGenerator,
+                    )
                 }
             }
         }
