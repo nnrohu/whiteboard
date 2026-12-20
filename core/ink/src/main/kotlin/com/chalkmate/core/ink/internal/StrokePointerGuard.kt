@@ -20,17 +20,48 @@ import androidx.ink.strokes.Stroke as InkStroke
 
 private data class ActivePointer(val composeId: PointerId, val rawId: Int)
 
+/**
+ * Receives the strokes one eraser gesture touches. Hits are only previews until the gesture ends:
+ * a normal lift reports them through [onFinished]; a gesture the system cancels reports
+ * [onCancelled] and must produce no op (board-core spec, "Drawing": a cancelled gesture produces
+ * no op).
+ */
+internal interface EraseGestureListener {
+    /** Newly touched ids during the drag; the surface hides them but writes nothing yet. */
+    fun onHits(ids: List<ElementId>)
+
+    /** The gesture ended with a normal lift; [ids] are every stroke it touched, in order. */
+    fun onFinished(ids: List<ElementId>)
+
+    /** The gesture was cancelled; every hidden stroke comes back and no op is written. */
+    fun onCancelled()
+}
+
 private class EraserSweepTracker(
     private val density: Float,
     private val strokesProvider: () -> List<Element.Stroke>,
     private val paletteProvider: () -> InkSurfacePalette,
     private val strokeCache: DryStrokeCache,
-    private val onEraseHits: (List<ElementId>) -> Unit,
+    private val listener: EraseGestureListener,
 ) {
-    private val erasedInGesture: MutableSet<ElementId> = HashSet()
+    private val erasedInGesture: MutableSet<ElementId> = LinkedHashSet()
     private var lastPagePoint: Pair<Float, Float>? = null
 
-    fun reset() {
+    /** Ends the gesture normally and reports every touched stroke. */
+    fun finish() {
+        val ids = erasedInGesture.toList()
+        clear()
+        if (ids.isNotEmpty()) listener.onFinished(ids)
+    }
+
+    /** Ends the gesture without an op; hidden strokes are restored. */
+    fun cancel() {
+        val hadHits = erasedInGesture.isNotEmpty()
+        clear()
+        if (hadHits) listener.onCancelled()
+    }
+
+    private fun clear() {
         erasedInGesture.clear()
         lastPagePoint = null
     }
@@ -63,7 +94,7 @@ private class EraserSweepTracker(
         val newlyHit = hits.filter { it !in erasedInGesture }
         if (newlyHit.isNotEmpty()) {
             erasedInGesture.addAll(newlyHit)
-            onEraseHits(newlyHit)
+            listener.onHits(newlyHit)
         }
     }
 
@@ -159,7 +190,7 @@ private class PointerGuardSession(
         activeIsEraser = toolProvider() is InkSurfaceTool.Eraser
         if (activeIsEraser) {
             candidate.consume()
-            eraserTracker.reset()
+            eraserTracker.cancel()
             eraserTracker.sweep(candidate.position, pageSize)
         }
     }
@@ -172,9 +203,11 @@ private class PointerGuardSession(
                 if (activeChange != null) {
                     activeChange.consume()
                     eraserTracker.sweep(activeChange.position, pageSize)
+                    eraserTracker.finish()
+                } else {
+                    eraserTracker.cancel()
                 }
                 activeIsEraser = false
-                eraserTracker.reset()
             }
             activePointer = null
         } else if (activeIsEraser) {
@@ -208,7 +241,7 @@ private class PointerGuardSession(
     private fun resetActiveGesture() {
         activePointer = null
         activeIsEraser = false
-        eraserTracker.reset()
+        eraserTracker.cancel()
     }
 }
 
@@ -268,14 +301,14 @@ internal suspend fun PointerInputScope.guardInkAndEraserInput(
     strokesProvider: () -> List<Element.Stroke>,
     paletteProvider: () -> InkSurfacePalette,
     strokeCache: DryStrokeCache,
-    onEraseHits: (List<ElementId>) -> Unit,
+    eraseListener: EraseGestureListener,
 ) {
     val eraserTracker = EraserSweepTracker(
         density = density,
         strokesProvider = strokesProvider,
         paletteProvider = paletteProvider,
         strokeCache = strokeCache,
-        onEraseHits = onEraseHits,
+        listener = eraseListener,
     )
     val session = PointerGuardSession(
         toolProvider = toolProvider,

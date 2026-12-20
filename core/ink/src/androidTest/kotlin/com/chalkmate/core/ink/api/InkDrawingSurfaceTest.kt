@@ -62,7 +62,7 @@ class InkDrawingSurfaceTest {
                     strokes = committedStrokes,
                     tool = InkSurfaceTool.Pen(ColorToken("ink.blue")),
                     palette = LIGHT_PALETTE,
-                    onStrokesFinished = { parts ->
+                    onStrokesFinished = { _, parts ->
                         finished += parts
                         committedStrokes = committedStrokes + parts
                     },
@@ -111,7 +111,7 @@ class InkDrawingSurfaceTest {
                     strokes = emptyList(),
                     tool = InkSurfaceTool.Pen(ColorToken("ink.default")),
                     palette = LIGHT_PALETTE,
-                    onStrokesFinished = { finished += it },
+                    onStrokesFinished = { _, parts -> finished += parts },
                     onEraseHits = {},
                     pageId = PAGE_1,
                     idProvider = ::nextElementId,
@@ -174,7 +174,7 @@ class InkDrawingSurfaceTest {
                     strokes = emptyList(),
                     tool = InkSurfaceTool.Pen(ColorToken("ink.default")),
                     palette = LIGHT_PALETTE,
-                    onStrokesFinished = { finished += it },
+                    onStrokesFinished = { _, parts -> finished += parts },
                     onEraseHits = {},
                     pageId = PAGE_1,
                     idProvider = ::nextElementId,
@@ -254,7 +254,7 @@ class InkDrawingSurfaceTest {
                     strokes = pageStrokes,
                     tool = InkSurfaceTool.Eraser,
                     palette = LIGHT_PALETTE,
-                    onStrokesFinished = { finished += it },
+                    onStrokesFinished = { _, parts -> finished += parts },
                     onEraseHits = { ids -> erasedHits.addAll(ids) },
                     pageId = activePage,
                     idProvider = ::nextElementId,
@@ -296,7 +296,7 @@ class InkDrawingSurfaceTest {
                     strokes = emptyList(),
                     tool = InkSurfaceTool.Pen(ColorToken("ink.default")),
                     palette = LIGHT_PALETTE,
-                    onStrokesFinished = { finished += it },
+                    onStrokesFinished = { _, parts -> finished += parts },
                     onEraseHits = {},
                     pageId = PAGE_1,
                     idProvider = ::nextElementId,
@@ -325,6 +325,134 @@ class InkDrawingSurfaceTest {
         assertEquals(1, finished.size)
     }
 
+    @Test
+    fun eraserReportsHitsOnlyOnLiftAndACancelledDragErasesNothing() {
+        val penBrush = Brush(BrushFamily.PEN, InkBrushes.PEN_SIZE_PAGE_UNITS, ColorToken("ink.default"))
+        val s1 = makeStroke("e_s1", penBrush, 200.0 to 200.0, 600.0 to 200.0)
+        val erasedHits = mutableListOf<List<ElementId>>()
+        lateinit var hostView: View
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            TestPageHost {
+                InkDrawingSurface(
+                    strokes = listOf(s1),
+                    tool = InkSurfaceTool.Eraser,
+                    palette = LIGHT_PALETTE,
+                    onStrokesFinished = { _, _ -> },
+                    onEraseHits = { ids -> erasedHits += ids },
+                    pageId = PAGE_1,
+                    idProvider = ::nextElementId,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val xPx = PAGE_OFFSET_X + (400f / Page.WIDTH.toFloat()) * PAGE_W_PX
+        val aboveYPx = PAGE_OFFSET_Y + (100f / Page.HEIGHT.toFloat()) * PAGE_H_PX
+        val belowYPx = PAGE_OFFSET_Y + (300f / Page.HEIGHT.toFloat()) * PAGE_H_PX
+        val touch = TouchSession(hostView)
+        composeRule.runOnUiThread {
+            touch.down(0, xPx, aboveYPx)
+            touch.move(16, Pt(0, xPx, belowYPx))
+        }
+        composeRule.waitForIdle()
+        assertEquals(emptyList(), erasedHits, "Eraser must not report hits before the gesture ends")
+
+        composeRule.runOnUiThread { touch.cancel(32, Pt(0, xPx, belowYPx)) }
+        composeRule.waitForIdle()
+        SystemClock.sleep(SETTLE_EXTRA_CHECK_MS)
+        assertEquals(emptyList(), erasedHits, "A cancelled eraser gesture must produce no op")
+
+        dispatchFingerStroke(hostView, xPx, aboveYPx, xPx, belowYPx)
+        composeRule.waitUntil(WAIT_TIMEOUT_MS) { erasedHits.isNotEmpty() }
+        assertEquals(listOf(listOf(s1.id)), erasedHits)
+    }
+
+    @Test
+    fun finishedStrokeReportsThePageItStartedOnWhenThePageChangesMidStroke() {
+        val finished = mutableListOf<Pair<PageId, List<Element.Stroke>>>()
+        var activePage by mutableStateOf(PAGE_1)
+        lateinit var hostView: View
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            TestPageHost {
+                InkDrawingSurface(
+                    strokes = emptyList(),
+                    tool = InkSurfaceTool.Pen(ColorToken("ink.default")),
+                    palette = LIGHT_PALETTE,
+                    onStrokesFinished = { page, parts -> finished += page to parts },
+                    onEraseHits = {},
+                    pageId = activePage,
+                    idProvider = ::nextElementId,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val y = PAGE_OFFSET_Y + 180f
+        val touch = TouchSession(hostView)
+        composeRule.runOnUiThread {
+            touch.down(0, PAGE_OFFSET_X + 100f, y)
+            touch.move(16, Pt(0, PAGE_OFFSET_X + 200f, y))
+        }
+        composeRule.runOnUiThread { activePage = PageId("p_2") }
+        composeRule.waitForIdle()
+        composeRule.runOnUiThread {
+            touch.move(48, Pt(0, PAGE_OFFSET_X + 300f, y))
+            touch.up(64, Pt(0, PAGE_OFFSET_X + 320f, y))
+        }
+
+        composeRule.waitUntil(WAIT_TIMEOUT_MS) { finished.isNotEmpty() }
+        assertEquals(listOf(PAGE_1), finished.map { it.first })
+    }
+
+    @Test
+    fun strokeTheCallerNeverCommitsStopsShowingAfterTheHandoffTimeout() {
+        val finished = mutableListOf<List<Element.Stroke>>()
+        lateinit var hostView: View
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            TestPageHost {
+                InkDrawingSurface(
+                    strokes = emptyList(),
+                    tool = InkSurfaceTool.Pen(ColorToken("ink.default")),
+                    palette = LIGHT_PALETTE,
+                    onStrokesFinished = { _, parts -> finished += parts },
+                    onEraseHits = {},
+                    pageId = PAGE_1,
+                    idProvider = ::nextElementId,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        dispatchFingerStroke(
+            hostView,
+            PAGE_OFFSET_X + 120f,
+            PAGE_OFFSET_Y + 180f,
+            PAGE_OFFSET_X + 480f,
+            PAGE_OFFSET_Y + 180f,
+        )
+        composeRule.waitUntil(WAIT_TIMEOUT_MS) { finished.size == 1 }
+
+        SystemClock.sleep(HANDOFF_TIMEOUT_MS + RENDER_SETTLE_MS)
+        composeRule.waitForIdle()
+        val loc = surfaceOriginOnScreen(hostView)
+        val rowMinLuma =
+            sampleRowLuminance(
+                takeScreenshot(),
+                loc[0] + 180,
+                loc[0] + 420,
+                loc[1] + 180,
+                halfHeightPx = 10,
+                findMin = true,
+            )
+        assertTrue(rowMinLuma > 245, "Uncommitted stroke should be gone after the timeout, min luma=$rowMinLuma")
+    }
+
     @SdkSuppress(minSdkVersion = Build.VERSION_CODES.TIRAMISU)
     @Test
     fun flagCanceledOrderAKeepsActiveStrokeAndOrderBCancelsUntilAllLift() {
@@ -338,7 +466,7 @@ class InkDrawingSurfaceTest {
                     strokes = emptyList(),
                     tool = InkSurfaceTool.Pen(ColorToken("ink.default")),
                     palette = LIGHT_PALETTE,
-                    onStrokesFinished = { finished += it },
+                    onStrokesFinished = { _, parts -> finished += parts },
                     onEraseHits = {},
                     pageId = PAGE_1,
                     idProvider = ::nextElementId,
@@ -466,7 +594,7 @@ class InkDrawingSurfaceTest {
                     strokes = listOf(penUnder, hlYellow, hlPink, unknownPen),
                     tool = InkSurfaceTool.Pen(ColorToken("ink.default")),
                     palette = activePalette,
-                    onStrokesFinished = {},
+                    onStrokesFinished = { _, _ -> },
                     onEraseHits = {},
                     pageId = PAGE_1,
                 )
