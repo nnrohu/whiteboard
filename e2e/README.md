@@ -3,11 +3,17 @@
 **Owner:** A7 QA · **Layer:** Test (`com.android.test`)
 
 ## Purpose
-Self-instrumenting UI Automator tests (`S1-20`) targeting `:app` from a separate process so tests can force-stop and relaunch the app without terminating the test runner.
+Self-instrumenting UI Automator 2.4 tests (`S1-20`, `S1`, `S2`, `U5`) targeting `:app` (`com.advik.whiteboard`) from a separate process so tests can `am force-stop` and relaunch the app without terminating the test runner. Configuration, rotation, resize, and theme-switch tests (`S3`) live in `:app`'s `MainActivityUiConfigurationTest`.
+
+## Suites and harness
+All types are `internal` (no public API):
+- `AppLaunchE2eTest`: verifies clean launch into `Page 1 of 1, 0 items` with `Pen` selected and `Undo`/`Redo` disabled.
+- `BoardPersistenceE2eTest`: verifies committed strokes, active page, selected tool (`Eraser`), per-tool remembered colours (`Pen -> Blue`, `Highlighter -> Pink`), and exact two-stack undo/redo history (`draw A -> draw B -> undo -> undo -> redo`) survive `am force-stop` and cold relaunch.
+- `BoardE2eHarness`: `runCleanBoardSession` registers an ANR `UiWatcher` and drives `am force-stop`, `pm clear`, `am start -W`, and an `800 ms` DataStore flush wait (`SETTINGS_FLUSH_MS`) via `UiAutomation.executeShellCommand`.
 
 ## Allowed dependencies
-`core:testing` and AndroidX Test / UI Automator libraries (`targetProjectPath = ":app"` supplies only the target APK). See [docs/architecture.md](../docs/architecture.md#modules).
+`core:testing` and AndroidX Test / UI Automator 2.4 / JUnit4 libraries (`targetProjectPath = ":app"` supplies only the target APK). See [docs/architecture.md](../docs/architecture.md#modules).
 
 ## How to run
 - Build APK: `./gradlew :e2e:assemble`
-- Run on a connected device or emulator: `./gradlew :e2e:connectedCheck`
+- Install `:app` debug APK and run on a connected device or emulator: `./gradlew :app:installDebug :e2e:connectedCheck` (or `:e2e:connectedDebugAndroidTest`)

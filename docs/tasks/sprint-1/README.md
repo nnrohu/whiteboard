@@ -103,7 +103,16 @@ Every acceptance criterion and "Before builders start" item of the spec, and the
 
 ## Not covered by these roles
 
-- **A1** owns S1-05 (colour tokens). The product owner chose to leave it for A1; S1-18 waits on it.
-- **A8** owns CI. Running instrumented tests and the API 24 emulator in CI is not in sprint 1; S1-15 and S1-20 run them locally and record the results. Open an A8 issue to add an emulator job.
+- **A1** owns final design tokens (`S1-05`). Placeholder tokens merged in PR `#29` so `S1-18` could ship; A1 replaces placeholder values later and refreshes screenshot baselines ([Open question 1](../../specs/board-core.md#open-questions)).
+- **A8** owns CI. Running instrumented tests and the API 24 emulator in CI is not in sprint 1; `S1-15` and `S1-20` run them locally and record the results. Open an A8 issue to add an emulator job.
 - **A9** approves S1-03 and reviews S1-12 and S1-13.
 - **A10** updates docs after each merge (module READMEs, glossary).
+
+## Status (Sprint 1 closeout)
+
+- **Merged (`S1-01`–`S1-21` + follow-ups):** Issues `#4`–`#24` closed via PRs `#26`–`#57`, plus follow-up fixes `#54` (PR `#58`, API < 26 `FullyDrawnReporter` pre-attach `OnDrawListener`) and `#55` (PR `#59`, AndroidX Test Orchestrator isolation for `:app:connectedDebugAndroidTest`).
+- **Open (`S1-22`, Issue `#25`):**
+  - `[C2]` Highlighters and `[C3]` Light/Dark re-colouring verified on `Pixel_Tablet` (API 36 emulator), `SM-M526B` (Android 13 / API 33 physical phone), and `Api24_Tablet` (API 24 emulator).
+  - `[X6]` TalkBack walkthrough recorded across all four responsive layouts (`tablet-landscape`, `tablet-portrait`, `compact-portrait`, `compact-height`) on `Pixel_Tablet` (API 36): focus follows `page bar -> toolbar -> page area` and `Page area` does not trap focus forward or backward; one extra silent stop occurs at the `Redo <-> Page area` boundary (logged as a Sprint 2 polish follow-up for A2).
+  - `[D1]` Real stylus wet-to-dry handoff check on a physical stylus tablet (plus optional classroom projector `[C2]` check and reference device selection in [Open question 2](../../specs/board-core.md#open-questions)) stays open for hardware/product-owner sign-off.
+- **Open follow-ups:** Resolve or close conflicting PR `#1` (`a8/w0-4-studio-2026-2-toolchain`); file the deferred A8 DevOps issue for CI Android emulator runs; optional A2 follow-up for the `Redo <-> Page area` TalkBack boundary stop.
