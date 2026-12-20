@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="board_tool_pen">Pen</string>
+    <string name="board_tool_highlighter">Highlighter</string>
+    <string name="board_tool_eraser">Eraser</string>
+    <string name="board_action_undo">Undo</string>
+    <string name="board_action_redo">Redo</string>
+
+    <string name="board_page_previous">Previous page</string>
+    <string name="board_page_next">Next page</string>
+    <string name="board_page_counter">Page %1$d of %2$d</string>
+    <string name="board_page_add_description">Add page after page %1$d</string>
+    <string name="board_page_area_empty">Page loading</string>
+
+    <plurals name="board_page_area_description">
+        <item quantity="one">Page %1$d of %2$d, %3$d item</item>
+        <item quantity="other">Page %1$d of %2$d, %3$d items</item>
+    </plurals>
+
+    <string name="board_palette_button_description">Colour: %1$s</string>
+    <string name="board_color_ink_default_light">Black</string>
+    <string name="board_color_ink_default_dark">White</string>
+    <string name="board_color_ink_blue">Blue</string>
+    <string name="board_color_ink_red">Red</string>
+    <string name="board_color_ink_green">Green</string>
+    <string name="board_color_ink_orange">Orange</string>
+    <string name="board_color_highlight_yellow">Yellow</string>
+    <string name="board_color_highlight_green">Green</string>
+    <string name="board_color_highlight_pink">Pink</string>
+    <string name="board_color_fallback">Colour</string>
+</resources>

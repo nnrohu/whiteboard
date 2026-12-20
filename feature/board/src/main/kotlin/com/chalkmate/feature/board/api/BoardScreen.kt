@@ -1,0 +1,314 @@
+package com.chalkmate.feature.board.api
+
+import androidx.activity.compose.ReportDrawnWhen
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.dimensionResource
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.isTraversalGroup
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.traversalIndex
+import androidx.compose.ui.unit.Dp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.chalkmate.core.designsystem.ChalkmateTheme
+import com.chalkmate.core.domain.api.DrawingTool
+import com.chalkmate.core.model.ColorToken
+import com.chalkmate.core.model.Element
+import com.chalkmate.core.model.ElementId
+import com.chalkmate.core.model.PageId
+import com.chalkmate.feature.board.R
+import com.chalkmate.feature.board.internal.BoardLayoutConfiguration
+import com.chalkmate.feature.board.internal.BoardLayoutSpec
+import com.chalkmate.feature.board.internal.BoardPageBar
+import com.chalkmate.feature.board.internal.BoardToolbar
+import com.chalkmate.feature.board.internal.LayoutSpacingPx
+import com.chalkmate.feature.board.internal.PageBarPlacement
+import com.chalkmate.feature.board.internal.SafeEdgeInsetsPx
+import com.chalkmate.feature.board.internal.measureAndPositionBoardFrame
+
+private const val TRAVERSAL_INDEX_PAGE_AREA = 2f
+private const val CHILD_INDEX_PAGE_BAR = 0
+private const val CHILD_INDEX_TOOLBAR = 1
+private const val CHILD_INDEX_PAGE = 2
+
+/**
+ * Theme-resolved snapshot and callbacks passed into the [BoardScreen] page drawing slot (`ADR 0007`).
+ */
+@Immutable
+data class BoardPageSlotState(
+    val pageId: PageId?,
+    val strokes: List<Element.Stroke>,
+    val pageColor: Color,
+    val isDarkTheme: Boolean,
+    val strokeColors: Map<String, Color>,
+    val selectedTool: DrawingTool,
+    val selectedColor: ColorToken,
+    val onStrokesFinished: (PageId, List<Element.Stroke>) -> Unit,
+    val onEraseHits: (List<ElementId>) -> Unit,
+)
+
+/**
+ * Stateful navigation entry connecting [BoardViewModel] to the stateless [BoardScreen] (`S1-18`).
+ */
+@Composable
+fun BoardRoute(
+    modifier: Modifier = Modifier,
+    viewModel: BoardViewModel = hiltViewModel(),
+    pageContent: @Composable (BoardPageSlotState) -> Unit,
+) {
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    BoardScreen(
+        uiState = uiState,
+        modifier = modifier,
+        onStrokesFinished = viewModel::onStrokesFinished,
+        onEraseHits = viewModel::onEraseHits,
+        onSelectTool = viewModel::onSelectTool,
+        onSelectColor = viewModel::onSelectColor,
+        onUndo = viewModel::onUndo,
+        onRedo = viewModel::onRedo,
+        onPreviousPage = viewModel::onPreviousPage,
+        onNextPage = viewModel::onNextPage,
+        onAddPage = viewModel::onAddPage,
+        pageContent = pageContent,
+    )
+}
+
+/**
+ * Adaptive, stateless whiteboard screen hosting the toolbar, colour palette, page bar, and a
+ * 16:9 clipped page slot for the Jetpack Ink surface (`S1-18`, `ADR 0007`).
+ */
+@Suppress("LongParameterList")
+@Composable
+fun BoardScreen(
+    uiState: BoardUiState,
+    modifier: Modifier = Modifier,
+    onStrokesFinished: (PageId, List<Element.Stroke>) -> Unit = { _, _ -> },
+    onEraseHits: (List<ElementId>) -> Unit = {},
+    onSelectTool: (DrawingTool) -> Unit = {},
+    onSelectColor: (ColorToken) -> Unit = {},
+    onUndo: () -> Unit = {},
+    onRedo: () -> Unit = {},
+    onPreviousPage: () -> Unit = {},
+    onNextPage: () -> Unit = {},
+    onAddPage: () -> Unit = {},
+    pageContent: @Composable (BoardPageSlotState) -> Unit,
+) {
+    val colors = ChalkmateTheme.colors
+    ReportBoardReadyWhenDrawn(uiState = uiState)
+
+    val slotState = rememberBoardPageSlotState(
+        uiState = uiState,
+        onStrokesFinished = onStrokesFinished,
+        onEraseHits = onEraseHits,
+    )
+    val pageDescription = boardPageAreaDescription(uiState)
+    val safeInsets = rememberSafeDrawingEdgeInsetsDp()
+
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxSize()
+            .background(colors.board.surround),
+    ) {
+        val layoutConfig = BoardLayoutSpec.resolveLayoutConfiguration(
+            maxWidth = maxWidth,
+            maxHeight = maxHeight,
+            horizontalSafeInsets = safeInsets.start + safeInsets.end,
+            verticalSafeInsets = safeInsets.top + safeInsets.bottom,
+        )
+
+        BoardScreenLayout(
+            layoutConfig = layoutConfig,
+            safeInsets = safeInsets,
+            pageBar = {
+                BoardPageBar(
+                    uiState = uiState,
+                    placement = layoutConfig.pageBarPlacement,
+                    onPreviousPage = onPreviousPage,
+                    onNextPage = onNextPage,
+                    onAddPage = onAddPage,
+                )
+            },
+            toolbar = {
+                BoardToolbar(
+                    uiState = uiState,
+                    placement = layoutConfig.toolbarPlacement,
+                    inlinePalette = layoutConfig.inlinePalette,
+                    hasTopBar = layoutConfig.pageBarPlacement == PageBarPlacement.TOP_BAR,
+                    onSelectTool = onSelectTool,
+                    onSelectColor = onSelectColor,
+                    onUndo = onUndo,
+                    onRedo = onRedo,
+                )
+            },
+            page = {
+                BoardPageSurfaceFrame(
+                    slotState = slotState,
+                    pageEdgeColor = colors.board.pageEdge,
+                    pageDescription = pageDescription,
+                    pageContent = pageContent,
+                )
+            },
+        )
+    }
+}
+
+@Composable
+private fun rememberBoardPageSlotState(
+    uiState: BoardUiState,
+    onStrokesFinished: (PageId, List<Element.Stroke>) -> Unit,
+    onEraseHits: (List<ElementId>) -> Unit,
+): BoardPageSlotState {
+    val colors = ChalkmateTheme.colors
+    return BoardPageSlotState(
+        pageId = uiState.currentPage?.id,
+        strokes = uiState.currentStrokes,
+        pageColor = colors.board.page,
+        isDarkTheme = colors.isDark,
+        strokeColors = BoardLayoutSpec.resolveSurfaceStrokeColors(colors),
+        selectedTool = uiState.selectedTool,
+        selectedColor = uiState.selectedColor,
+        onStrokesFinished = onStrokesFinished,
+        onEraseHits = onEraseHits,
+    )
+}
+
+private data class SafeEdgeInsetsDp(val start: Dp, val top: Dp, val end: Dp, val bottom: Dp)
+
+@Composable
+private fun rememberSafeDrawingEdgeInsetsDp(): SafeEdgeInsetsDp {
+    val direction = LocalLayoutDirection.current
+    val padding = WindowInsets.safeDrawing.asPaddingValues()
+    return SafeEdgeInsetsDp(
+        start = padding.calculateStartPadding(direction),
+        top = padding.calculateTopPadding(),
+        end = padding.calculateEndPadding(direction),
+        bottom = padding.calculateBottomPadding(),
+    )
+}
+
+@Composable
+private fun BoardScreenLayout(
+    layoutConfig: BoardLayoutConfiguration,
+    safeInsets: SafeEdgeInsetsDp,
+    pageBar: @Composable () -> Unit,
+    toolbar: @Composable () -> Unit,
+    page: @Composable () -> Unit,
+) {
+    val stagePadding = dimensionResource(R.dimen.board_stage_padding)
+    val belowGap = dimensionResource(R.dimen.board_page_bar_compact_gap)
+
+    Layout(
+        modifier = Modifier
+            .fillMaxSize()
+            .semantics { isTraversalGroup = true },
+        content = {
+            pageBar()
+            toolbar()
+            page()
+        },
+    ) { measurables, constraints ->
+        val totalW = if (constraints.hasBoundedWidth) constraints.maxWidth else constraints.minWidth
+        val totalH = if (constraints.hasBoundedHeight) constraints.maxHeight else constraints.minHeight
+        val frame = measureAndPositionBoardFrame(
+            config = layoutConfig,
+            totalWidth = totalW,
+            totalHeight = totalH,
+            insets = SafeEdgeInsetsPx(
+                start = safeInsets.start.roundToPx(),
+                top = safeInsets.top.roundToPx(),
+                end = safeInsets.end.roundToPx(),
+                bottom = safeInsets.bottom.roundToPx(),
+            ),
+            spacing = LayoutSpacingPx(
+                stagePadding = stagePadding.roundToPx(),
+                belowPageGap = belowGap.roundToPx(),
+            ),
+            measurePageBar = { c -> measurables[CHILD_INDEX_PAGE_BAR].measure(c) },
+            measureToolbar = { c -> measurables[CHILD_INDEX_TOOLBAR].measure(c) },
+            measurePage = { c -> measurables[CHILD_INDEX_PAGE].measure(c) },
+        )
+
+        layout(totalW, totalH) {
+            frame.pageBarPlaceable.placeRelative(frame.pageBarPosition)
+            frame.toolbarPlaceable.placeRelative(frame.toolbarPosition)
+            frame.pagePlaceable.placeRelative(frame.pagePosition)
+        }
+    }
+}
+
+@Composable
+private fun BoardPageSurfaceFrame(
+    slotState: BoardPageSlotState,
+    pageEdgeColor: Color,
+    pageDescription: String,
+    pageContent: @Composable (BoardPageSlotState) -> Unit,
+) {
+    val pageEdgeStroke = dimensionResource(R.dimen.board_page_edge_stroke)
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(slotState.pageColor)
+            .border(width = pageEdgeStroke, color = pageEdgeColor)
+            .padding(pageEdgeStroke)
+            .clipToBounds()
+            .semantics {
+                isTraversalGroup = true
+                traversalIndex = TRAVERSAL_INDEX_PAGE_AREA
+                contentDescription = pageDescription
+            },
+    ) {
+        pageContent(slotState)
+    }
+}
+
+@Composable
+private fun ReportBoardReadyWhenDrawn(uiState: BoardUiState) {
+    val ready = uiState.isReady && uiState.currentPage != null
+    val isReadyState = remember { mutableStateOf(ready) }
+    SideEffect {
+        if (isReadyState.value != ready) {
+            Snapshot.withMutableSnapshot {
+                isReadyState.value = ready
+            }
+        }
+    }
+    val predicate = remember { { isReadyState.value } }
+    ReportDrawnWhen(predicate)
+}
+
+@Composable
+private fun boardPageAreaDescription(uiState: BoardUiState): String = if (uiState.pageCount > 0) {
+    pluralStringResource(
+        R.plurals.board_page_area_description,
+        uiState.itemCount,
+        uiState.pageNumber,
+        uiState.pageCount,
+        uiState.itemCount,
+    )
+} else {
+    stringResource(R.string.board_page_area_empty)
+}
