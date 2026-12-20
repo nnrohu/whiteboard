@@ -1,7 +1,9 @@
 package com.chalkmate.core.ink.api
 
+import android.os.SystemClock
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
@@ -25,6 +27,10 @@ import androidx.compose.ui.unit.IntSize
 import androidx.ink.authoring.compose.InProgressStrokes
 import androidx.ink.rendering.android.canvas.CanvasStrokeRenderer
 import com.chalkmate.core.ink.internal.DryStrokeCache
+import com.chalkmate.core.ink.internal.EraseGestureListener
+import com.chalkmate.core.ink.internal.EraseSnapshot
+import com.chalkmate.core.ink.internal.PendingStroke
+import com.chalkmate.core.ink.internal.StrokeHandoff
 import com.chalkmate.core.ink.internal.drawDryPage
 import com.chalkmate.core.ink.internal.guardInkAndEraserInput
 import com.chalkmate.core.ink.internal.resolveStrokeArgb
@@ -34,12 +40,21 @@ import com.chalkmate.core.model.ElementId
 import com.chalkmate.core.model.Page
 import com.chalkmate.core.model.PageId
 import com.chalkmate.core.model.Ulid
+import kotlinx.coroutines.delay
+import java.util.IdentityHashMap
 import android.graphics.Matrix as AndroidMatrix
 import androidx.ink.brush.Brush as InkBrush
 import androidx.ink.strokes.Stroke as InkStroke
 import com.chalkmate.core.model.BrushFamily as ModelBrushFamily
 
 private const val MAX_STARTED_BRUSH_META: Int = 64
+
+/**
+ * How long a finished stroke or an erased stroke may wait for the caller's [InkDrawingSurface]
+ * `strokes` to catch up. Room writes take milliseconds; if the change never arrives (the write was
+ * rejected, or a fast undo landed before a recomposition), the surface stops showing its local copy.
+ */
+internal const val HANDOFF_TIMEOUT_MS: Long = 1_000L
 private const val FALLBACK_INK_TOKEN: String = "ink.default"
 private const val FALLBACK_HIGHLIGHT_TOKEN: String = "highlight.yellow"
 private val IDENTITY_COMPOSE_MATRIX: Matrix = Matrix()
@@ -73,13 +88,22 @@ sealed interface InkSurfaceTool {
  * (`BlendMode.Modulate` + white fill in light, `BlendMode.Screen` in dark), enforces single-pointer
  * page-bounded drawing and cancellation (`D3`, `D6`, `D8`, `D9`), and performs page-scoped
  * whole-stroke eraser hit-testing (`E1`).
+ *
+ * [onStrokesFinished] receives the page each stroke started on, which can differ from the current
+ * [pageId] if the page changed mid-stroke. Write the strokes to that page.
+ *
+ * The eraser hides the strokes it touches while dragging and calls [onEraseHits] once, when the
+ * finger or stylus lifts. A gesture the system cancels restores them and reports nothing.
+ *
+ * Finished strokes stay drawn from a local copy, and erased strokes stay hidden, until [strokes]
+ * reflects the change, or for at most [HANDOFF_TIMEOUT_MS].
  */
 @Composable
 fun InkDrawingSurface(
     strokes: List<Element.Stroke>,
     tool: InkSurfaceTool,
     palette: InkSurfacePalette,
-    onStrokesFinished: (List<Element.Stroke>) -> Unit,
+    onStrokesFinished: (PageId, List<Element.Stroke>) -> Unit,
     onEraseHits: (List<ElementId>) -> Unit,
     modifier: Modifier = Modifier,
     pageId: PageId = DEFAULT_PAGE_ID,
@@ -88,9 +112,12 @@ fun InkDrawingSurface(
 ) {
     val holder = remember { InkSurfaceStateHolder() }
     val canvasSizeState = remember { mutableStateOf(IntSize.Zero) }
-    EvictCommittedPendingStrokes(strokes = strokes, pageId = pageId, pendingState = holder.pendingStrokes)
+    val handoff = holder.handoff
+    EvictSettledHandoffs(strokes = strokes, pageId = pageId, holder = holder)
+    ExpireStaleHandoffs(handoff = handoff)
 
-    val visibleStrokes = combineVisibleStrokes(strokes, holder.pendingStrokes.value, pageId)
+    val visibleStrokes = handoff.visibleStrokes(strokes, pageId)
+    val erasableStrokes = handoff.erasableStrokes(strokes)
     val wetBrush = remember(tool, palette) { createWetBrushForTool(tool, palette) }
     val latestCallbacks = rememberUpdatedInkCallbacks(
         tool = tool,
@@ -98,7 +125,7 @@ fun InkDrawingSurface(
         pageId = pageId,
         palette = palette,
         idProvider = idProvider,
-        visibleStrokes = visibleStrokes,
+        erasableStrokes = erasableStrokes,
         onStrokesFinished = onStrokesFinished,
         onEraseHits = onEraseHits,
     )
@@ -109,7 +136,6 @@ fun InkDrawingSurface(
         visibleStrokes = visibleStrokes,
         wetBrush = wetBrush,
         palette = palette,
-        pageId = pageId,
         maskPath = maskPath,
         canvasSizeState = canvasSizeState,
         modifier = modifier,
@@ -124,8 +150,8 @@ private fun rememberUpdatedInkCallbacks(
     pageId: PageId,
     palette: InkSurfacePalette,
     idProvider: () -> ElementId,
-    visibleStrokes: List<Element.Stroke>,
-    onStrokesFinished: (List<Element.Stroke>) -> Unit,
+    erasableStrokes: List<Element.Stroke>,
+    onStrokesFinished: (PageId, List<Element.Stroke>) -> Unit,
     onEraseHits: (List<ElementId>) -> Unit,
 ): InkSurfaceCallbacks {
     val latestTool = rememberUpdatedState(tool)
@@ -133,7 +159,7 @@ private fun rememberUpdatedInkCallbacks(
     val latestPageId = rememberUpdatedState(pageId)
     val latestPalette = rememberUpdatedState(palette)
     val latestIdProvider = rememberUpdatedState(idProvider)
-    val latestVisibleStrokes = rememberUpdatedState(visibleStrokes)
+    val latestErasableStrokes = rememberUpdatedState(erasableStrokes)
     val latestOnStrokesFinished = rememberUpdatedState(onStrokesFinished)
     val latestOnEraseHits = rememberUpdatedState(onEraseHits)
     return remember {
@@ -143,7 +169,7 @@ private fun rememberUpdatedInkCallbacks(
             pageId = latestPageId,
             palette = latestPalette,
             idProvider = latestIdProvider,
-            visibleStrokes = latestVisibleStrokes,
+            erasableStrokes = latestErasableStrokes,
             onStrokesFinished = latestOnStrokesFinished,
             onEraseHits = latestOnEraseHits,
         )
@@ -156,8 +182,8 @@ private class InkSurfaceCallbacks(
     val pageId: State<PageId>,
     val palette: State<InkSurfacePalette>,
     val idProvider: State<() -> ElementId>,
-    val visibleStrokes: State<List<Element.Stroke>>,
-    val onStrokesFinished: State<(List<Element.Stroke>) -> Unit>,
+    val erasableStrokes: State<List<Element.Stroke>>,
+    val onStrokesFinished: State<(PageId, List<Element.Stroke>) -> Unit>,
     val onEraseHits: State<(List<ElementId>) -> Unit>,
 )
 
@@ -169,21 +195,21 @@ private fun InkSurfaceLayout(
     visibleStrokes: List<Element.Stroke>,
     wetBrush: InkBrush?,
     palette: InkSurfacePalette,
-    pageId: PageId,
     maskPath: Path?,
     canvasSizeState: MutableState<IntSize>,
     modifier: Modifier = Modifier,
 ) {
     val nextBrushProvider: () -> InkBrush? = remember(holder, callbacks) {
         {
-            callbacks.wetBrush.value?.also { brush ->
-                holder.recordStartedBrush(brush, tokenOf(callbacks.tool.value), callbacks.pageId.value)
+            callbacks.wetBrush.value?.let { brush ->
+                holder.startBrush(brush, tokenOf(callbacks.tool.value), callbacks.pageId.value)
             }
         }
     }
     val finishedHandler: (List<InkStroke>) -> Unit = remember(holder, callbacks) {
         { finishedInkStrokes -> dispatchFinishedStrokes(finishedInkStrokes, holder, callbacks) }
     }
+    val eraseListener: EraseGestureListener = remember(holder, callbacks) { SurfaceEraseListener(holder, callbacks) }
     val canvasSize = canvasSizeState.value
     val pointerToPageMatrix = remember(canvasSize) { buildPointerToPageMatrix(canvasSize) }
     val pageToCanvasMatrix = remember(canvasSize) { buildPageToCanvasAndroidMatrix(canvasSize) }
@@ -202,13 +228,19 @@ private fun InkSurfaceLayout(
                     holder.saveLayerPaint,
                 )
             }
-            .pointerInput(pageId) {
+            .pointerInput(Unit) {
                 guardInkAndEraserInput(
                     toolProvider = { callbacks.tool.value },
-                    strokesProvider = { callbacks.visibleStrokes.value },
-                    paletteProvider = { callbacks.palette.value },
+                    eraseSnapshotProvider = {
+                        EraseSnapshot(
+                            pageId = callbacks.pageId.value,
+                            epoch = holder.eraseEpoch,
+                            strokes = callbacks.erasableStrokes.value,
+                            palette = callbacks.palette.value,
+                        )
+                    },
                     strokeCache = holder.strokeCache,
-                    onEraseHits = { ids -> callbacks.onEraseHits.value(ids) },
+                    eraseListener = eraseListener,
                 )
             },
         content = {
@@ -233,60 +265,99 @@ private val FullBoundsMeasurePolicy = MeasurePolicy { measurables, constraints -
     layout(width, height) { placeables.forEach { it.placeRelative(0, 0) } }
 }
 
+/** Syncs active page (cancelling any in-flight erase on switch) and evicts confirmed handoffs. */
 @Composable
-private fun EvictCommittedPendingStrokes(
-    strokes: List<Element.Stroke>,
-    pageId: PageId,
-    pendingState: MutableState<List<PendingStroke>>,
-) {
+private fun EvictSettledHandoffs(strokes: List<Element.Stroke>, pageId: PageId, holder: InkSurfaceStateHolder) {
     SideEffect {
-        val currentPending = pendingState.value
-        if (currentPending.isEmpty()) return@SideEffect
-        val committedIds = strokes.mapTo(HashSet(strokes.size)) { it.id }
-        if (currentPending.any { it.pageId == pageId && it.stroke.id in committedIds }) {
-            pendingState.value = currentPending.filterNot {
-                it.pageId == pageId && it.stroke.id in committedIds
+        holder.syncPageId(pageId)
+        holder.handoff.evictSettled(strokes, pageId)
+    }
+}
+
+/** Drops local copies the caller never confirmed within [HANDOFF_TIMEOUT_MS]. */
+@Composable
+private fun ExpireStaleHandoffs(handoff: StrokeHandoff) {
+    LaunchedEffect(handoff.pending.value, handoff.erasedAwaitingCommit.value) {
+        while (true) {
+            val oldest = handoff.oldestSinceMs() ?: return@LaunchedEffect
+            val remainingMs = oldest + HANDOFF_TIMEOUT_MS - SystemClock.uptimeMillis()
+            if (remainingMs > 0L) {
+                delay(remainingMs)
+            } else {
+                handoff.expire(SystemClock.uptimeMillis())
+                return@LaunchedEffect
             }
         }
     }
 }
 
-private class InkSurfaceStateHolder {
+/** Hides eraser hits during a drag, then hands them to the caller on lift. */
+private class SurfaceEraseListener(
+    private val holder: InkSurfaceStateHolder,
+    private val callbacks: InkSurfaceCallbacks,
+) : EraseGestureListener {
+    override fun onHits(ids: List<ElementId>) = holder.handoff.eraseHits(ids)
+
+    override fun onFinished(pageId: PageId, ids: List<ElementId>) {
+        holder.handoff.eraseFinished(ids, pageId, SystemClock.uptimeMillis())
+        callbacks.onEraseHits.value(ids)
+    }
+
+    override fun onCancelled() = holder.handoff.eraseCancelled()
+}
+
+internal class InkSurfaceStateHolder {
     val renderer: CanvasStrokeRenderer = CanvasStrokeRenderer.create()
     val strokeCache: DryStrokeCache = DryStrokeCache()
     val saveLayerPaint: Paint = Paint()
-    val pendingStrokes: MutableState<List<PendingStroke>> = mutableStateOf(emptyList())
-    val startedBrushMeta: LinkedHashMap<InkBrush, StartedStrokeMeta> = LinkedHashMap()
+    val handoff: StrokeHandoff = StrokeHandoff(timeoutMs = HANDOFF_TIMEOUT_MS)
+    var eraseEpoch: Int = 0
+        private set
 
-    fun recordStartedBrush(brush: InkBrush, token: ColorToken, pageId: PageId) {
-        startedBrushMeta[brush] = StartedStrokeMeta(token = token, pageId = pageId)
-        while (startedBrushMeta.size > MAX_STARTED_BRUSH_META) {
-            val eldestKey = startedBrushMeta.keys.first()
-            startedBrushMeta.remove(eldestKey)
+    private val startedBrushMeta: IdentityHashMap<InkBrush, StartedStrokeMeta> = IdentityHashMap()
+    private val startedBrushOrder: ArrayDeque<InkBrush> = ArrayDeque()
+    private var observedPageId: PageId? = null
+
+    fun syncPageId(pageId: PageId) {
+        val prev = observedPageId
+        if (prev != null && prev != pageId) {
+            eraseEpoch++
+            handoff.eraseCancelled()
         }
+        observedPageId = pageId
     }
-}
 
-private data class PendingStroke(val pageId: PageId, val stroke: Element.Stroke)
+    /** Allocates a distinct [InkBrush] instance per stroke so rapid strokes on different pages never collide. */
+    fun startBrush(baseBrush: InkBrush, token: ColorToken, pageId: PageId): InkBrush {
+        val strokeBrush = InkBrush.createWithColorLong(
+            family = baseBrush.family,
+            colorLong = baseBrush.colorLong,
+            size = baseBrush.size,
+            epsilon = baseBrush.epsilon,
+        )
+        startedBrushMeta[strokeBrush] = StartedStrokeMeta(token = token, pageId = pageId)
+        startedBrushOrder.addLast(strokeBrush)
+        while (startedBrushOrder.size > MAX_STARTED_BRUSH_META) {
+            val eldest = startedBrushOrder.removeFirst()
+            startedBrushMeta.remove(eldest)
+        }
+        return strokeBrush
+    }
 
-private data class StartedStrokeMeta(val token: ColorToken, val pageId: PageId)
-
-private fun combineVisibleStrokes(
-    committed: List<Element.Stroke>,
-    pending: List<PendingStroke>,
-    pageId: PageId,
-): List<Element.Stroke> {
-    if (pending.none { it.pageId == pageId }) return committed
-    val committedIds = committed.mapTo(HashSet(committed.size)) { it.id }
-    return buildList(committed.size + pending.size) {
-        addAll(committed)
-        pending.forEach { entry ->
-            if (entry.pageId == pageId && entry.stroke.id !in committedIds) {
-                add(entry.stroke)
+    fun consumeStartedBrushMeta(brush: InkBrush): StartedStrokeMeta? {
+        val meta = startedBrushMeta.remove(brush) ?: return null
+        val iterator = startedBrushOrder.iterator()
+        while (iterator.hasNext()) {
+            if (iterator.next() === brush) {
+                iterator.remove()
+                break
             }
         }
+        return meta
     }
 }
+
+internal data class StartedStrokeMeta(val token: ColorToken, val pageId: PageId)
 
 private fun createWetBrushForTool(tool: InkSurfaceTool, palette: InkSurfacePalette): InkBrush? = when (tool) {
     is InkSurfaceTool.Pen -> InkBrushes.createWetInkBrush(
@@ -328,11 +399,12 @@ private fun dispatchFinishedStrokes(
     val fallbackPageId = callbacks.pageId.value
     val palette = callbacks.palette.value
     val idProvider = callbacks.idProvider.value
-    val allParts = mutableListOf<Element.Stroke>()
+    val partsByPage = LinkedHashMap<PageId, MutableList<Element.Stroke>>()
     val newPending = mutableListOf<PendingStroke>()
+    val now = SystemClock.uptimeMillis()
 
     finishedInkStrokes.forEach { inkStroke ->
-        val meta = holder.startedBrushMeta[inkStroke.brush]
+        val meta = holder.consumeStartedBrushMeta(inkStroke.brush)
         val colorToken = meta?.token ?: fallbackTokenForInkBrush(inkStroke.brush, fallbackTool)
         val targetPageId = meta?.pageId ?: fallbackPageId
         val parts = InkStrokeMapper.toModelStrokes(
@@ -348,14 +420,14 @@ private fun dispatchFinishedStrokes(
                 holder.strokeCache.seed(parts[0], dryArgb, inkStroke.copy(brush = dryBrush))
             }
             parts.forEach { part ->
-                allParts += part
-                newPending += PendingStroke(pageId = targetPageId, stroke = part)
+                partsByPage.getOrPut(targetPageId) { mutableListOf() } += part
+                newPending += PendingStroke(pageId = targetPageId, stroke = part, sinceMs = now)
             }
         }
     }
-    if (allParts.isNotEmpty()) {
-        holder.pendingStrokes.value = holder.pendingStrokes.value + newPending
-        callbacks.onStrokesFinished.value(allParts)
+    if (newPending.isNotEmpty()) {
+        holder.handoff.addFinished(newPending)
+        partsByPage.forEach { (targetPage, parts) -> callbacks.onStrokesFinished.value(targetPage, parts) }
     }
 }
 
