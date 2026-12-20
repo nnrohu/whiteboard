@@ -17,6 +17,12 @@ Types other modules may use live in `com.chalkmate.core.domain.api`. Everything 
 | `SessionSettingsRepository`, `SessionSettings`, `DrawingTool` | Reactive persistence and transition rules for active board/page, tool, and per-tool colour tokens |
 | `IdGenerator` | Generates schema-valid typed IDs (`OpId`, `BoardId`, `PageId`, `ElementId`, `UserId`, `RunId`) |
 | `DispatcherProvider` | Injectable `main`, `io`, and `default` `CoroutineDispatcher` contract (`ARCH-002` pure Kotlin) |
+| `OpenOrCreateBoardUseCase` | Opens an existing board or creates one with a `system/template` plain first page |
+| `AddStrokeUseCase` | Atomically appends one `add_element` stroke op per finished part with teacher author |
+| `EraseStrokesUseCase` | Atomically appends one `remove_element` op per erased stroke ID with teacher author |
+| `AddPageUseCase` | Inserts a new plain page directly after a given page with teacher author |
+| `UndoUseCase`, `RedoUseCase` | Appends ADR 0006 inverse ops for undo/redo while protecting the `system/template` first page |
+| `ObserveBoardHistoryUseCase` | Observes a board's reduced scene graph and two-stack undo/redo state off the main thread |
 
 ## Allowed dependencies
 `core:model`. Imports limited to the Kotlin stdlib, `kotlinx.coroutines`, `kotlinx.serialization` and `javax.inject`. See [docs/architecture.md](../../docs/architecture.md#modules); anything else fails the build (`ARCH-002`, `ARCH-004`, `ARCH-005`, `checkModuleDependencies`).
