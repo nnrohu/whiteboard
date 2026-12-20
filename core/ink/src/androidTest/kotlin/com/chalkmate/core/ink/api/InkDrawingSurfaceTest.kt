@@ -532,7 +532,28 @@ class InkDrawingSurfaceTest {
         }
     }
 
-    private fun takeScreenshot(): Bitmap = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()
+    /**
+     * Full-screen compositor capture (needed to see wet ink, which is not drawn into the View tree).
+     *
+     * Any window above the test activity, such as a system "app keeps stopping" dialog and its dim
+     * layer, would change every sampled pixel and fail the colour checks with misleading ink errors.
+     * So the activity must hold window focus first; otherwise the test fails with a clear reason.
+     */
+    private fun takeScreenshot(): Bitmap {
+        val focused = runCatching {
+            composeRule.waitUntil(WAIT_TIMEOUT_MS) {
+                var hasFocus = false
+                composeRule.runOnUiThread { hasFocus = composeRule.activity.hasWindowFocus() }
+                hasFocus
+            }
+        }.isSuccess
+        assertTrue(
+            focused,
+            "Another window (for example a system crash dialog) covers the test activity, so screenshot " +
+                "pixels would be wrong. Dismiss it on the device and rerun.",
+        )
+        return InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()
+    }
 
     private fun surfaceOriginOnScreen(hostView: View): IntArray {
         val loc = IntArray(2)
