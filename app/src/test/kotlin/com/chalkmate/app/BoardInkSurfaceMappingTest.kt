@@ -1,0 +1,91 @@
+package com.chalkmate.app
+
+import androidx.compose.ui.graphics.Color
+import com.chalkmate.core.designsystem.ChalkmateTheme
+import com.chalkmate.core.domain.api.DrawingTool
+import com.chalkmate.core.ink.api.InkSurfacePalette
+import com.chalkmate.core.ink.api.InkSurfaceTool
+import com.chalkmate.core.model.ColorToken
+import com.chalkmate.core.model.PageId
+import com.chalkmate.feature.board.api.BoardPageSlotState
+import org.junit.jupiter.api.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+class BoardInkSurfaceMappingTest {
+    @Test
+    fun `toInkSurfaceTool preserves selected tool and colour token`() {
+        val penColor = ColorToken("ink.blue")
+        val highlighterColor = ColorToken("highlight.pink")
+
+        assertEquals(
+            InkSurfaceTool.Pen(penColor),
+            sampleSlotState(selectedTool = DrawingTool.PEN, selectedColor = penColor).toInkSurfaceTool(),
+        )
+        assertEquals(
+            InkSurfaceTool.Highlighter(highlighterColor),
+            sampleSlotState(selectedTool = DrawingTool.HIGHLIGHTER, selectedColor = highlighterColor)
+                .toInkSurfaceTool(),
+        )
+        assertEquals(
+            InkSurfaceTool.Eraser,
+            sampleSlotState(selectedTool = DrawingTool.ERASER, selectedColor = penColor).toInkSurfaceTool(),
+        )
+    }
+
+    @Test
+    fun `toInkSurfacePalette carries light and dark theme colours verbatim`() {
+        val lightColors = ChalkmateTheme.colors(darkTheme = false)
+        val lightPalette = sampleSlotState(
+            pageColor = lightColors.board.page,
+            isDarkTheme = lightColors.isDark,
+            strokeColors = lightColors.strokeColors,
+        ).toInkSurfacePalette()
+
+        assertEquals(
+            InkSurfacePalette(
+                pageColor = lightColors.board.page,
+                isDarkTheme = false,
+                strokeColors = lightColors.strokeColors,
+            ),
+            lightPalette,
+        )
+        assertFalse(lightPalette.isDarkTheme)
+
+        val darkColors = ChalkmateTheme.colors(darkTheme = true)
+        val darkPalette = sampleSlotState(
+            pageColor = darkColors.board.page,
+            isDarkTheme = darkColors.isDark,
+            strokeColors = darkColors.strokeColors,
+        ).toInkSurfacePalette()
+
+        assertEquals(
+            InkSurfacePalette(
+                pageColor = darkColors.board.page,
+                isDarkTheme = true,
+                strokeColors = darkColors.strokeColors,
+            ),
+            darkPalette,
+        )
+        assertTrue(darkPalette.isDarkTheme)
+    }
+
+    private fun sampleSlotState(
+        selectedTool: DrawingTool = DrawingTool.PEN,
+        selectedColor: ColorToken = ColorToken("ink.default"),
+        pageColor: Color = Color.White,
+        isDarkTheme: Boolean = false,
+        strokeColors: Map<String, Color> = emptyMap(),
+    ): BoardPageSlotState = BoardPageSlotState(
+        pageId = PageId("p_01MA462BM0A92QP5MEK5NJE573"),
+        strokes = emptyList(),
+        pageColor = pageColor,
+        isDarkTheme = isDarkTheme,
+        strokeColors = strokeColors,
+        selectedTool = selectedTool,
+        selectedColor = selectedColor,
+        onStrokesFinished = { _, _ -> },
+        onEraseHits = {},
+    )
+}
