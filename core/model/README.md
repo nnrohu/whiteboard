@@ -14,6 +14,7 @@ The whole module is public API (exempt from the `api` package rule). Package: `c
 | `BoardReducer` | Deterministic op-log reducer (`reduce` / `Session`) implementing ADR 0006 stacking and page-index rules |
 | `UndoRedoHistory` | Reconstructs ADR 0006 undo/redo stacks from ops, builds inverse ops, and validates `revertsOpId` on write |
 | `Element`, `Stroke`, `ElementChanges`, `ElementStyle`, `TextStyle`, `ShapeStyle` | Sealed `Element` hierarchy (`stroke`, `text`, `shape`, `equation`, `image`), `Stroke` alias, styles and partial updates |
+| `StrokeSplitter` | Splits strokes over 10,000 points into schema-valid parts with shared boundaries, rebased `t = 0`, and per-part bounds |
 | `Bounds`, `StrokePoint`, `Brush`, `BrushFamily`, `TextFont`, `ShapeKind` | Page-unit geometry, sampled points, brush and typography definitions |
 | `Author`, `SystemReason` | Operation author (`teacher`, `ai`, `system`) matching `canvas-ops` 1.0 |
 | `CanvasOp` | Sealed operation envelope (`AddElement`, `UpdateElement`, `RemoveElement`, `CreatePage`, `RemovePage`) |
