@@ -4,6 +4,7 @@ plugins {
 
 dependencies {
     testImplementation(libs.json.schema.validator)
+    testImplementation(projects.core.testing)
 }
 
 tasks.withType<Test>().configureEach {
