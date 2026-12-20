@@ -28,6 +28,7 @@ import androidx.ink.authoring.compose.InProgressStrokes
 import androidx.ink.rendering.android.canvas.CanvasStrokeRenderer
 import com.chalkmate.core.ink.internal.DryStrokeCache
 import com.chalkmate.core.ink.internal.EraseGestureListener
+import com.chalkmate.core.ink.internal.EraseSnapshot
 import com.chalkmate.core.ink.internal.PendingStroke
 import com.chalkmate.core.ink.internal.StrokeHandoff
 import com.chalkmate.core.ink.internal.drawDryPage
@@ -40,6 +41,7 @@ import com.chalkmate.core.model.Page
 import com.chalkmate.core.model.PageId
 import com.chalkmate.core.model.Ulid
 import kotlinx.coroutines.delay
+import java.util.IdentityHashMap
 import android.graphics.Matrix as AndroidMatrix
 import androidx.ink.brush.Brush as InkBrush
 import androidx.ink.strokes.Stroke as InkStroke
@@ -111,7 +113,7 @@ fun InkDrawingSurface(
     val holder = remember { InkSurfaceStateHolder() }
     val canvasSizeState = remember { mutableStateOf(IntSize.Zero) }
     val handoff = holder.handoff
-    EvictSettledHandoffs(strokes = strokes, pageId = pageId, handoff = handoff)
+    EvictSettledHandoffs(strokes = strokes, pageId = pageId, holder = holder)
     ExpireStaleHandoffs(handoff = handoff)
 
     val visibleStrokes = handoff.visibleStrokes(strokes, pageId)
@@ -134,7 +136,6 @@ fun InkDrawingSurface(
         visibleStrokes = visibleStrokes,
         wetBrush = wetBrush,
         palette = palette,
-        pageId = pageId,
         maskPath = maskPath,
         canvasSizeState = canvasSizeState,
         modifier = modifier,
@@ -194,15 +195,14 @@ private fun InkSurfaceLayout(
     visibleStrokes: List<Element.Stroke>,
     wetBrush: InkBrush?,
     palette: InkSurfacePalette,
-    pageId: PageId,
     maskPath: Path?,
     canvasSizeState: MutableState<IntSize>,
     modifier: Modifier = Modifier,
 ) {
     val nextBrushProvider: () -> InkBrush? = remember(holder, callbacks) {
         {
-            callbacks.wetBrush.value?.also { brush ->
-                holder.recordStartedBrush(brush, tokenOf(callbacks.tool.value), callbacks.pageId.value)
+            callbacks.wetBrush.value?.let { brush ->
+                holder.startBrush(brush, tokenOf(callbacks.tool.value), callbacks.pageId.value)
             }
         }
     }
@@ -228,11 +228,17 @@ private fun InkSurfaceLayout(
                     holder.saveLayerPaint,
                 )
             }
-            .pointerInput(pageId) {
+            .pointerInput(Unit) {
                 guardInkAndEraserInput(
                     toolProvider = { callbacks.tool.value },
-                    strokesProvider = { callbacks.erasableStrokes.value },
-                    paletteProvider = { callbacks.palette.value },
+                    eraseSnapshotProvider = {
+                        EraseSnapshot(
+                            pageId = callbacks.pageId.value,
+                            epoch = holder.eraseEpoch,
+                            strokes = callbacks.erasableStrokes.value,
+                            palette = callbacks.palette.value,
+                        )
+                    },
                     strokeCache = holder.strokeCache,
                     eraseListener = eraseListener,
                 )
@@ -259,19 +265,29 @@ private val FullBoundsMeasurePolicy = MeasurePolicy { measurables, constraints -
     layout(width, height) { placeables.forEach { it.placeRelative(0, 0) } }
 }
 
-/** Drops local copies once [strokes] has caught up (see [StrokeHandoff.evictSettled]). */
+/** Syncs active page (cancelling any in-flight erase on switch) and evicts confirmed handoffs. */
 @Composable
-private fun EvictSettledHandoffs(strokes: List<Element.Stroke>, pageId: PageId, handoff: StrokeHandoff) {
-    SideEffect { handoff.evictSettled(strokes, pageId) }
+private fun EvictSettledHandoffs(strokes: List<Element.Stroke>, pageId: PageId, holder: InkSurfaceStateHolder) {
+    SideEffect {
+        holder.syncPageId(pageId)
+        holder.handoff.evictSettled(strokes, pageId)
+    }
 }
 
 /** Drops local copies the caller never confirmed within [HANDOFF_TIMEOUT_MS]. */
 @Composable
 private fun ExpireStaleHandoffs(handoff: StrokeHandoff) {
     LaunchedEffect(handoff.pending.value, handoff.erasedAwaitingCommit.value) {
-        val oldest = handoff.oldestSinceMs() ?: return@LaunchedEffect
-        delay((oldest + HANDOFF_TIMEOUT_MS - SystemClock.uptimeMillis()).coerceAtLeast(0L))
-        handoff.expire(SystemClock.uptimeMillis())
+        while (true) {
+            val oldest = handoff.oldestSinceMs() ?: return@LaunchedEffect
+            val remainingMs = oldest + HANDOFF_TIMEOUT_MS - SystemClock.uptimeMillis()
+            if (remainingMs > 0L) {
+                delay(remainingMs)
+            } else {
+                handoff.expire(SystemClock.uptimeMillis())
+                return@LaunchedEffect
+            }
+        }
     }
 }
 
@@ -282,31 +298,66 @@ private class SurfaceEraseListener(
 ) : EraseGestureListener {
     override fun onHits(ids: List<ElementId>) = holder.handoff.eraseHits(ids)
 
-    override fun onFinished(ids: List<ElementId>) {
-        holder.handoff.eraseFinished(ids, SystemClock.uptimeMillis())
+    override fun onFinished(pageId: PageId, ids: List<ElementId>) {
+        holder.handoff.eraseFinished(ids, pageId, SystemClock.uptimeMillis())
         callbacks.onEraseHits.value(ids)
     }
 
     override fun onCancelled() = holder.handoff.eraseCancelled()
 }
 
-private class InkSurfaceStateHolder {
+internal class InkSurfaceStateHolder {
     val renderer: CanvasStrokeRenderer = CanvasStrokeRenderer.create()
     val strokeCache: DryStrokeCache = DryStrokeCache()
     val saveLayerPaint: Paint = Paint()
     val handoff: StrokeHandoff = StrokeHandoff(timeoutMs = HANDOFF_TIMEOUT_MS)
-    val startedBrushMeta: LinkedHashMap<InkBrush, StartedStrokeMeta> = LinkedHashMap()
+    var eraseEpoch: Int = 0
+        private set
 
-    fun recordStartedBrush(brush: InkBrush, token: ColorToken, pageId: PageId) {
-        startedBrushMeta[brush] = StartedStrokeMeta(token = token, pageId = pageId)
-        while (startedBrushMeta.size > MAX_STARTED_BRUSH_META) {
-            val eldestKey = startedBrushMeta.keys.first()
-            startedBrushMeta.remove(eldestKey)
+    private val startedBrushMeta: IdentityHashMap<InkBrush, StartedStrokeMeta> = IdentityHashMap()
+    private val startedBrushOrder: ArrayDeque<InkBrush> = ArrayDeque()
+    private var observedPageId: PageId? = null
+
+    fun syncPageId(pageId: PageId) {
+        val prev = observedPageId
+        if (prev != null && prev != pageId) {
+            eraseEpoch++
+            handoff.eraseCancelled()
         }
+        observedPageId = pageId
+    }
+
+    /** Allocates a distinct [InkBrush] instance per stroke so rapid strokes on different pages never collide. */
+    fun startBrush(baseBrush: InkBrush, token: ColorToken, pageId: PageId): InkBrush {
+        val strokeBrush = InkBrush.createWithColorLong(
+            family = baseBrush.family,
+            colorLong = baseBrush.colorLong,
+            size = baseBrush.size,
+            epsilon = baseBrush.epsilon,
+        )
+        startedBrushMeta[strokeBrush] = StartedStrokeMeta(token = token, pageId = pageId)
+        startedBrushOrder.addLast(strokeBrush)
+        while (startedBrushOrder.size > MAX_STARTED_BRUSH_META) {
+            val eldest = startedBrushOrder.removeFirst()
+            startedBrushMeta.remove(eldest)
+        }
+        return strokeBrush
+    }
+
+    fun consumeStartedBrushMeta(brush: InkBrush): StartedStrokeMeta? {
+        val meta = startedBrushMeta.remove(brush) ?: return null
+        val iterator = startedBrushOrder.iterator()
+        while (iterator.hasNext()) {
+            if (iterator.next() === brush) {
+                iterator.remove()
+                break
+            }
+        }
+        return meta
     }
 }
 
-private data class StartedStrokeMeta(val token: ColorToken, val pageId: PageId)
+internal data class StartedStrokeMeta(val token: ColorToken, val pageId: PageId)
 
 private fun createWetBrushForTool(tool: InkSurfaceTool, palette: InkSurfacePalette): InkBrush? = when (tool) {
     is InkSurfaceTool.Pen -> InkBrushes.createWetInkBrush(
@@ -353,7 +404,7 @@ private fun dispatchFinishedStrokes(
     val now = SystemClock.uptimeMillis()
 
     finishedInkStrokes.forEach { inkStroke ->
-        val meta = holder.startedBrushMeta[inkStroke.brush]
+        val meta = holder.consumeStartedBrushMeta(inkStroke.brush)
         val colorToken = meta?.token ?: fallbackTokenForInkBrush(inkStroke.brush, fallbackTool)
         val targetPageId = meta?.pageId ?: fallbackPageId
         val parts = InkStrokeMapper.toModelStrokes(

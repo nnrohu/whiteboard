@@ -9,6 +9,9 @@ import com.chalkmate.core.model.PageId
 /** A finished stroke the surface draws itself until the caller's `strokes` include it. */
 internal data class PendingStroke(val pageId: PageId, val stroke: Element.Stroke, val sinceMs: Long)
 
+/** An erased stroke hidden on [pageId] until the caller's `strokes` on that page omit it. */
+internal data class PendingErase(val pageId: PageId, val sinceMs: Long)
+
 /**
  * Local state that bridges the gap between a gesture and the caller's next `strokes`:
  * finished strokes stay drawn, and erased strokes stay hidden, until `strokes` reflects the change
@@ -20,8 +23,8 @@ internal class StrokeHandoff(private val timeoutMs: Long) {
     /** Strokes the current eraser gesture touched: hidden, but not reported yet. */
     val erasingInGesture: MutableState<Set<ElementId>> = mutableStateOf(emptySet())
 
-    /** Strokes reported as erased, hidden until they leave `strokes`, keyed by report time. */
-    val erasedAwaitingCommit: MutableState<Map<ElementId, Long>> = mutableStateOf(emptyMap())
+    /** Strokes reported as erased, hidden until they leave `strokes`, keyed by id. */
+    val erasedAwaitingCommit: MutableState<Map<ElementId, PendingErase>> = mutableStateOf(emptyMap())
 
     /** Committed strokes plus pending ones on [pageId], minus every hidden stroke. */
     fun visibleStrokes(committed: List<Element.Stroke>, pageId: PageId): List<Element.Stroke> {
@@ -46,9 +49,11 @@ internal class StrokeHandoff(private val timeoutMs: Long) {
         erasingInGesture.value = erasingInGesture.value + ids
     }
 
-    fun eraseFinished(ids: List<ElementId>, nowMs: Long) {
+    fun eraseFinished(ids: List<ElementId>, pageId: PageId, nowMs: Long) {
         erasingInGesture.value = emptySet()
-        erasedAwaitingCommit.value = erasedAwaitingCommit.value + ids.associateWith { nowMs }
+        if (ids.isEmpty()) return
+        val pendingErase = PendingErase(pageId = pageId, sinceMs = nowMs)
+        erasedAwaitingCommit.value = erasedAwaitingCommit.value + ids.associateWith { pendingErase }
     }
 
     fun eraseCancelled() {
@@ -64,18 +69,27 @@ internal class StrokeHandoff(private val timeoutMs: Long) {
         if (pendingNow.any { it.pageId == pageId && it.stroke.id in committedIds }) {
             pending.value = pendingNow.filterNot { it.pageId == pageId && it.stroke.id in committedIds }
         }
-        if (erasedNow.keys.any { it !in committedIds }) {
-            erasedAwaitingCommit.value = erasedNow.filterKeys { it in committedIds }
+        if (erasedNow.any { (id, entry) -> entry.pageId == pageId && id !in committedIds }) {
+            erasedAwaitingCommit.value = erasedNow.filterNot { (id, entry) ->
+                entry.pageId == pageId && id !in committedIds
+            }
         }
     }
 
     /** Time of the oldest unconfirmed entry, or null when nothing waits. */
-    fun oldestSinceMs(): Long? = (pending.value.map { it.sinceMs } + erasedAwaitingCommit.value.values).minOrNull()
+    fun oldestSinceMs(): Long? =
+        (pending.value.map { it.sinceMs } + erasedAwaitingCommit.value.values.map { it.sinceMs }).minOrNull()
 
     /** Drops entries older than [timeoutMs] at [nowMs]. */
     fun expire(nowMs: Long) {
-        pending.value = pending.value.filter { nowMs - it.sinceMs < timeoutMs }
-        erasedAwaitingCommit.value = erasedAwaitingCommit.value.filterValues { nowMs - it < timeoutMs }
+        val pendingNow = pending.value
+        if (pendingNow.any { nowMs - it.sinceMs >= timeoutMs }) {
+            pending.value = pendingNow.filter { nowMs - it.sinceMs < timeoutMs }
+        }
+        val erasedNow = erasedAwaitingCommit.value
+        if (erasedNow.values.any { nowMs - it.sinceMs >= timeoutMs }) {
+            erasedAwaitingCommit.value = erasedNow.filterValues { nowMs - it.sinceMs < timeoutMs }
+        }
     }
 
     private fun List<Element.Stroke>.withoutHidden(): List<Element.Stroke> {

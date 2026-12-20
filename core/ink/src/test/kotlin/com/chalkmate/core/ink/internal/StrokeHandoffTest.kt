@@ -45,7 +45,7 @@ class StrokeHandoffTest {
     @Test
     fun `a finished erase stays hidden until the stroke leaves the committed list`() {
         handoff.eraseHits(listOf(a.id))
-        handoff.eraseFinished(listOf(a.id), nowMs = 0L)
+        handoff.eraseFinished(listOf(a.id), page1, nowMs = 0L)
 
         handoff.evictSettled(listOf(a, b), page1)
         assertEquals(listOf(b), handoff.visibleStrokes(listOf(a, b), page1))
@@ -55,9 +55,23 @@ class StrokeHandoffTest {
     }
 
     @Test
+    fun `switching pages does not evict an erased stroke awaiting commit on another page`() {
+        val page2Stroke = stroke("e_p2")
+        handoff.eraseFinished(listOf(a.id), page1, nowMs = 0L)
+
+        // Switching to page2 checks page2's committed strokes (which never included a); must not evict page1's erase.
+        handoff.evictSettled(listOf(page2Stroke), page2)
+        assertEquals(listOf(b), handoff.visibleStrokes(listOf(a, b), page1))
+
+        // Only when page1 commits without a does erasedAwaitingCommit clear.
+        handoff.evictSettled(listOf(b), page1)
+        assertEquals(emptyMap(), handoff.erasedAwaitingCommit.value)
+    }
+
+    @Test
     fun `entries the caller never confirms expire after the timeout`() {
         handoff.addFinished(listOf(PendingStroke(page1, b, sinceMs = 100L)))
-        handoff.eraseFinished(listOf(a.id), nowMs = 500L)
+        handoff.eraseFinished(listOf(a.id), page1, nowMs = 500L)
         assertEquals(100L, handoff.oldestSinceMs())
         // Pending b shows; erased a stays hidden.
         assertEquals(listOf(b), handoff.visibleStrokes(listOf(a), page1))

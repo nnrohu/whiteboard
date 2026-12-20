@@ -409,6 +409,221 @@ class InkDrawingSurfaceTest {
     }
 
     @Test
+    fun midStrokePageSwitchKeepsSinglePointerLockAndAttributesStartPage() {
+        val finished = mutableListOf<Pair<PageId, List<Element.Stroke>>>()
+        var activePage by mutableStateOf(PAGE_1)
+        lateinit var hostView: View
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            TestPageHost {
+                InkDrawingSurface(
+                    strokes = emptyList(),
+                    tool = InkSurfaceTool.Pen(ColorToken("ink.default")),
+                    palette = LIGHT_PALETTE,
+                    onStrokesFinished = { page, parts -> finished += page to parts },
+                    onEraseHits = {},
+                    pageId = activePage,
+                    idProvider = ::nextElementId,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val p0X = PAGE_OFFSET_X + 100f
+        val p0Y = PAGE_OFFSET_Y + 90f
+        val p1Y = PAGE_OFFSET_Y + 270f
+        val touch = TouchSession(hostView)
+
+        composeRule.runOnUiThread {
+            touch.down(0, p0X, p0Y)
+            touch.move(16, Pt(0, p0X + 120f, p0Y))
+            activePage = PageId("p_2")
+        }
+        composeRule.waitForIdle()
+
+        composeRule.runOnUiThread {
+            touch.pointerDown(48, 1, Pt(0, p0X + 120f, p0Y), Pt(1, p0X + 40f, p1Y))
+            for (step in 1..3) {
+                touch.move(48 + step * 16L, Pt(0, p0X + 120f + step * 30f, p0Y), Pt(1, p0X + 40f + step * 40f, p1Y))
+            }
+        }
+
+        SystemClock.sleep(RENDER_SETTLE_MS)
+        val loc = surfaceOriginOnScreen(hostView)
+        val p1MinLuma = sampleRowLuminance(
+            bitmap = takeScreenshot(),
+            startX = loc[0] + 140,
+            endX = loc[0] + 300,
+            y = loc[1] + 270,
+            halfHeightPx = 12,
+            findMin = true,
+        )
+        assertTrue(p1MinLuma > 245, "Second pointer after mid-stroke page change must draw nothing, luma=$p1MinLuma")
+
+        composeRule.runOnUiThread {
+            touch.pointerUp(128, 1, 0, Pt(0, p0X + 240f, p0Y), Pt(1, p0X + 160f, p1Y))
+            touch.move(144, Pt(0, p0X + 300f, p0Y))
+            touch.up(160, Pt(0, p0X + 320f, p0Y))
+        }
+
+        composeRule.waitUntil(WAIT_TIMEOUT_MS) { finished.size == 1 }
+        SystemClock.sleep(SETTLE_EXTRA_CHECK_MS)
+        assertEquals(1, finished.size)
+        assertEquals(PAGE_1, finished.single().first)
+        val expectedY = (90.0 / PAGE_H_PX) * Page.HEIGHT
+        val pts = finished.single().second.single().points
+        assertTrue(pts.all { abs(it.y - expectedY) < 40.0 }, "Points drifted from p0 Y=$expectedY: ${pts.map { it.y }}")
+    }
+
+    @Test
+    fun midDragPageSwitchCancelsEraserRestoresOriginalStrokeAndSkipsNewPage() {
+        val penBrush = Brush(BrushFamily.PEN, InkBrushes.PEN_SIZE_PAGE_UNITS, ColorToken("ink.default"))
+        val p1Stroke = makeStroke("e_p1", penBrush, 200.0 to 200.0, 600.0 to 200.0)
+        val p2Stroke = makeStroke("e_p2", penBrush, 200.0 to 600.0, 600.0 to 600.0)
+
+        var activePage by mutableStateOf(PAGE_1)
+        var pageStrokes by mutableStateOf(listOf(p1Stroke))
+        val erasedHits = mutableListOf<List<ElementId>>()
+        lateinit var hostView: View
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            TestPageHost {
+                InkDrawingSurface(
+                    strokes = pageStrokes,
+                    tool = InkSurfaceTool.Eraser,
+                    palette = LIGHT_PALETTE,
+                    onStrokesFinished = { _, _ -> },
+                    onEraseHits = { ids -> erasedHits += ids },
+                    pageId = activePage,
+                    idProvider = ::nextElementId,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val xPx = PAGE_OFFSET_X + (400f / Page.WIDTH.toFloat()) * PAGE_W_PX
+        val p1TopY = PAGE_OFFSET_Y + (100f / Page.HEIGHT.toFloat()) * PAGE_H_PX
+        val p1BelowY = PAGE_OFFSET_Y + (300f / Page.HEIGHT.toFloat()) * PAGE_H_PX
+        val p2TopY = PAGE_OFFSET_Y + (500f / Page.HEIGHT.toFloat()) * PAGE_H_PX
+        val p2BelowY = PAGE_OFFSET_Y + (700f / Page.HEIGHT.toFloat()) * PAGE_H_PX
+        val touch = TouchSession(hostView)
+
+        composeRule.runOnUiThread {
+            touch.down(0, xPx, p1TopY)
+            touch.move(16, Pt(0, xPx, p1BelowY))
+        }
+        composeRule.waitForIdle()
+        assertEquals(emptyList(), erasedHits)
+
+        // Page changes mid-drag before lift: p_1 erase must cancel cleanly and p_2 must not be erased.
+        composeRule.runOnUiThread {
+            activePage = PageId("p_2")
+            pageStrokes = listOf(p2Stroke)
+        }
+        composeRule.waitForIdle()
+
+        composeRule.runOnUiThread {
+            touch.move(48, Pt(0, xPx, p2TopY))
+            touch.move(64, Pt(0, xPx, p2BelowY))
+            touch.up(80, Pt(0, xPx, p2BelowY))
+        }
+        composeRule.waitForIdle()
+        SystemClock.sleep(SETTLE_EXTRA_CHECK_MS)
+        assertEquals(emptyList(), erasedHits, "Page change mid-erase must emit no erase ops")
+
+        // Switching back to p_1 must still render p1Stroke (erasingInGesture must not leak).
+        composeRule.runOnUiThread {
+            activePage = PAGE_1
+            pageStrokes = listOf(p1Stroke)
+        }
+        composeRule.waitForIdle()
+        SystemClock.sleep(RENDER_SETTLE_MS)
+        val loc = surfaceOriginOnScreen(hostView)
+        val p1StrokeYPx = ((200f / Page.HEIGHT.toFloat()) * PAGE_H_PX).roundToInt()
+        val p1MinLuma = sampleRowLuminance(
+            bitmap = takeScreenshot(),
+            startX = loc[0] + ((240f / Page.WIDTH.toFloat()) * PAGE_W_PX).roundToInt(),
+            endX = loc[0] + ((560f / Page.WIDTH.toFloat()) * PAGE_W_PX).roundToInt(),
+            y = loc[1] + p1StrokeYPx,
+            halfHeightPx = 8,
+            findMin = true,
+        )
+        assertTrue(p1MinLuma < 200, "p1Stroke must remain visible after mid-drag page change, luma=$p1MinLuma")
+
+        // A new erase drag on p_2 afterwards works normally.
+        composeRule.runOnUiThread {
+            activePage = PageId("p_2")
+            pageStrokes = listOf(p2Stroke)
+        }
+        composeRule.waitForIdle()
+        dispatchFingerStroke(hostView, xPx, p2TopY, xPx, p2BelowY)
+        composeRule.waitUntil(WAIT_TIMEOUT_MS) { erasedHits.isNotEmpty() }
+        assertEquals(listOf(listOf(p2Stroke.id)), erasedHits)
+    }
+
+    @Test
+    fun equalValueBrushesAcrossConsecutivePagesKeepDistinctPerStrokePageMetadata() {
+        val finished = mutableListOf<Pair<PageId, List<Element.Stroke>>>()
+        var activePage by mutableStateOf(PAGE_1)
+        lateinit var hostView: View
+        lateinit var baseBrush: androidx.ink.brush.Brush
+
+        // First verify at state-holder level with real native InkBrush instances (same value, overlapping lifetime):
+        composeRule.runOnUiThread {
+            val holder = InkSurfaceStateHolder()
+            baseBrush = InkBrushes.createWetInkBrush(BrushFamily.PEN, 0xFF111827.toInt())
+            val p1Brush = holder.startBrush(baseBrush, ColorToken("ink.default"), PAGE_1)
+            val p2Brush = holder.startBrush(baseBrush, ColorToken("ink.default"), PageId("p_2"))
+            assertEquals(p1Brush, p2Brush)
+            assertTrue(p1Brush !== p2Brush)
+            assertEquals(PAGE_2_META, holder.consumeStartedBrushMeta(p2Brush))
+            assertEquals(PAGE_1_META, holder.consumeStartedBrushMeta(p1Brush))
+            assertEquals(null, holder.consumeStartedBrushMeta(p1Brush))
+        }
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            TestPageHost {
+                InkDrawingSurface(
+                    strokes = emptyList(),
+                    tool = InkSurfaceTool.Pen(ColorToken("ink.default")),
+                    palette = LIGHT_PALETTE,
+                    onStrokesFinished = { page, parts -> finished += page to parts },
+                    onEraseHits = {},
+                    pageId = activePage,
+                    idProvider = ::nextElementId,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        dispatchFingerStroke(
+            hostView,
+            PAGE_OFFSET_X + 100f,
+            PAGE_OFFSET_Y + 90f,
+            PAGE_OFFSET_X + 350f,
+            PAGE_OFFSET_Y + 90f,
+            steps = 2,
+        )
+        composeRule.runOnUiThread { activePage = PageId("p_2") }
+        composeRule.waitForIdle()
+        dispatchFingerStroke(
+            hostView,
+            PAGE_OFFSET_X + 100f,
+            PAGE_OFFSET_Y + 270f,
+            PAGE_OFFSET_X + 350f,
+            PAGE_OFFSET_Y + 270f,
+            steps = 2,
+        )
+
+        composeRule.waitUntil(WAIT_TIMEOUT_MS) { finished.size == 2 }
+        assertEquals(PAGE_1, finished[0].first)
+        assertEquals(PageId("p_2"), finished[1].first)
+    }
+
+    @Test
     fun strokeTheCallerNeverCommitsStopsShowingAfterTheHandoffTimeout() {
         val finished = mutableListOf<List<Element.Stroke>>()
         lateinit var hostView: View
@@ -838,6 +1053,8 @@ class InkDrawingSurfaceTest {
         const val RENDER_SETTLE_MS = 250L
         const val SETTLE_EXTRA_CHECK_MS = 200L
         val PAGE_1 = PageId("p_1")
+        val PAGE_1_META = StartedStrokeMeta(ColorToken("ink.default"), PAGE_1)
+        val PAGE_2_META = StartedStrokeMeta(ColorToken("ink.default"), PageId("p_2"))
 
         const val SURROUND_ARGB = 0xFF00AA55.toInt()
         const val DARK_PAGE_ARGB = 0xFF1B2230.toInt()

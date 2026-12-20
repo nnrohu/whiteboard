@@ -16,9 +16,17 @@ import com.chalkmate.core.ink.api.InkSurfacePalette
 import com.chalkmate.core.ink.api.InkSurfaceTool
 import com.chalkmate.core.model.Element
 import com.chalkmate.core.model.ElementId
+import com.chalkmate.core.model.PageId
 import androidx.ink.strokes.Stroke as InkStroke
 
 private data class ActivePointer(val composeId: PointerId, val rawId: Int)
+
+internal data class EraseSnapshot(
+    val pageId: PageId,
+    val epoch: Int,
+    val strokes: List<Element.Stroke>,
+    val palette: InkSurfacePalette,
+)
 
 /**
  * Receives the strokes one eraser gesture touches. Hits are only previews until the gesture ends:
@@ -30,8 +38,8 @@ internal interface EraseGestureListener {
     /** Newly touched ids during the drag; the surface hides them but writes nothing yet. */
     fun onHits(ids: List<ElementId>)
 
-    /** The gesture ended with a normal lift; [ids] are every stroke it touched, in order. */
-    fun onFinished(ids: List<ElementId>)
+    /** The gesture ended with a normal lift; [ids] are every stroke touched on [pageId], in order. */
+    fun onFinished(pageId: PageId, ids: List<ElementId>)
 
     /** The gesture was cancelled; every hidden stroke comes back and no op is written. */
     fun onCancelled()
@@ -39,19 +47,47 @@ internal interface EraseGestureListener {
 
 private class EraserSweepTracker(
     private val density: Float,
-    private val strokesProvider: () -> List<Element.Stroke>,
-    private val paletteProvider: () -> InkSurfacePalette,
+    private val eraseSnapshotProvider: () -> EraseSnapshot,
     private val strokeCache: DryStrokeCache,
     private val listener: EraseGestureListener,
 ) {
     private val erasedInGesture: MutableSet<ElementId> = LinkedHashSet()
     private var lastPagePoint: Pair<Float, Float>? = null
+    private var activeSession: Pair<PageId, Int>? = null
 
-    /** Ends the gesture normally and reports every touched stroke. */
-    fun finish() {
+    /** Begins an eraser gesture on the current page and sweeps the initial touch point. */
+    fun startAndSweep(positionPx: Offset, pageSize: IntSize) {
+        cancel()
+        val snapshot = eraseSnapshotProvider()
+        activeSession = snapshot.pageId to snapshot.epoch
+        sweepWithSnapshot(snapshot, positionPx, pageSize)
+    }
+
+    /** Sweeps while dragging; cancels and returns false if the page changed mid-gesture. */
+    fun sweep(positionPx: Offset, pageSize: IntSize): Boolean {
+        val session = activeSession
+        val snapshot = eraseSnapshotProvider()
+        val samePage = session != null && snapshot.pageId == session.first && snapshot.epoch == session.second
+        if (samePage) {
+            sweepWithSnapshot(snapshot, positionPx, pageSize)
+        } else {
+            cancel()
+        }
+        return samePage
+    }
+
+    /** Ends the gesture normally and reports touched strokes if still on the same page. */
+    fun finish(positionPx: Offset, pageSize: IntSize) {
+        val session = activeSession ?: return
+        val snapshot = eraseSnapshotProvider()
+        if (snapshot.pageId != session.first || snapshot.epoch != session.second) {
+            cancel()
+            return
+        }
+        sweepWithSnapshot(snapshot, positionPx, pageSize)
         val ids = erasedInGesture.toList()
         clear()
-        if (ids.isNotEmpty()) listener.onFinished(ids)
+        if (ids.isNotEmpty()) listener.onFinished(session.first, ids)
     }
 
     /** Ends the gesture without an op; hidden strokes are restored. */
@@ -64,9 +100,10 @@ private class EraserSweepTracker(
     private fun clear() {
         erasedInGesture.clear()
         lastPagePoint = null
+        activeSession = null
     }
 
-    fun sweep(positionPx: Offset, pageSize: IntSize) {
+    private fun sweepWithSnapshot(snapshot: EraseSnapshot, positionPx: Offset, pageSize: IntSize) {
         if (pageSize.width <= 0 || pageSize.height <= 0) return
         val transform = InkPageTransform.fromCanvasSize(
             widthPx = pageSize.width.toFloat(),
@@ -79,9 +116,8 @@ private class EraserSweepTracker(
         val fromY = prev?.second ?: currY
         lastPagePoint = currX to currY
 
-        val currentStrokes = strokesProvider()
-        if (currentStrokes.isEmpty()) return
-        val activeInkMap = buildActiveInkMap(currentStrokes)
+        if (snapshot.strokes.isEmpty()) return
+        val activeInkMap = buildActiveInkMap(snapshot.strokes, snapshot.palette)
         val tolerance = transform.dpToPageUnits(density = density)
         val hits = EraserHitTester.findTouchedStrokeIds(
             inkStrokes = activeInkMap,
@@ -98,8 +134,10 @@ private class EraserSweepTracker(
         }
     }
 
-    private fun buildActiveInkMap(strokes: List<Element.Stroke>): Map<ElementId, InkStroke> {
-        val palette = paletteProvider()
+    private fun buildActiveInkMap(
+        strokes: List<Element.Stroke>,
+        palette: InkSurfacePalette,
+    ): Map<ElementId, InkStroke> {
         val map = LinkedHashMap<ElementId, InkStroke>(strokes.size)
         strokes.forEach { stroke ->
             val colorArgb = palette.resolveStrokeArgb(stroke.brush.color, stroke.brush.family)
@@ -190,8 +228,7 @@ private class PointerGuardSession(
         activeIsEraser = toolProvider() is InkSurfaceTool.Eraser
         if (activeIsEraser) {
             candidate.consume()
-            eraserTracker.cancel()
-            eraserTracker.sweep(candidate.position, pageSize)
+            eraserTracker.startAndSweep(candidate.position, pageSize)
         }
     }
 
@@ -202,8 +239,7 @@ private class PointerGuardSession(
             if (activeIsEraser) {
                 if (activeChange != null) {
                     activeChange.consume()
-                    eraserTracker.sweep(activeChange.position, pageSize)
-                    eraserTracker.finish()
+                    eraserTracker.finish(activeChange.position, pageSize)
                 } else {
                     eraserTracker.cancel()
                 }
@@ -212,7 +248,9 @@ private class PointerGuardSession(
             activePointer = null
         } else if (activeIsEraser) {
             activeChange.consume()
-            eraserTracker.sweep(activeChange.position, pageSize)
+            if (!eraserTracker.sweep(activeChange.position, pageSize)) {
+                activeIsEraser = false
+            }
         }
     }
 
@@ -298,15 +336,13 @@ private fun isUpWithCancelFlag(raw: MotionEvent): Boolean {
 
 internal suspend fun PointerInputScope.guardInkAndEraserInput(
     toolProvider: () -> InkSurfaceTool,
-    strokesProvider: () -> List<Element.Stroke>,
-    paletteProvider: () -> InkSurfacePalette,
+    eraseSnapshotProvider: () -> EraseSnapshot,
     strokeCache: DryStrokeCache,
     eraseListener: EraseGestureListener,
 ) {
     val eraserTracker = EraserSweepTracker(
         density = density,
-        strokesProvider = strokesProvider,
-        paletteProvider = paletteProvider,
+        eraseSnapshotProvider = eraseSnapshotProvider,
         strokeCache = strokeCache,
         listener = eraseListener,
     )
@@ -315,7 +351,11 @@ internal suspend fun PointerInputScope.guardInkAndEraserInput(
         eraserTracker = eraserTracker,
     )
     awaitPointerEventScope {
-        loopInitialEvents(session)
+        try {
+            loopInitialEvents(session)
+        } finally {
+            eraserTracker.cancel()
+        }
     }
 }
 
