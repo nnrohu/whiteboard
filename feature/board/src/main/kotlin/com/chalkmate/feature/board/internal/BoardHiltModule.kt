@@ -1,0 +1,109 @@
+package com.chalkmate.feature.board.internal
+
+import com.chalkmate.core.domain.api.AddPageUseCase
+import com.chalkmate.core.domain.api.AddStrokeUseCase
+import com.chalkmate.core.domain.api.BoardReader
+import com.chalkmate.core.domain.api.DispatcherProvider
+import com.chalkmate.core.domain.api.EraseStrokesUseCase
+import com.chalkmate.core.domain.api.IdGenerator
+import com.chalkmate.core.domain.api.ObserveBoardHistoryUseCase
+import com.chalkmate.core.domain.api.OpLogReader
+import com.chalkmate.core.domain.api.OpLogWriter
+import com.chalkmate.core.domain.api.OpenOrCreateBoardUseCase
+import com.chalkmate.core.domain.api.RedoUseCase
+import com.chalkmate.core.domain.api.SessionSettingsRepository
+import com.chalkmate.core.domain.api.TeacherIdProvider
+import com.chalkmate.core.domain.api.UndoUseCase
+import com.chalkmate.core.model.BoardId
+import com.chalkmate.core.model.ElementId
+import com.chalkmate.core.model.OpId
+import com.chalkmate.core.model.PageId
+import com.chalkmate.core.model.RunId
+import com.chalkmate.core.model.UlidGenerator
+import com.chalkmate.core.model.UserId
+import dagger.BindsOptionalOf
+import dagger.Module
+import dagger.Provides
+import dagger.hilt.InstallIn
+import dagger.hilt.android.components.ViewModelComponent
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import java.security.SecureRandom
+import java.util.Optional
+import kotlin.random.asKotlinRandom
+import kotlin.time.Clock
+
+@Suppress("LongParameterList") // Bundles domain use cases, settings repo, and dispatchers for Hilt ViewModel wiring.
+internal class BoardViewModelDependencies(
+    val openOrCreateBoard: OpenOrCreateBoardUseCase,
+    val addStroke: AddStrokeUseCase,
+    val eraseStrokes: EraseStrokesUseCase,
+    val addPage: AddPageUseCase,
+    val undo: UndoUseCase,
+    val redo: RedoUseCase,
+    val observeBoardHistory: ObserveBoardHistoryUseCase,
+    val sessionSettingsRepository: SessionSettingsRepository,
+    val dispatchers: DispatcherProvider,
+)
+
+@Module
+@InstallIn(ViewModelComponent::class)
+internal abstract class BoardHiltModule {
+    @BindsOptionalOf
+    abstract fun bindOptionalDispatcherProvider(): DispatcherProvider
+
+    @BindsOptionalOf
+    abstract fun bindOptionalIdGenerator(): IdGenerator
+
+    companion object {
+        @Suppress("LongParameterList") // Hilt factory method assembling domain use cases from bound interfaces.
+        @Provides
+        fun provideBoardViewModelDependencies(
+            boardReader: BoardReader,
+            opLogReader: OpLogReader,
+            opLogWriter: OpLogWriter,
+            teacherIdProvider: TeacherIdProvider,
+            sessionSettingsRepository: SessionSettingsRepository,
+            optionalDispatchers: Optional<DispatcherProvider>,
+            optionalIdGenerator: Optional<IdGenerator>,
+        ): BoardViewModelDependencies {
+            val dispatchers = optionalDispatchers.orElse(DefaultBoardDispatchers)
+            val ids = optionalIdGenerator.orElseGet { DefaultBoardIdGenerator }
+            return BoardViewModelDependencies(
+                openOrCreateBoard = OpenOrCreateBoardUseCase(boardReader, opLogWriter, ids),
+                addStroke = AddStrokeUseCase(opLogWriter, teacherIdProvider, ids),
+                eraseStrokes = EraseStrokesUseCase(opLogWriter, teacherIdProvider, ids),
+                addPage = AddPageUseCase(boardReader, opLogWriter, teacherIdProvider, ids),
+                undo = UndoUseCase(opLogReader, opLogWriter, ids, dispatchers),
+                redo = RedoUseCase(opLogReader, opLogWriter, ids, dispatchers),
+                observeBoardHistory = ObserveBoardHistoryUseCase(opLogReader, dispatchers),
+                sessionSettingsRepository = sessionSettingsRepository,
+                dispatchers = dispatchers,
+            )
+        }
+    }
+}
+
+private object DefaultBoardDispatchers : DispatcherProvider {
+    override val main: CoroutineDispatcher = Dispatchers.Main.immediate
+    override val io: CoroutineDispatcher = Dispatchers.IO
+    override val default: CoroutineDispatcher = Dispatchers.Default
+}
+
+private object DefaultBoardIdGenerator : IdGenerator {
+    private val ulid: UlidGenerator by lazy {
+        UlidGenerator(Clock.System, SecureRandom().asKotlinRandom())
+    }
+
+    override fun nextOpId(): OpId = ulid.nextOpId()
+
+    override fun nextBoardId(): BoardId = ulid.nextBoardId()
+
+    override fun nextPageId(): PageId = ulid.nextPageId()
+
+    override fun nextElementId(): ElementId = ulid.nextElementId()
+
+    override fun nextUserId(): UserId = ulid.nextUserId()
+
+    override fun nextRunId(): RunId = ulid.nextRunId()
+}

@@ -1,0 +1,78 @@
+package com.chalkmate.feature.board.api
+
+import androidx.compose.runtime.Immutable
+import com.chalkmate.core.designsystem.ChalkmateStrokeTokens
+import com.chalkmate.core.domain.api.DrawingTool
+import com.chalkmate.core.domain.api.SessionSettings
+import com.chalkmate.core.model.BoardId
+import com.chalkmate.core.model.ColorToken
+import com.chalkmate.core.model.Element
+import com.chalkmate.core.model.Page
+
+/**
+ * Immutable UI state exposed by [BoardViewModel] for the board screen (`S1-17`).
+ */
+@Immutable
+data class BoardUiState(
+    val boardId: BoardId? = null,
+    val pages: List<Page> = emptyList(),
+    val currentPage: Page? = null,
+    val currentPageIndex: Int = -1,
+    val selectedTool: DrawingTool = DrawingTool.PEN,
+    val lastInkingTool: DrawingTool = DrawingTool.PEN,
+    val penColor: ColorToken = SessionSettings.DEFAULT_PEN_COLOR,
+    val highlighterColor: ColorToken = SessionSettings.DEFAULT_HIGHLIGHTER_COLOR,
+    val canUndo: Boolean = false,
+    val canRedo: Boolean = false,
+    val isReady: Boolean = false,
+) {
+    init {
+        require(lastInkingTool != DrawingTool.ERASER) {
+            "lastInkingTool must be PEN or HIGHLIGHTER, got $lastInkingTool"
+        }
+    }
+
+    /** 1-based current page number for 'Page n of m' labels, or 0 before the board loads. */
+    val pageNumber: Int
+        get() = if (currentPageIndex >= 0) currentPageIndex + 1 else 0
+
+    /** Total number of pages on the active board. */
+    val pageCount: Int
+        get() = pages.size
+
+    /** Number of elements on [currentPage] for accessibility announcements ('Page n of m, k items'). */
+    val itemCount: Int
+        get() = currentPage?.elements?.size ?: 0
+
+    /** Dry strokes on [currentPage] in z-order. */
+    val currentStrokes: List<Element.Stroke>
+        get() = currentPage?.elements?.filterIsInstance<Element.Stroke>().orEmpty()
+
+    /** Whether moving to the previous page is enabled. */
+    val canGoPrevious: Boolean
+        get() = currentPageIndex > 0
+
+    /** Whether moving to the next page is enabled. */
+    val canGoNext: Boolean
+        get() = currentPageIndex in 0 until pages.lastIndex
+
+    /** Inking tool whose palette is displayed (keeps [lastInkingTool] while [DrawingTool.ERASER] is active). */
+    val paletteTool: DrawingTool
+        get() = if (selectedTool == DrawingTool.ERASER) lastInkingTool else selectedTool
+
+    /** Remembered colour token for [paletteTool]. */
+    val selectedColor: ColorToken
+        get() = if (paletteTool == DrawingTool.HIGHLIGHTER) highlighterColor else penColor
+
+    /** Ordered colour swatch tokens shown for [paletteTool]. */
+    val paletteColors: List<ColorToken>
+        get() = when (paletteTool) {
+            DrawingTool.HIGHLIGHTER -> HIGHLIGHTER_PALETTE_COLORS
+            DrawingTool.PEN, DrawingTool.ERASER -> PEN_PALETTE_COLORS
+        }
+
+    companion object {
+        val PEN_PALETTE_COLORS: List<ColorToken> = ChalkmateStrokeTokens.penTokens.map(::ColorToken)
+        val HIGHLIGHTER_PALETTE_COLORS: List<ColorToken> = ChalkmateStrokeTokens.highlighterTokens.map(::ColorToken)
+    }
+}
