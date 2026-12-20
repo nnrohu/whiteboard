@@ -5,6 +5,7 @@ import android.os.SystemClock
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiAutomatorTestScope
+import androidx.test.uiautomator.Until
 import androidx.test.uiautomator.children
 import androidx.test.uiautomator.textAsString
 import androidx.test.uiautomator.uiAutomator
@@ -109,8 +110,13 @@ internal class BoardE2eDriver(private val scope: UiAutomatorTestScope) {
         if (inline != null) {
             if (!inline.isChecked) inline.click()
         } else {
-            scope.onElement(timeoutMs = UI_TIMEOUT_MS) { hasDesc(COLOR_PREFIX, prefix = true) }.click()
-            scope.onElement(timeoutMs = UI_TIMEOUT_MS) { isCheckable && hasDesc(colorName) }.click()
+            // hasDesc also matches a parent whose child has the description (the toolbar's scroll
+            // container on phones); tapping that parent's centre misses the button. Match the button.
+            scope.onElement(timeoutMs = UI_TIMEOUT_MS) { isClickable && hasDesc(COLOR_PREFIX, prefix = true) }.click()
+            // On compact layouts the swatches live in a popup, which is its own window: search all windows.
+            val swatch = scope.device.wait(Until.findObject(By.checkable(true).desc(colorName)), UI_TIMEOUT_MS)
+            assertNotNull("Expected swatch '$colorName' in the palette popup", swatch)
+            swatch.click()
         }
         assertColorSelected(colorName)
     }

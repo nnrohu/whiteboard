@@ -14,6 +14,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -55,11 +56,11 @@ class MainActivityUiConfigurationTest {
 
         try {
             onDesc(BoardR.string.board_tool_pen).performClick()
-            onDesc(BoardR.string.board_color_ink_blue).performClick()
+            selectColor(BoardR.string.board_color_ink_blue)
             onDesc(BoardR.string.board_page_add_description, initial.pageNumber).performClick()
             awaitPage(workPage, workTotal, items = 0)
             onDesc(BoardR.string.board_tool_highlighter).performClick()
-            onDesc(BoardR.string.board_color_highlight_pink).performClick()
+            selectColor(BoardR.string.board_color_highlight_pink)
             drawStroke(workPage, workTotal, itemsAfter = 1, yFraction = STROKE_A_Y)
             drawStroke(workPage, workTotal, itemsAfter = 2, yFraction = STROKE_B_Y)
             onDesc(BoardR.string.board_action_undo).performClick()
@@ -73,11 +74,11 @@ class MainActivityUiConfigurationTest {
             awaitRecreation(expectedOrientation = opposite) {
                 uiAutomation.setRotation(UiAutomation.ROTATION_FREEZE_90)
             }
-            assertBoardPreserved(workPage, workTotal, items = 1, overflowPalette = false)
+            assertBoardPreserved(workPage, workTotal, items = 1, palette = PaletteForm.EITHER)
             awaitRecreation(expectedOrientation = initialOrientation) {
                 uiAutomation.setRotation(UiAutomation.ROTATION_FREEZE_0)
             }
-            assertBoardPreserved(workPage, workTotal, items = 1, overflowPalette = false)
+            assertBoardPreserved(workPage, workTotal, items = 1, palette = PaletteForm.EITHER)
             uiAutomation.setRotation(UiAutomation.ROTATION_UNFREEZE)
 
             verifyResize(density, workPage, workTotal)
@@ -95,7 +96,7 @@ class MainActivityUiConfigurationTest {
         awaitRecreation(expectedOrientation = Configuration.ORIENTATION_LANDSCAPE) {
             runShell("wm size ${longPx}x$shortPx")
         }
-        assertBoardPreserved(page, total, items = 1, overflowPalette = true)
+        assertBoardPreserved(page, total, items = 1, palette = PaletteForm.POPUP)
         val undoLand = onDesc(BoardR.string.board_action_undo).getBoundsInRoot()
         val prevLand = onDesc(BoardR.string.board_page_previous).getBoundsInRoot()
         assertTrue(prevLand.left > undoLand.right, "Compact-height places toolbar left and page bar right")
@@ -103,29 +104,29 @@ class MainActivityUiConfigurationTest {
         awaitRecreation(expectedOrientation = Configuration.ORIENTATION_PORTRAIT) {
             runShell("wm size ${shortPx}x$longPx")
         }
-        assertBoardPreserved(page, total, items = 1, overflowPalette = true)
+        assertBoardPreserved(page, total, items = 1, palette = PaletteForm.POPUP)
         val pagePort = composeTestRule.onNodeWithContentDescription(pageDesc(page, total, items = 1)).getBoundsInRoot()
         val prevPort = onDesc(BoardR.string.board_page_previous).getBoundsInRoot()
         val undoPort = onDesc(BoardR.string.board_action_undo).getBoundsInRoot()
         assertTrue(prevPort.top >= pagePort.bottom && undoPort.top > prevPort.bottom)
 
         runShell("wm size reset")
-        assertBoardPreserved(page, total, items = 1, overflowPalette = false)
+        assertBoardPreserved(page, total, items = 1, palette = PaletteForm.EITHER)
     }
 
     private fun verifyThemeAndUndo(page: Int, total: Int) {
         awaitRecreation(expectedNightMask = Configuration.UI_MODE_NIGHT_YES) { setNightMode(dark = true) }
-        assertBoardPreserved(page, total, items = 1, overflowPalette = false)
+        assertBoardPreserved(page, total, items = 1, palette = PaletteForm.EITHER)
         onDesc(BoardR.string.board_tool_pen).performClick()
-        onDesc(BoardR.string.board_color_ink_blue).assertIsSelected()
-        onDesc(BoardR.string.board_color_ink_default_dark).performClick()
+        assertColorSelected(BoardR.string.board_color_ink_blue)
+        selectColor(BoardR.string.board_color_ink_default_dark)
 
         awaitRecreation(expectedNightMask = Configuration.UI_MODE_NIGHT_NO) { setNightMode(dark = false) }
         awaitPage(page, total, items = 1)
         onDesc(BoardR.string.board_tool_pen).assertIsSelected()
-        onDesc(BoardR.string.board_color_ink_default_light).assertIsSelected()
+        assertColorSelected(BoardR.string.board_color_ink_default_light)
         onDesc(BoardR.string.board_tool_highlighter).performClick()
-        onDesc(BoardR.string.board_color_highlight_pink).assertIsSelected()
+        assertColorSelected(BoardR.string.board_color_highlight_pink)
         onDesc(BoardR.string.board_action_redo).performClick()
         awaitPage(page, total, items = 2)
         onDesc(BoardR.string.board_action_undo).performClick()
@@ -147,7 +148,7 @@ class MainActivityUiConfigurationTest {
         composeTestRule.waitForIdle()
     }
 
-    private fun assertBoardPreserved(page: Int, total: Int, items: Int, overflowPalette: Boolean) {
+    private fun assertBoardPreserved(page: Int, total: Int, items: Int, palette: PaletteForm) {
         awaitPage(page, total, items)
         val r = composeTestRule.activity.resources
         composeTestRule.onNodeWithContentDescription(pageDesc(page, total, items)).assertIsDisplayed()
@@ -156,12 +157,45 @@ class MainActivityUiConfigurationTest {
         onDesc(BoardR.string.board_action_undo).assertIsEnabled()
         onDesc(BoardR.string.board_action_redo).assertIsEnabled()
         val pink = r.getString(BoardR.string.board_color_highlight_pink)
-        if (overflowPalette) {
-            onDesc(BoardR.string.board_palette_button_description, pink).assertIsDisplayed()
-        } else {
-            onDesc(BoardR.string.board_color_highlight_pink).assertIsSelected()
+        when (palette) {
+            PaletteForm.POPUP -> onDesc(BoardR.string.board_palette_button_description, pink).assertIsDisplayed()
+            PaletteForm.EITHER -> assertColorSelected(BoardR.string.board_color_highlight_pink)
         }
     }
+
+    /**
+     * Picks a colour in whichever palette form the current window shows: the inline swatch, or the
+     * "Colour: name" button and then the swatch in its popup (compact windows, such as any phone).
+     */
+    private fun selectColor(@StringRes colorName: Int) {
+        if (!isInlinePalette()) {
+            composeTestRule.onNode(hasContentDescription(paletteButtonPrefix(), substring = true) and hasClickAction())
+                .performClick()
+        }
+        onDesc(colorName).performClick()
+        composeTestRule.waitForIdle()
+    }
+
+    /** Checks the selected colour on the inline swatch, or on the palette button that names it. */
+    private fun assertColorSelected(@StringRes colorName: Int) {
+        if (isInlinePalette()) {
+            onDesc(colorName).assertIsSelected()
+        } else {
+            val name = composeTestRule.activity.resources.getString(colorName)
+            onDesc(BoardR.string.board_palette_button_description, name).assertIsDisplayed()
+        }
+    }
+
+    private fun isInlinePalette(): Boolean = composeTestRule
+        .onAllNodes(hasContentDescription(paletteButtonPrefix(), substring = true) and hasClickAction())
+        .fetchSemanticsNodes()
+        .isEmpty()
+
+    private fun paletteButtonPrefix(): String =
+        composeTestRule.activity.resources.getString(BoardR.string.board_palette_button_description, "")
+
+    /** Which palette form a step must show: [POPUP] when the window size forces it, else either. */
+    private enum class PaletteForm { POPUP, EITHER }
 
     private fun drawStroke(page: Int, total: Int, itemsAfter: Int, yFraction: Float) {
         composeTestRule.onNodeWithContentDescription(pageDesc(page, total, itemsAfter - 1)).performTouchInput {
