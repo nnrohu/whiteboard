@@ -5,11 +5,9 @@ import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.unit.IntSize
 import androidx.ink.rendering.android.canvas.CanvasStrokeRenderer
 import com.chalkmate.core.ink.api.InkSurfacePalette
 import com.chalkmate.core.model.Element
-import com.chalkmate.core.model.Page
 import com.chalkmate.core.model.PageId
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -18,6 +16,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -47,6 +46,12 @@ internal sealed interface DryPageRenderPlan {
     /** Active bitmap already matches key and strokes; blit directly and report drawn. */
     data object ReuseCached : DryPageRenderPlan
 
+    /** Strokes are not loaded yet and no matching saved image is ready; fill background only. */
+    data object AwaitImage : DryPageRenderPlan
+
+    /** Active bitmap holds the exact saved image for the arrived strokes; adopt without rebuilding. */
+    data object AdoptSavedImage : DryPageRenderPlan
+
     /** Active bitmap holds the exact prefix; draw `[fromIndex, target.size)` on main thread. */
     data class AppendRange(val fromIndex: Int) : DryPageRenderPlan
 
@@ -57,21 +62,41 @@ internal sealed interface DryPageRenderPlan {
     data class AsyncRebuild(val showStaleWhileBuilding: Boolean) : DryPageRenderPlan
 }
 
+@Suppress("LongParameterList")
 internal fun planDryPageRender(
     targetKey: DryPageCacheKey,
     targetStrokes: List<Element.Stroke>,
     activeKey: DryPageCacheKey?,
     activeStrokes: List<Element.Stroke>,
     hasActiveBitmap: Boolean,
+    strokesLoaded: Boolean = true,
+    targetImageKey: DryPageImageKey? = null,
+    activeImageKey: DryPageImageKey? = null,
 ): DryPageRenderPlan {
     val sameKey = hasActiveBitmap && activeKey == targetKey
+    val sameImage = hasActiveBitmap && targetImageKey != null && activeImageKey == targetImageKey
     val appendedCount = targetStrokes.size - activeStrokes.size
     return when {
         targetKey.widthPx <= 0 || targetKey.heightPx <= 0 -> DryPageRenderPlan.SkipEmptyBounds
+        !strokesLoaded -> if (sameImage) DryPageRenderPlan.ReuseCached else DryPageRenderPlan.AwaitImage
+        else -> planLoadedDryPageRender(targetStrokes, activeKey, activeStrokes, sameKey, sameImage)
+    }
+}
 
+private fun planLoadedDryPageRender(
+    targetStrokes: List<Element.Stroke>,
+    activeKey: DryPageCacheKey?,
+    activeStrokes: List<Element.Stroke>,
+    sameKey: Boolean,
+    sameImage: Boolean,
+): DryPageRenderPlan {
+    val appendedCount = targetStrokes.size - activeStrokes.size
+    return when {
         targetStrokes.isEmpty() -> DryPageRenderPlan.DrawEmptyPage
 
         sameKey && sameStrokeList(activeStrokes, targetStrokes) -> DryPageRenderPlan.ReuseCached
+
+        sameImage && activeKey == null -> DryPageRenderPlan.AdoptSavedImage
 
         sameKey && appendedCount in 1..MAX_SYNC_STROKES && hasSamePrefix(activeStrokes, targetStrokes) ->
             DryPageRenderPlan.AppendRange(fromIndex = activeStrokes.size)
@@ -110,12 +135,12 @@ internal class DryPageBitmapCache(
     private val stagingMutex = Mutex()
     private val stagingSaveLayerPaint = Paint()
     private var stagingRenderer: CanvasStrokeRenderer? = null
-    private var stagingBitmap: Bitmap? = null
-    private var stagingKey: DryPageCacheKey? = null
-    private var stagingStrokes: List<Element.Stroke> = emptyList()
+    private val staging = StagingSlot()
 
     private var activeBitmap: Bitmap? = null
     var activeKey: DryPageCacheKey? = null
+        private set
+    var activeImageKey: DryPageImageKey? = null
         private set
     var activeStrokes: List<Element.Stroke> = emptyList()
         private set
@@ -123,17 +148,74 @@ internal class DryPageBitmapCache(
     @Volatile
     private var disposed: Boolean = false
 
-    fun plan(targetKey: DryPageCacheKey, targetStrokes: List<Element.Stroke>): DryPageRenderPlan = planDryPageRender(
+    fun plan(
+        targetKey: DryPageCacheKey,
+        targetStrokes: List<Element.Stroke>,
+        strokesLoaded: Boolean = true,
+        targetImageKey: DryPageImageKey? = null,
+    ): DryPageRenderPlan = planDryPageRender(
         targetKey = targetKey,
         targetStrokes = targetStrokes,
         activeKey = activeKey,
         activeStrokes = activeStrokes,
-        hasActiveBitmap = activeBitmap != null && !activeBitmap!!.isRecycled,
+        hasActiveBitmap = liveBitmapOrNull(activeBitmap) != null,
+        strokesLoaded = strokesLoaded,
+        targetImageKey = targetImageKey,
+        activeImageKey = activeImageKey,
     )
 
     fun markEmpty(targetKey: DryPageCacheKey) {
         activeKey = targetKey
+        activeImageKey = null
         activeStrokes = emptyList()
+    }
+
+    /** Adopts the currently displayed saved image as the active cache for [targetStrokes] without rebuilding. */
+    fun adoptSavedImage(targetKey: DryPageCacheKey, imageKey: DryPageImageKey, targetStrokes: List<Element.Stroke>) {
+        if (liveBitmapOrNull(activeBitmap) != null && activeImageKey == imageKey && activeKey == null) {
+            activeKey = targetKey
+            activeStrokes = targetStrokes
+        }
+    }
+
+    /**
+     * Loads a revision-keyed saved page image off the main thread without reading any strokes (`F5`).
+     * Returns `true` when swapped into `activeBitmap` on the caller thread.
+     */
+    suspend fun loadSavedImage(imageKey: DryPageImageKey): Boolean {
+        val activeDiskCache = diskCache
+        val hasSameImage = liveBitmapOrNull(activeBitmap) != null && activeImageKey == imageKey
+        val canLoad = activeDiskCache != null &&
+            !disposed &&
+            imageKey.widthPx > 0 &&
+            imageKey.heightPx > 0 &&
+            !hasSameImage
+        val loaded = if (canLoad) {
+            val diskKey = computeRevisionImageKey(imageKey)
+            withContext(diskWriteDispatcher) {
+                val decoded = activeDiskCache.load(diskKey, imageKey.widthPx, imageKey.heightPx)
+                if (decoded != null && (disposed || !currentCoroutineContext().isActive)) {
+                    decoded.recycleIfLive()
+                    null
+                } else {
+                    decoded
+                }
+            }
+        } else {
+            null
+        }
+        return if (loaded != null && !disposed && currentCoroutineContext().isActive) {
+            val previous = activeBitmap
+            activeBitmap = loaded
+            activeKey = null
+            activeImageKey = imageKey
+            activeStrokes = emptyList()
+            if (previous !== loaded) previous?.recycleIfLive()
+            true
+        } else {
+            loaded?.recycleIfLive()
+            false
+        }
     }
 
     fun blitActiveTo(nativeCanvas: AndroidCanvas): Boolean {
@@ -166,17 +248,20 @@ internal class DryPageBitmapCache(
             saveLayerPaint = saveLayerPaint,
         )
         activeKey = targetKey
+        activeImageKey = null
         activeStrokes = strokes
         return true
     }
 
     /** Rebuilds a small page synchronously on the main thread into `activeBitmap`. */
+    @Suppress("LongParameterList")
     fun rebuildSync(
         targetKey: DryPageCacheKey,
         strokes: List<Element.Stroke>,
         pageToCanvasMatrix: AndroidMatrix,
         renderer: CanvasStrokeRenderer,
         saveLayerPaint: Paint,
+        persistImageKey: DryPageImageKey? = null,
     ) {
         val bitmap = obtainBitmap(activeBitmap, targetKey.widthPx, targetKey.heightPx)
         activeBitmap = bitmap
@@ -195,7 +280,13 @@ internal class DryPageBitmapCache(
             saveLayerPaint = saveLayerPaint,
         )
         activeKey = targetKey
+        activeImageKey = persistImageKey
         activeStrokes = strokes
+        val activeDiskCache = diskCache
+        val canPersist = !disposed && activeDiskCache != null && persistImageKey != null
+        if (canPersist && strokes.isNotEmpty()) {
+            launchPersistAsync(persistScope, activeDiskCache, computeRevisionImageKey(persistImageKey), bitmap)
+        }
     }
 
     /**
@@ -206,48 +297,59 @@ internal class DryPageBitmapCache(
         targetKey: DryPageCacheKey,
         strokes: List<Element.Stroke>,
         pageToCanvasMatrix: AndroidMatrix,
+        imageKey: DryPageImageKey? = null,
+        allowFingerprintCache: Boolean = true,
     ): Boolean = stagingMutex.withLock {
         if (disposed || targetKey.widthPx <= 0 || targetKey.heightPx <= 0) {
-            recycleStagingIfDisposedLocked()
+            staging.recycleIfDisposed(disposed)
             return@withLock false
         }
-        val activeDiskCache = diskCache?.takeIf { strokes.size >= DISK_CACHE_MIN_STROKES }
-        val fingerprint = activeDiskCache?.let { computeDryPageFingerprint(targetKey, strokes) }
+        val (activeDiskCache, diskKey) = resolveDiskCacheLookup(
+            diskCache = diskCache,
+            targetKey = targetKey,
+            strokes = strokes,
+            imageKey = imageKey,
+            allowFingerprintCache = allowFingerprintCache,
+        )
         val cached = activeDiskCache?.let {
             withContext(diskWriteDispatcher) {
-                it.load(checkNotNull(fingerprint), targetKey.widthPx, targetKey.heightPx)
+                it.load(checkNotNull(diskKey), targetKey.widthPx, targetKey.heightPx)
             }
         }
         when {
             disposed -> {
                 cached?.recycleIfLive()
-                recycleStagingIfDisposedLocked()
+                staging.recycleIfDisposed(disposed)
                 false
             }
 
             cached != null -> {
-                if (stagingBitmap !== cached) stagingBitmap?.recycleIfLive()
-                stagingBitmap = cached
-                stagingKey = targetKey
-                stagingStrokes = strokes
+                if (staging.bitmap !== cached) staging.bitmap?.recycleIfLive()
+                staging.bitmap = cached
+                staging.key = targetKey
+                staging.imageKey = imageKey
+                staging.strokes = strokes
                 true
             }
 
-            else -> renderStagingLocked(targetKey, strokes, pageToCanvasMatrix, activeDiskCache, fingerprint)
+            else -> renderStagingLocked(targetKey, strokes, pageToCanvasMatrix, activeDiskCache, diskKey, imageKey)
         }
     }
 
+    @Suppress("LongParameterList")
     private suspend fun renderStagingLocked(
         targetKey: DryPageCacheKey,
         strokes: List<Element.Stroke>,
         pageToCanvasMatrix: AndroidMatrix,
         activeDiskCache: DryPageDiskCache?,
-        fingerprint: String?,
+        diskKey: String?,
+        imageKey: DryPageImageKey?,
     ): Boolean {
-        val bitmap = obtainBitmap(stagingBitmap, targetKey.widthPx, targetKey.heightPx)
-        stagingBitmap = bitmap
-        stagingKey = null
-        stagingStrokes = emptyList()
+        val bitmap = obtainBitmap(staging.bitmap, targetKey.widthPx, targetKey.heightPx)
+        staging.bitmap = bitmap
+        staging.key = null
+        staging.imageKey = null
+        staging.strokes = emptyList()
         bitmap.eraseColor(targetKey.palette.pageColor.toArgb())
 
         val renderer = stagingRenderer ?: CanvasStrokeRenderer.create().also { stagingRenderer = it }
@@ -265,42 +367,40 @@ internal class DryPageBitmapCache(
                 saveLayerPaint = stagingSaveLayerPaint,
             )
             currentCoroutineContext().ensureActive()
-            stagingKey = targetKey
-            stagingStrokes = strokes
-            if (!disposed && activeDiskCache != null && fingerprint != null) {
-                launchPersistAsync(persistScope, activeDiskCache, fingerprint, bitmap)
+            staging.key = targetKey
+            staging.imageKey = imageKey
+            staging.strokes = strokes
+            if (!disposed && activeDiskCache != null && diskKey != null) {
+                launchPersistAsync(persistScope, activeDiskCache, diskKey, bitmap)
             }
             return true
         } finally {
             strokeCache.seedAll(newlyBuilt)
-            recycleStagingIfDisposedLocked()
+            staging.recycleIfDisposed(disposed)
         }
     }
 
-    /** Runs [rebuildOffThread] on [dispatcher] and swaps into `activeBitmap` when an async rebuild is planned. */
-    suspend fun rebuildIfNeeded(
-        targetKey: DryPageCacheKey,
-        strokes: List<Element.Stroke>,
-        pageToCanvasMatrix: AndroidMatrix,
-        dispatcher: CoroutineDispatcher,
-    ): Boolean = if (plan(targetKey, strokes) is DryPageRenderPlan.AsyncRebuild) {
-        val ready = withContext(dispatcher) { rebuildOffThread(targetKey, strokes, pageToCanvasMatrix) }
-        ready && commitStaging(targetKey, strokes)
-    } else {
-        false
-    }
-
     /** Swaps the finished staging bitmap into `activeBitmap` on the main thread. */
-    fun commitStaging(expectedKey: DryPageCacheKey, expectedStrokes: List<Element.Stroke>): Boolean {
-        val ready = if (disposed) null else liveBitmapOrNull(stagingBitmap)
-        return if (ready != null && stagingKey == expectedKey && sameStrokeList(stagingStrokes, expectedStrokes)) {
+    fun commitStaging(
+        expectedKey: DryPageCacheKey,
+        expectedStrokes: List<Element.Stroke>,
+        expectedImageKey: DryPageImageKey? = null,
+    ): Boolean {
+        val ready = if (disposed) null else liveBitmapOrNull(staging.bitmap)
+        val matches = ready != null &&
+            staging.key == expectedKey &&
+            staging.imageKey == expectedImageKey &&
+            sameStrokeList(staging.strokes, expectedStrokes)
+        return if (matches) {
             val previousActive = activeBitmap
             activeBitmap = ready
             activeKey = expectedKey
+            activeImageKey = staging.imageKey
             activeStrokes = expectedStrokes
-            stagingBitmap = previousActive
-            stagingKey = null
-            stagingStrokes = emptyList()
+            staging.bitmap = previousActive
+            staging.key = null
+            staging.imageKey = null
+            staging.strokes = emptyList()
             true
         } else {
             false
@@ -313,24 +413,58 @@ internal class DryPageBitmapCache(
         activeBitmap?.let { if (!it.isRecycled) it.recycle() }
         activeBitmap = null
         activeKey = null
+        activeImageKey = null
         activeStrokes = emptyList()
         if (stagingMutex.tryLock()) {
             try {
-                recycleStagingIfDisposedLocked()
+                staging.recycleIfDisposed(disposed)
             } finally {
                 stagingMutex.unlock()
             }
         }
     }
+}
 
-    private fun recycleStagingIfDisposedLocked() {
+private class StagingSlot {
+    var bitmap: Bitmap? = null
+    var key: DryPageCacheKey? = null
+    var imageKey: DryPageImageKey? = null
+    var strokes: List<Element.Stroke> = emptyList()
+
+    fun recycleIfDisposed(disposed: Boolean) {
         if (disposed) {
-            stagingBitmap?.let { if (!it.isRecycled) it.recycle() }
-            stagingBitmap = null
-            stagingKey = null
-            stagingStrokes = emptyList()
+            bitmap?.recycleIfLive()
+            bitmap = null
+            key = null
+            imageKey = null
+            strokes = emptyList()
         }
     }
+}
+
+/** Runs [DryPageBitmapCache.rebuildOffThread] on [dispatcher] and commits, or adopts a matching saved image. */
+@Suppress("LongParameterList")
+internal suspend fun DryPageBitmapCache.rebuildIfNeeded(
+    targetKey: DryPageCacheKey,
+    strokes: List<Element.Stroke>,
+    pageToCanvasMatrix: AndroidMatrix,
+    dispatcher: CoroutineDispatcher,
+    imageKey: DryPageImageKey? = null,
+    allowFingerprintCache: Boolean = true,
+): Boolean = when (plan(targetKey, strokes, strokesLoaded = true, targetImageKey = imageKey)) {
+    is DryPageRenderPlan.AdoptSavedImage -> {
+        if (imageKey != null) adoptSavedImage(targetKey, imageKey, strokes)
+        false
+    }
+
+    is DryPageRenderPlan.AsyncRebuild -> {
+        val ready = withContext(dispatcher) {
+            rebuildOffThread(targetKey, strokes, pageToCanvasMatrix, imageKey, allowFingerprintCache)
+        }
+        ready && commitStaging(targetKey, strokes, imageKey)
+    }
+
+    else -> false
 }
 
 private fun liveBitmapOrNull(bitmap: Bitmap?): Bitmap? = bitmap?.takeUnless { it.isRecycled }
@@ -346,72 +480,5 @@ private fun obtainBitmap(existing: Bitmap?, widthPx: Int, heightPx: Int): Bitmap
     } else {
         reusable?.recycle()
         Bitmap.createBitmap(widthPx, heightPx, Bitmap.Config.ARGB_8888)
-    }
-}
-
-@Suppress("LongParameterList")
-internal fun drawCachedDryPage(
-    cache: DryPageBitmapCache,
-    renderer: CanvasStrokeRenderer,
-    saveLayerPaint: Paint,
-    key: DryPageCacheKey,
-    visibleStrokes: List<Element.Stroke>,
-    pageToCanvasMatrix: AndroidMatrix,
-    nativeCanvas: AndroidCanvas,
-    fillBackground: () -> Unit,
-): Boolean = when (val plan = cache.plan(key, visibleStrokes)) {
-    DryPageRenderPlan.SkipEmptyBounds -> {
-        fillBackground()
-        false
-    }
-
-    DryPageRenderPlan.DrawEmptyPage -> {
-        cache.markEmpty(key)
-        fillBackground()
-        true
-    }
-
-    DryPageRenderPlan.ReuseCached -> cache.blitActiveTo(nativeCanvas)
-
-    is DryPageRenderPlan.AppendRange -> {
-        val appended = cache.appendSync(
-            key,
-            visibleStrokes,
-            plan.fromIndex,
-            pageToCanvasMatrix,
-            renderer,
-            saveLayerPaint,
-        )
-        appended && cache.blitActiveTo(nativeCanvas)
-    }
-
-    DryPageRenderPlan.SyncRebuild -> {
-        cache.rebuildSync(key, visibleStrokes, pageToCanvasMatrix, renderer, saveLayerPaint)
-        cache.blitActiveTo(nativeCanvas)
-    }
-
-    is DryPageRenderPlan.AsyncRebuild -> {
-        if (!plan.showStaleWhileBuilding || !cache.blitActiveTo(nativeCanvas)) fillBackground()
-        false
-    }
-}
-
-internal fun resolveDrawMatrix(
-    cachedSize: IntSize,
-    drawWidth: Int,
-    drawHeight: Int,
-    cachedMatrix: AndroidMatrix,
-): AndroidMatrix = if (cachedSize.width == drawWidth && cachedSize.height == drawHeight) {
-    cachedMatrix
-} else {
-    buildPageToCanvasAndroidMatrix(IntSize(drawWidth, drawHeight))
-}
-
-internal fun buildPageToCanvasAndroidMatrix(canvasSize: IntSize): AndroidMatrix = AndroidMatrix().apply {
-    if (canvasSize.width > 0 && canvasSize.height > 0) {
-        setScale(
-            canvasSize.width.toFloat() / Page.WIDTH.toFloat(),
-            canvasSize.height.toFloat() / Page.HEIGHT.toFloat(),
-        )
     }
 }

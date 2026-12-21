@@ -3,7 +3,11 @@ package com.chalkmate.core.ink.internal
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import androidx.compose.ui.graphics.toArgb
+import com.chalkmate.core.ink.api.DEFAULT_PALETTE_VERSION
+import com.chalkmate.core.ink.api.InkSurfacePalette
+import com.chalkmate.core.model.BoardId
 import com.chalkmate.core.model.Element
+import com.chalkmate.core.model.PageId
 import java.io.BufferedOutputStream
 import java.io.File
 import java.io.FileOutputStream
@@ -14,6 +18,9 @@ import java.util.Locale
 internal const val DRY_PAGE_CACHE_DIR_NAME: String = "dry_pages"
 internal const val MAX_CACHED_PAGES: Int = 16
 internal const val DISK_CACHE_MIN_STROKES: Int = 16
+internal const val REVISION_DISK_CACHE_MIN_STROKES: Int = 1
+
+private const val REVISION_KEY_PREFIX: String = "rev_"
 
 private const val PNG_EXTENSION: String = ".png"
 private const val TMP_EXTENSION: String = ".tmp"
@@ -32,6 +39,93 @@ private const val HASH_SHIFT_C: Int = 31
 private const val HEX_BITS_LONG: Int = 64
 private const val BYTE_BITS: Int = 8
 private const val MISSING_PRESSURE_SENTINEL: Double = -1.0
+
+/**
+ * Inputs that uniquely determine a saved dry-page image without decoding any op payloads (`F5`,
+ * `F6`). Every field is folded into [computeRevisionImageKey] so a change to any input misses.
+ */
+internal data class DryPageImageKey(
+    val boardId: BoardId?,
+    val pageId: PageId,
+    val pageRevision: Long,
+    val widthPx: Int,
+    val heightPx: Int,
+    val isDarkTheme: Boolean,
+    val paletteTokenHash: String,
+)
+
+/**
+ * Computes an order-independent deterministic 128-bit hash of the page background color, all
+ * resolved stroke color tokens, and [paletteVersion] so any token-value change misses (`F6`).
+ */
+internal fun resolvePaletteTokenHash(
+    palette: InkSurfacePalette,
+    paletteVersion: String = DEFAULT_PALETTE_VERSION,
+): String {
+    val hasher = DualHash64()
+    hasher.addString(paletteVersion)
+    hasher.addInt(palette.pageColor.toArgb())
+    val sortedEntries = palette.strokeColors.entries.sortedBy { it.key }
+    hasher.addInt(sortedEntries.size)
+    for ((token, color) in sortedEntries) {
+        hasher.addString(token)
+        hasher.addInt(color.toArgb())
+    }
+    return hasher.toHexString()
+}
+
+internal fun dryPageImageKey(
+    boardId: BoardId?,
+    pageId: PageId,
+    pageRevision: Long,
+    widthPx: Int,
+    heightPx: Int,
+    palette: InkSurfacePalette,
+    paletteVersion: String = DEFAULT_PALETTE_VERSION,
+): DryPageImageKey = DryPageImageKey(
+    boardId = boardId,
+    pageId = pageId,
+    pageRevision = pageRevision,
+    widthPx = widthPx,
+    heightPx = heightPx,
+    isDarkTheme = palette.isDarkTheme,
+    paletteTokenHash = resolvePaletteTokenHash(palette, paletteVersion),
+)
+
+/**
+ * Computes a deterministic filename key (`rev_<h1_hex>_<h2_hex>`) for [key] without exposing raw
+ * board or page ids in `cacheDir/dry_pages`.
+ */
+internal fun computeRevisionImageKey(key: DryPageImageKey): String {
+    val hasher = DualHash64()
+    hasher.addInt(if (key.boardId != null) 1 else 0)
+    key.boardId?.let { hasher.addString(it.value) }
+    hasher.addString(key.pageId.value)
+    hasher.addLong(key.pageRevision)
+    hasher.addInt(key.widthPx)
+    hasher.addInt(key.heightPx)
+    hasher.addInt(if (key.isDarkTheme) 1 else 0)
+    hasher.addString(key.paletteTokenHash)
+    return REVISION_KEY_PREFIX + hasher.toHexString()
+}
+
+internal fun resolveDiskCacheLookup(
+    diskCache: DryPageDiskCache?,
+    targetKey: DryPageCacheKey,
+    strokes: List<Element.Stroke>,
+    imageKey: DryPageImageKey?,
+    allowFingerprintCache: Boolean,
+): Pair<DryPageDiskCache?, String?> = when {
+    diskCache == null -> null to null
+
+    imageKey != null && strokes.size >= REVISION_DISK_CACHE_MIN_STROKES ->
+        diskCache to computeRevisionImageKey(imageKey)
+
+    imageKey == null && allowFingerprintCache && strokes.size >= DISK_CACHE_MIN_STROKES ->
+        diskCache to computeDryPageFingerprint(targetKey, strokes)
+
+    else -> null to null
+}
 
 /**
  * Computes a fast, deterministic 128-bit content fingerprint (two independent 64-bit mixing hashes)

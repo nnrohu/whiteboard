@@ -150,6 +150,7 @@ private class EraserSweepTracker(
 private class PointerGuardSession(
     private val toolProvider: () -> InkSurfaceTool,
     private val stylusOnlyProvider: () -> Boolean,
+    private val inputEnabledProvider: () -> Boolean,
     private val onFingerIgnored: () -> Unit,
     private val eraserTracker: EraserSweepTracker,
 ) {
@@ -166,7 +167,7 @@ private class PointerGuardSession(
 
         val anyPressed = event.changes.any { it.pressed }
         when {
-            raw == null || raw.actionMasked == MotionEvent.ACTION_CANCEL -> {
+            !inputEnabledProvider() || raw == null || raw.actionMasked == MotionEvent.ACTION_CANCEL -> {
                 consumeAll(event)
                 resetActiveGesture()
                 lockedOut = anyPressed
@@ -374,6 +375,7 @@ internal suspend fun PointerInputScope.guardInkAndEraserInput(
     eraseSnapshotProvider: () -> EraseSnapshot,
     strokeCache: DryStrokeCache,
     eraseListener: EraseGestureListener,
+    inputEnabledProvider: () -> Boolean = { true },
 ) {
     val eraserTracker = EraserSweepTracker(
         density = density,
@@ -384,6 +386,7 @@ internal suspend fun PointerInputScope.guardInkAndEraserInput(
     val session = PointerGuardSession(
         toolProvider = toolProvider,
         stylusOnlyProvider = stylusOnlyProvider,
+        inputEnabledProvider = inputEnabledProvider,
         onFingerIgnored = onFingerIgnored,
         eraserTracker = eraserTracker,
     )

@@ -2,6 +2,7 @@ package com.chalkmate.core.ink.internal
 
 import androidx.compose.ui.graphics.Color
 import com.chalkmate.core.ink.api.InkSurfacePalette
+import com.chalkmate.core.model.BoardId
 import com.chalkmate.core.model.Bounds
 import com.chalkmate.core.model.Brush
 import com.chalkmate.core.model.BrushFamily
@@ -137,6 +138,56 @@ class DryPageDiskCacheTest {
         // clear() removes all cached files.
         cache.clear()
         assertTrue(cache.dir.listFiles().orEmpty().isEmpty())
+    }
+
+    @Test
+    fun `revision image key is deterministic, order-independent for tokens, and sensitive to every input`() {
+        val board1 = BoardId("b_1")
+        val page1 = PageId("p_1")
+        val reorderedPalette = lightPalette.copy(
+            strokeColors = linkedMapOf("ink.accent" to Color(0xFF2563EB), "ink.default" to Color(0xFF111827)),
+        )
+        assertEquals(resolvePaletteTokenHash(lightPalette), resolvePaletteTokenHash(reorderedPalette))
+
+        val base = dryPageImageKey(board1, page1, pageRevision = 42L, 1280, 720, lightPalette, paletteVersion = "1")
+        val baseKey = computeRevisionImageKey(base)
+        assertEquals(baseKey, computeRevisionImageKey(base.copy()))
+        assertTrue(baseKey.matches(Regex("rev_[0-9a-f]{16}_[0-9a-f]{16}")))
+
+        val variants = listOf(
+            dryPageImageKey(null, page1, 42L, 1280, 720, lightPalette, "1"),
+            dryPageImageKey(BoardId("b_2"), page1, 42L, 1280, 720, lightPalette, "1"),
+            dryPageImageKey(board1, PageId("p_2"), 42L, 1280, 720, lightPalette, "1"),
+            dryPageImageKey(board1, page1, 43L, 1280, 720, lightPalette, "1"),
+            dryPageImageKey(board1, page1, 42L, 960, 720, lightPalette, "1"),
+            dryPageImageKey(board1, page1, 42L, 1280, 540, lightPalette, "1"),
+            dryPageImageKey(board1, page1, 42L, 1280, 720, lightPalette.copy(isDarkTheme = true), "1"),
+            dryPageImageKey(board1, page1, 42L, 1280, 720, lightPalette.copy(pageColor = Color(0xFFF8FAFC)), "1"),
+            dryPageImageKey(
+                board1,
+                page1,
+                42L,
+                1280,
+                720,
+                lightPalette.copy(strokeColors = lightPalette.strokeColors + ("ink.default" to Color(0xFFDC2626))),
+                "1",
+            ),
+            dryPageImageKey(board1, page1, 42L, 1280, 720, lightPalette, "2"),
+        )
+        variants.forEach { variant -> assertNotEquals(baseKey, computeRevisionImageKey(variant)) }
+    }
+
+    @Test
+    fun `deleting dry_pages directory misses cleanly and recreates on next save`(@TempDir dir: Path) {
+        val cache = DryPageFileCache(dir.toFile())
+        val revKey = computeRevisionImageKey(
+            dryPageImageKey(BoardId("b_1"), PageId("p_1"), pageRevision = 7L, 640, 360, lightPalette),
+        )
+        assertTrue(cache.save(revKey) { it.write(byteArrayOf(7, 8)).let { true } })
+        assertTrue(cache.dir.deleteRecursively())
+        assertNull(cache.load(revKey) { it.readBytes() })
+        assertTrue(cache.save(revKey) { it.write(byteArrayOf(9)).let { true } })
+        assertContentEquals(byteArrayOf(9), cache.load(revKey) { it.readBytes() })
     }
 
     private fun stroke(id: String): Element.Stroke = Element.Stroke(
