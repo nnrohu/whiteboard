@@ -5,7 +5,6 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Paint
-import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.withSave
@@ -52,18 +51,40 @@ internal fun InkSurfacePalette.resolveStrokeArgb(token: ColorToken, family: Brus
     return resolved.toArgb()
 }
 
+internal data class BuiltDryStroke(val modelStroke: Element.Stroke, val colorArgb: Int, val inkStroke: InkStroke)
+
 internal class DryStrokeCache {
     private data class Entry(val modelStroke: Element.Stroke, val colorArgb: Int, val inkStroke: InkStroke)
 
+    private val lock = Any()
     private val entries: LinkedHashMap<ElementId, Entry> = LinkedHashMap()
 
     fun seed(modelStroke: Element.Stroke, colorArgb: Int, inkStroke: InkStroke) {
-        entries[modelStroke.id] = Entry(modelStroke, colorArgb, inkStroke)
-        trimIfNeeded()
+        synchronized(lock) {
+            entries[modelStroke.id] = Entry(modelStroke, colorArgb, inkStroke)
+            trimIfNeededLocked()
+        }
+    }
+
+    fun seedAll(built: List<BuiltDryStroke>) {
+        if (built.isEmpty()) return
+        synchronized(lock) {
+            built.forEach { item ->
+                entries[item.modelStroke.id] = Entry(item.modelStroke, item.colorArgb, item.inkStroke)
+            }
+            trimIfNeededLocked()
+        }
     }
 
     fun getOrCreate(modelStroke: Element.Stroke, colorArgb: Int): InkStroke {
-        val existing = entries[modelStroke.id]
+        val (resolved, changed) = resolveForBatch(modelStroke, colorArgb)
+        if (changed) seed(modelStroke, colorArgb, resolved)
+        return resolved
+    }
+
+    /** Returns `(inkStroke, needsCacheInsert)` without holding the cache lock during native mesh creation. */
+    fun resolveForBatch(modelStroke: Element.Stroke, colorArgb: Int): Pair<InkStroke, Boolean> {
+        val existing = synchronized(lock) { entries[modelStroke.id] }
         val resolved = when {
             existing != null && existing.modelStroke == modelStroke && existing.colorArgb == colorArgb ->
                 existing.inkStroke
@@ -73,13 +94,11 @@ internal class DryStrokeCache {
 
             else -> InkStrokeMapper.toInkStroke(modelStroke = modelStroke, colorArgb = colorArgb)
         }
-        if (existing == null || existing.modelStroke != modelStroke || existing.colorArgb != colorArgb) {
-            seed(modelStroke, colorArgb, resolved)
-        }
-        return resolved
+        val changed = existing == null || existing.modelStroke != modelStroke || existing.colorArgb != colorArgb
+        return resolved to changed
     }
 
-    private fun trimIfNeeded() {
+    private fun trimIfNeededLocked() {
         while (entries.size > MAX_CACHED_STROKES) {
             val eldestKey = entries.keys.first()
             entries.remove(eldestKey)
@@ -144,49 +163,68 @@ internal class DryPageDrawNotifier(private val post: (Runnable) -> Unit, private
     }
 }
 
-/**
- * Draws the page background and every stroke in [strokes].
- * Returns `true` when the canvas had positive size and all dry strokes (possibly zero for an empty
- * page) were drawn, or `false` when drawing was deferred because the surface has zero bounds.
- */
-internal fun DrawScope.drawDryPage(
+@Suppress("LongParameterList")
+internal fun drawStrokeRange(
+    canvas: Canvas,
     palette: InkSurfacePalette,
     strokes: List<Element.Stroke>,
+    fromIndex: Int,
+    canvasWidth: Float,
+    canvasHeight: Float,
     pageToCanvasMatrix: AndroidMatrix,
     strokeCache: DryStrokeCache,
     renderer: CanvasStrokeRenderer,
     saveLayerPaint: Paint,
-): Boolean {
-    drawRect(color = palette.pageColor)
-    if (size.width <= 0f || size.height <= 0f) return false
-
-    val canvas = drawContext.canvas
-    val canvasWidth = size.width
-    val canvasHeight = size.height
-    strokes.forEach { stroke ->
+) {
+    for (i in fromIndex until strokes.size) {
+        val stroke = strokes[i]
         val colorArgb = palette.resolveStrokeArgb(stroke.brush.color, stroke.brush.family)
         val inkStroke = strokeCache.getOrCreate(stroke, colorArgb)
-        if (stroke.brush.family == BrushFamily.HIGHLIGHTER) {
-            drawDryHighlighterStroke(
-                canvas = canvas,
-                inkStroke = inkStroke,
-                isDarkTheme = palette.isDarkTheme,
-                canvasWidth = canvasWidth,
-                canvasHeight = canvasHeight,
-                pageToCanvasMatrix = pageToCanvasMatrix,
-                renderer = renderer,
-                saveLayerPaint = saveLayerPaint,
-            )
-        } else {
-            drawDryStrokeDirect(
-                nativeCanvas = canvas.nativeCanvas,
-                inkStroke = inkStroke,
-                pageToCanvasMatrix = pageToCanvasMatrix,
-                renderer = renderer,
-            )
-        }
+        drawSingleDryStroke(
+            canvas = canvas,
+            family = stroke.brush.family,
+            inkStroke = inkStroke,
+            isDarkTheme = palette.isDarkTheme,
+            canvasWidth = canvasWidth,
+            canvasHeight = canvasHeight,
+            pageToCanvasMatrix = pageToCanvasMatrix,
+            renderer = renderer,
+            saveLayerPaint = saveLayerPaint,
+        )
     }
-    return true
+}
+
+@Suppress("LongParameterList")
+internal fun drawSingleDryStroke(
+    canvas: Canvas,
+    family: BrushFamily,
+    inkStroke: InkStroke,
+    isDarkTheme: Boolean,
+    canvasWidth: Float,
+    canvasHeight: Float,
+    pageToCanvasMatrix: AndroidMatrix,
+    renderer: CanvasStrokeRenderer,
+    saveLayerPaint: Paint,
+) {
+    if (family == BrushFamily.HIGHLIGHTER) {
+        drawDryHighlighterStroke(
+            canvas = canvas,
+            inkStroke = inkStroke,
+            isDarkTheme = isDarkTheme,
+            canvasWidth = canvasWidth,
+            canvasHeight = canvasHeight,
+            pageToCanvasMatrix = pageToCanvasMatrix,
+            renderer = renderer,
+            saveLayerPaint = saveLayerPaint,
+        )
+    } else {
+        drawDryStrokeDirect(
+            nativeCanvas = canvas.nativeCanvas,
+            inkStroke = inkStroke,
+            pageToCanvasMatrix = pageToCanvasMatrix,
+            renderer = renderer,
+        )
+    }
 }
 
 @Suppress("LongParameterList")
