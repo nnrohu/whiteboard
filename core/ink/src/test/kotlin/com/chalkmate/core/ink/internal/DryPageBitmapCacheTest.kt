@@ -2,6 +2,7 @@ package com.chalkmate.core.ink.internal
 
 import androidx.compose.ui.graphics.Color
 import com.chalkmate.core.ink.api.InkSurfacePalette
+import com.chalkmate.core.model.BoardId
 import com.chalkmate.core.model.Bounds
 import com.chalkmate.core.model.Brush
 import com.chalkmate.core.model.BrushFamily
@@ -166,6 +167,41 @@ class DryPageBitmapCacheTest {
         assertEquals(2, rangesSingleCore.size)
         assertEquals((0 until PARALLEL_BUILD_THRESHOLD).toList(), rangesSingleCore.flatten())
         assertTrue(computeBuildChunkRanges(strokeCount = 0, availableProcessors = 8).isEmpty())
+    }
+
+    @Test
+    fun `saved-image-first mode awaits on miss, reuses on hit, adopts on load, and misses on key change`() {
+        val rev1 = dryPageImageKey(BoardId("b_1"), page1, pageRevision = 10L, 1280, 720, lightPalette)
+        val rev2 = dryPageImageKey(BoardId("b_1"), page1, pageRevision = 11L, 1280, 720, lightPalette)
+        val darkRev1 = dryPageImageKey(BoardId("b_1"), page1, pageRevision = 10L, 1280, 720, darkPalette)
+
+        // Before strokes arrive: miss -> AwaitImage; hit -> ReuseCached; mismatched rev/theme -> AwaitImage.
+        assertEquals(
+            DryPageRenderPlan.AwaitImage,
+            planDryPageRender(lightKey, emptyList(), null, emptyList(), false, false, rev1, null),
+        )
+        assertEquals(
+            DryPageRenderPlan.ReuseCached,
+            planDryPageRender(lightKey, emptyList(), null, emptyList(), true, false, rev1, rev1),
+        )
+        assertEquals(
+            DryPageRenderPlan.AwaitImage,
+            planDryPageRender(lightKey, emptyList(), null, emptyList(), true, false, rev2, rev1),
+        )
+        assertEquals(
+            DryPageRenderPlan.AwaitImage,
+            planDryPageRender(darkKey, emptyList(), null, emptyList(), true, false, darkRev1, rev1),
+        )
+
+        // When strokes arrive with matching image key: adopt without rebuild; mismatch rebuilds.
+        assertEquals(
+            DryPageRenderPlan.AdoptSavedImage,
+            planDryPageRender(lightKey, largePage, null, emptyList(), true, true, rev1, rev1),
+        )
+        assertEquals(
+            DryPageRenderPlan.AsyncRebuild(showStaleWhileBuilding = false),
+            planDryPageRender(lightKey, largePage, null, emptyList(), true, true, rev2, rev1),
+        )
     }
 
     private fun stroke(id: String): Element.Stroke = Element.Stroke(

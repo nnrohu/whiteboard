@@ -33,19 +33,21 @@ import androidx.compose.ui.unit.IntSize
 import androidx.ink.authoring.compose.InProgressStrokes
 import androidx.ink.rendering.android.canvas.CanvasStrokeRenderer
 import com.chalkmate.core.ink.internal.DryPageBitmapCache
-import com.chalkmate.core.ink.internal.DryPageCacheKey
 import com.chalkmate.core.ink.internal.DryPageDiskCache
 import com.chalkmate.core.ink.internal.DryPageDrawNotifier
+import com.chalkmate.core.ink.internal.DryPageImageKey
 import com.chalkmate.core.ink.internal.DryStrokeCache
 import com.chalkmate.core.ink.internal.EraseGestureListener
 import com.chalkmate.core.ink.internal.EraseSnapshot
 import com.chalkmate.core.ink.internal.PendingStroke
 import com.chalkmate.core.ink.internal.StrokeHandoff
+import com.chalkmate.core.ink.internal.SyncDryPageLayer
 import com.chalkmate.core.ink.internal.buildPageToCanvasAndroidMatrix
-import com.chalkmate.core.ink.internal.drawCachedDryPage
+import com.chalkmate.core.ink.internal.drawDryPageFrame
+import com.chalkmate.core.ink.internal.dryPageImageKey
 import com.chalkmate.core.ink.internal.guardInkAndEraserInput
-import com.chalkmate.core.ink.internal.resolveDrawMatrix
 import com.chalkmate.core.ink.internal.resolveStrokeArgb
+import com.chalkmate.core.model.BoardId
 import com.chalkmate.core.model.ColorToken
 import com.chalkmate.core.model.Element
 import com.chalkmate.core.model.ElementId
@@ -70,6 +72,9 @@ private const val MAX_STARTED_BRUSH_META: Int = 64
  * rejected, or a fast undo landed before a recomposition), the surface stops showing its local copy.
  */
 internal const val HANDOFF_TIMEOUT_MS: Long = 1_000L
+
+/** Default colour-token version folded into revision-keyed saved page images (`F6`). */
+const val DEFAULT_PALETTE_VERSION: String = "1"
 private const val FALLBACK_INK_TOKEN: String = "ink.default"
 private const val FALLBACK_HIGHLIGHT_TOKEN: String = "highlight.yellow"
 private val IDENTITY_COMPOSE_MATRIX: Matrix = Matrix()
@@ -118,7 +123,13 @@ sealed interface InkSurfaceTool {
  * `InProgressStrokes` sees them and reported via [onFingerIgnored] on their initial down event.
  *
  * [onDryPageDrawn] fires once per page load or page change after `drawDryPage` finishes drawing
- * every dry stroke on [pageId] (including empty pages), posted after the draw traversal completes.
+ * every dry stroke on [pageId] (including empty pages), or once a matching saved page image is
+ * drawn while [strokesLoaded] is `false`, posted after the draw traversal completes (`F5`).
+ *
+ * When [pageRevision] is supplied and [strokesLoaded] is `false`, the surface disables pointer
+ * input (`Q6`), loads the saved page image matching `(boardId, pageId, pageRevision, size, palette,
+ * paletteVersion)` off the main thread without decoding strokes, and adopts it without flickering
+ * or rebuilding once [strokesLoaded] becomes `true` (`F5`, `F6`, `F7`).
  */
 @Suppress("LongParameterList")
 @Composable
@@ -136,6 +147,10 @@ fun InkDrawingSurface(
     onFingerIgnored: () -> Unit = {},
     onDryPageDrawn: (PageId?) -> Unit = {},
     strokeBuildDispatcher: CoroutineDispatcher = Dispatchers.Default,
+    boardId: BoardId? = null,
+    pageRevision: Long? = null,
+    strokesLoaded: Boolean = true,
+    paletteVersion: String = DEFAULT_PALETTE_VERSION,
 ) {
     val holder = rememberInkSurfaceHolder()
     val hostView = LocalView.current
@@ -147,52 +162,29 @@ fun InkDrawingSurface(
     }
     val canvasSizeState = remember { mutableStateOf(IntSize.Zero) }
     val layerRevision = remember { mutableIntStateOf(0) }
-    val handoff = holder.handoff
     EvictSettledHandoffs(strokes = strokes, pageId = pageId, holder = holder, drawNotifier = drawNotifier)
-    ExpireStaleHandoffs(handoff = handoff)
-
-    val visibleStrokes = handoff.visibleStrokes(strokes, pageId)
-    val erasableStrokes = handoff.erasableStrokes(strokes)
+    ExpireStaleHandoffs(handoff = holder.handoff)
+    val visibleStrokes = holder.handoff.visibleStrokes(strokes, pageId)
+    val erasableStrokes = holder.handoff.erasableStrokes(strokes)
     val wetBrush = remember(tool, palette) { createWetBrushForTool(tool, palette) }
     val latestCallbacks = rememberUpdatedInkCallbacks(
-        tool = tool,
-        wetBrush = wetBrush,
-        pageId = pageId,
-        palette = palette,
-        idProvider = idProvider,
-        erasableStrokes = erasableStrokes,
-        stylusOnly = stylusOnly,
-        onStrokesFinished = onStrokesFinished,
-        onEraseHits = onEraseHits,
-        onFingerIgnored = onFingerIgnored,
-        onDryPageDrawn = onDryPageDrawn,
+        tool, wetBrush, pageId, palette, idProvider, erasableStrokes, stylusOnly, strokesLoaded,
+        onStrokesFinished, onEraseHits, onFingerIgnored, onDryPageDrawn,
     )
-
     val canvasSize = canvasSizeState.value
     val pageToCanvasMatrix = remember(canvasSize) { buildPageToCanvasAndroidMatrix(canvasSize) }
-    val cacheKey = remember(pageId, canvasSize, palette) {
-        DryPageCacheKey(pageId, canvasSize.width, canvasSize.height, palette)
-    }
-    LaunchedEffect(cacheKey, visibleStrokes, strokeBuildDispatcher) {
-        val cache = holder.pageBitmapCache
-        if (cache.rebuildIfNeeded(cacheKey, visibleStrokes, pageToCanvasMatrix, strokeBuildDispatcher)) {
-            layerRevision.intValue++
+    val diskImageKey = remember(boardId, pageId, pageRevision, canvasSize, palette, paletteVersion) {
+        pageRevision?.let {
+            dryPageImageKey(boardId, pageId, it, canvasSize.width, canvasSize.height, palette, paletteVersion)
         }
-    }
-
+    }?.takeUnless { visibleStrokes !== strokes }
+    SyncDryPageLayer(
+        holder.pageBitmapCache, pageId, canvasSize, palette, pageToCanvasMatrix, diskImageKey,
+        visibleStrokes, strokesLoaded, pageRevision == null, strokeBuildDispatcher, layerRevision,
+    )
     InkSurfaceLayout(
-        holder = holder,
-        drawNotifier = drawNotifier,
-        callbacks = latestCallbacks,
-        pageId = pageId,
-        visibleStrokes = visibleStrokes,
-        wetBrush = wetBrush,
-        palette = palette,
-        maskPath = maskPath,
-        canvasSizeState = canvasSizeState,
-        pageToCanvasMatrix = pageToCanvasMatrix,
-        layerRevision = layerRevision,
-        modifier = modifier,
+        holder, drawNotifier, latestCallbacks, pageId, visibleStrokes, wetBrush, palette, maskPath,
+        canvasSizeState, pageToCanvasMatrix, layerRevision, strokesLoaded, diskImageKey, modifier,
     )
 }
 
@@ -218,6 +210,7 @@ private fun rememberUpdatedInkCallbacks(
     idProvider: () -> ElementId,
     erasableStrokes: List<Element.Stroke>,
     stylusOnly: Boolean,
+    strokesLoaded: Boolean,
     onStrokesFinished: (PageId, List<Element.Stroke>) -> Unit,
     onEraseHits: (List<ElementId>) -> Unit,
     onFingerIgnored: () -> Unit,
@@ -230,6 +223,7 @@ private fun rememberUpdatedInkCallbacks(
     val latestIdProvider = rememberUpdatedState(idProvider)
     val latestErasableStrokes = rememberUpdatedState(erasableStrokes)
     val latestStylusOnly = rememberUpdatedState(stylusOnly)
+    val latestStrokesLoaded = rememberUpdatedState(strokesLoaded)
     val latestOnStrokesFinished = rememberUpdatedState(onStrokesFinished)
     val latestOnEraseHits = rememberUpdatedState(onEraseHits)
     val latestOnFingerIgnored = rememberUpdatedState(onFingerIgnored)
@@ -243,6 +237,7 @@ private fun rememberUpdatedInkCallbacks(
             idProvider = latestIdProvider,
             erasableStrokes = latestErasableStrokes,
             stylusOnly = latestStylusOnly,
+            strokesLoaded = latestStrokesLoaded,
             onStrokesFinished = latestOnStrokesFinished,
             onEraseHits = latestOnEraseHits,
             onFingerIgnored = latestOnFingerIgnored,
@@ -260,6 +255,7 @@ private class InkSurfaceCallbacks(
     val idProvider: State<() -> ElementId>,
     val erasableStrokes: State<List<Element.Stroke>>,
     val stylusOnly: State<Boolean>,
+    val strokesLoaded: State<Boolean>,
     val onStrokesFinished: State<(PageId, List<Element.Stroke>) -> Unit>,
     val onEraseHits: State<(List<ElementId>) -> Unit>,
     val onFingerIgnored: State<() -> Unit>,
@@ -287,6 +283,8 @@ private fun InkSurfaceLayout(
     canvasSizeState: MutableState<IntSize>,
     pageToCanvasMatrix: AndroidMatrix,
     layerRevision: MutableIntState,
+    strokesLoaded: Boolean,
+    diskImageKey: DryPageImageKey?,
     modifier: Modifier = Modifier,
 ) {
     val nextBrushProvider: () -> InkBrush? = remember(holder, callbacks) {
@@ -307,16 +305,20 @@ private fun InkSurfaceLayout(
             .clipToBounds()
             .onSizeChanged { canvasSizeState.value = it }
             .drawBehind {
-                val key = DryPageCacheKey(pageId, size.width.roundToInt(), size.height.roundToInt(), palette)
-                val drawMatrix = resolveDrawMatrix(canvasSize, key.widthPx, key.heightPx, pageToCanvasMatrix)
-                val drawn = layerRevision.intValue >= 0 && drawCachedDryPage(
-                    holder.pageBitmapCache,
-                    holder.renderer,
-                    holder.saveLayerPaint,
-                    key,
-                    visibleStrokes,
-                    drawMatrix,
-                    drawContext.canvas.nativeCanvas,
+                val drawn = layerRevision.intValue >= 0 && drawDryPageFrame(
+                    cache = holder.pageBitmapCache,
+                    renderer = holder.renderer,
+                    saveLayerPaint = holder.saveLayerPaint,
+                    pageId = pageId,
+                    widthPx = size.width.roundToInt(),
+                    heightPx = size.height.roundToInt(),
+                    palette = palette,
+                    visibleStrokes = visibleStrokes,
+                    canvasSize = canvasSize,
+                    pageToCanvasMatrix = pageToCanvasMatrix,
+                    strokesLoaded = strokesLoaded,
+                    diskImageKey = diskImageKey,
+                    nativeCanvas = drawContext.canvas.nativeCanvas,
                 ) { drawRect(color = palette.pageColor) }
                 if (drawn) drawNotifier.onPageDrawn(pageId) { callbacks.onDryPageDrawn.value }
             }
@@ -328,6 +330,7 @@ private fun InkSurfaceLayout(
                     eraseSnapshotProvider = { callbacks.eraseSnapshot(holder.eraseEpoch) },
                     strokeCache = holder.strokeCache,
                     eraseListener = eraseListener,
+                    inputEnabledProvider = { callbacks.strokesLoaded.value },
                 )
             },
         content = {
