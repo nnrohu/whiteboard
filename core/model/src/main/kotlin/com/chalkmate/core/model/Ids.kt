@@ -11,6 +11,15 @@ value class OpId(val value: String) {
     }
 }
 
+/** 26-character Crockford Base32 ULID shared by ops in one gesture group (`canvas-ops` 1.1). */
+@Serializable
+@JvmInline
+value class GroupId(val value: String) {
+    init {
+        require(Ulid.isValid(value)) { "Invalid groupId: $value" }
+    }
+}
+
 /** Board identifier (`b_<id>`). */
 @Serializable
 @JvmInline

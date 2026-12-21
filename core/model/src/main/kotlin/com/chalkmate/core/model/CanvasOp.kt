@@ -49,7 +49,7 @@ data class ElementChanges(
     }
 }
 
-/** Single append-only whiteboard operation matching `contracts/canvas-ops.schema.json` (1.0). */
+/** Single append-only whiteboard operation matching `contracts/canvas-ops.schema.json` (1.0 and 1.1). */
 @OptIn(ExperimentalSerializationApi::class)
 @Serializable
 @JsonClassDiscriminator("type")
@@ -61,7 +61,9 @@ sealed interface CanvasOp {
     val author: Author
     val createdAt: Instant
     val revertsOpId: OpId?
+    val groupId: GroupId?
 
+    @Suppress("LongParameterList") // Flat top-level envelope matching canvas-ops.schema.json.
     @Serializable
     @SerialName("add_element")
     data class AddElement(
@@ -73,10 +75,11 @@ sealed interface CanvasOp {
         @Serializable(with = UtcInstantSerializer::class)
         override val createdAt: Instant,
         override val revertsOpId: OpId? = null,
-        @Required @EncodeDefault override val schemaVersion: String = SCHEMA_VERSION,
+        override val groupId: GroupId? = null,
+        @Required @EncodeDefault override val schemaVersion: String = schemaVersionFor(groupId),
     ) : CanvasOp {
         init {
-            requireSchemaVersion(schemaVersion)
+            requireSchemaVersion(schemaVersion, groupId)
         }
     }
 
@@ -93,13 +96,15 @@ sealed interface CanvasOp {
         @Serializable(with = UtcInstantSerializer::class)
         override val createdAt: Instant,
         override val revertsOpId: OpId? = null,
-        @Required @EncodeDefault override val schemaVersion: String = SCHEMA_VERSION,
+        override val groupId: GroupId? = null,
+        @Required @EncodeDefault override val schemaVersion: String = schemaVersionFor(groupId),
     ) : CanvasOp {
         init {
-            requireSchemaVersion(schemaVersion)
+            requireSchemaVersion(schemaVersion, groupId)
         }
     }
 
+    @Suppress("LongParameterList") // Flat top-level envelope matching canvas-ops.schema.json.
     @Serializable
     @SerialName("remove_element")
     data class RemoveElement(
@@ -111,13 +116,15 @@ sealed interface CanvasOp {
         @Serializable(with = UtcInstantSerializer::class)
         override val createdAt: Instant,
         override val revertsOpId: OpId? = null,
-        @Required @EncodeDefault override val schemaVersion: String = SCHEMA_VERSION,
+        override val groupId: GroupId? = null,
+        @Required @EncodeDefault override val schemaVersion: String = schemaVersionFor(groupId),
     ) : CanvasOp {
         init {
-            requireSchemaVersion(schemaVersion)
+            requireSchemaVersion(schemaVersion, groupId)
         }
     }
 
+    @Suppress("LongParameterList") // Flat top-level envelope matching canvas-ops.schema.json.
     @Serializable
     @SerialName("create_page")
     data class CreatePage(
@@ -129,10 +136,11 @@ sealed interface CanvasOp {
         @Serializable(with = UtcInstantSerializer::class)
         override val createdAt: Instant,
         override val revertsOpId: OpId? = null,
-        @Required @EncodeDefault override val schemaVersion: String = SCHEMA_VERSION,
+        override val groupId: GroupId? = null,
+        @Required @EncodeDefault override val schemaVersion: String = schemaVersionFor(groupId),
     ) : CanvasOp {
         init {
-            requireSchemaVersion(schemaVersion)
+            requireSchemaVersion(schemaVersion, groupId)
         }
     }
 
@@ -146,19 +154,30 @@ sealed interface CanvasOp {
         @Serializable(with = UtcInstantSerializer::class)
         override val createdAt: Instant,
         override val revertsOpId: OpId? = null,
-        @Required @EncodeDefault override val schemaVersion: String = SCHEMA_VERSION,
+        override val groupId: GroupId? = null,
+        @Required @EncodeDefault override val schemaVersion: String = schemaVersionFor(groupId),
     ) : CanvasOp {
         init {
-            requireSchemaVersion(schemaVersion)
+            requireSchemaVersion(schemaVersion, groupId)
         }
     }
 
     companion object {
-        const val SCHEMA_VERSION: String = "1.0"
+        const val SCHEMA_VERSION_1_0: String = "1.0"
+        const val SCHEMA_VERSION_1_1: String = "1.1"
+        const val SCHEMA_VERSION: String = SCHEMA_VERSION_1_0
+        private val SUPPORTED_SCHEMA_VERSIONS: Set<String> = setOf(SCHEMA_VERSION_1_0, SCHEMA_VERSION_1_1)
 
-        private fun requireSchemaVersion(version: String) {
-            require(version == SCHEMA_VERSION) {
-                "Unsupported schemaVersion '$version' (expected '$SCHEMA_VERSION')"
+        /** Lowest `canvas-ops` version that describes an op with the given [groupId] (ADR 0008). */
+        fun schemaVersionFor(groupId: GroupId?): String =
+            if (groupId != null) SCHEMA_VERSION_1_1 else SCHEMA_VERSION_1_0
+
+        private fun requireSchemaVersion(version: String, groupId: GroupId?) {
+            require(version in SUPPORTED_SCHEMA_VERSIONS) {
+                "Unsupported schemaVersion '$version' (expected one of ${SUPPORTED_SCHEMA_VERSIONS.joinToString()})"
+            }
+            require(groupId == null || version == SCHEMA_VERSION_1_1) {
+                "schemaVersion '$version' cannot carry groupId '${groupId?.value}' (expected '$SCHEMA_VERSION_1_1')"
             }
         }
     }

@@ -42,6 +42,7 @@ class ModelIdsAndUlidTest {
     fun `ulid generator creates schema-valid typed ids`() {
         val generator = UlidGenerator(FixedClock(Instant.fromEpochMilliseconds(1_766_048_400_000L)), Random(SEED))
         assertTrue(Ulid.isValid(generator.nextOpId().value))
+        assertTrue(Ulid.isValid(generator.nextGroupId().value))
         assertTrue(generator.nextBoardId().value.startsWith("b_"))
         assertTrue(generator.nextPageId().value.startsWith("p_"))
         assertTrue(generator.nextElementId().value.startsWith("e_"))
@@ -64,6 +65,7 @@ class ModelIdsAndUlidTest {
         ColorToken("highlight.yellow")
 
         assertFailsWith<IllegalArgumentException> { OpId("01J9Z...") }
+        assertFailsWith<IllegalArgumentException> { GroupId("g_erase_1") }
         assertFailsWith<IllegalArgumentException> { BoardId("p_1") }
         assertFailsWith<IllegalArgumentException> { PageId("p_") }
         assertFailsWith<IllegalArgumentException> { ElementId("e_${"a".repeat(41)}") }
