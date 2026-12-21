@@ -172,8 +172,8 @@ Material 3 components and `core:designsystem` tokens, with strings in resources.
 
 These merge before the A2 and A6 tasks that need them (plan, section 5: contract first).
 
-1. **ADR 0008 and `canvas-ops` 1.1 (A0, A10).** The ADR records the group rules above as an
-   amendment to ADR 0006. The schema adds an optional `groupId` (ULID) and accepts `schemaVersion`
+1. **ADR 0008 and `canvas-ops` 1.1 (A0, A10).** The ADR records the group rules above and
+   supersedes ADR 0006 (restating its rules). The schema adds an optional `groupId` (ULID) and accepts `schemaVersion`
    "1.0" or "1.1"; an op with a `groupId` must say "1.1". Fixtures in `contracts/` cover a grouped
    erase, a page delete and their undo and redo, plus the rejected cases (partial revert, mixed
    group, and a `groupId` reused later in the log). The glossary row for undo and redo is updated.
