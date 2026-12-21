@@ -10,13 +10,19 @@ import kotlinx.coroutines.flow.Flow
 @Dao
 internal interface CanvasOpDao {
     @Insert(onConflict = OnConflictStrategy.ABORT)
-    suspend fun insertAll(entities: List<CanvasOpEntity>)
+    suspend fun insertAll(entities: List<CanvasOpEntity>): List<Long>
 
     @Query("SELECT * FROM canvas_ops WHERE board_id = :boardId ORDER BY seq ASC")
     suspend fun getByBoardId(boardId: String): List<CanvasOpEntity>
 
+    @Query("SELECT * FROM canvas_ops WHERE board_id = :boardId AND seq > :afterSeq ORDER BY seq ASC")
+    suspend fun getByBoardIdAfter(boardId: String, afterSeq: Long): List<CanvasOpEntity>
+
     @Query("SELECT * FROM canvas_ops WHERE board_id = :boardId ORDER BY seq ASC")
     fun observeByBoardId(boardId: String): Flow<List<CanvasOpEntity>>
+
+    @Query("SELECT COALESCE(MAX(seq), 0) FROM canvas_ops WHERE board_id = :boardId")
+    fun observeMaxSeq(boardId: String): Flow<Long>
 
     @Query("SELECT board_id FROM canvas_ops GROUP BY board_id ORDER BY MIN(seq) ASC")
     fun observeBoardIds(): Flow<List<String>>
