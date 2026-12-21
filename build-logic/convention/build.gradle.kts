@@ -91,6 +91,10 @@ gradlePlugin {
             id = libs.plugins.chalkmate.android.test.get().pluginId
             implementationClass = "AndroidTestConventionPlugin"
         }
+        register("baselineprofile") {
+            id = libs.plugins.chalkmate.baselineprofile.get().pluginId
+            implementationClass = "BaselineProfileConventionPlugin"
+        }
         register("hilt") {
             id = libs.plugins.chalkmate.hilt.get().pluginId
             implementationClass = "HiltConventionPlugin"

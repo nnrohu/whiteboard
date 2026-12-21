@@ -156,6 +156,6 @@ class ArchitectureTest {
         )
 
         val API_EXEMPT = setOf("core/model", "core/designsystem")
-        val APP_AND_TEST_APK_MODULES = setOf("app", "benchmarks", "e2e")
+        val APP_AND_TEST_APK_MODULES = setOf("app", "baselineprofile", "benchmarks", "e2e")
     }
 }

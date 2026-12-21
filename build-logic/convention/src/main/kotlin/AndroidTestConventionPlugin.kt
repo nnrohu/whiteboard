@@ -9,8 +9,8 @@ import org.gradle.kotlin.dsl.apply
 import org.gradle.kotlin.dsl.configure
 
 /**
- * `chalkmate.android.test`: standalone `com.android.test` modules (`:benchmarks`, `:e2e`) that
- * instrument `:app` from a separate process.
+ * `chalkmate.android.test`: standalone `com.android.test` modules (`:baselineprofile`, `:benchmarks`,
+ * `:e2e`) that instrument `:app` from a separate process.
  */
 abstract class AndroidTestConventionPlugin : Plugin<Project> {
     override fun apply(target: Project) {

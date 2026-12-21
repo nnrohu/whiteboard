@@ -98,6 +98,7 @@ module). Feature code only ever sees the interface.
 | `backend/tools` | Server | Maths solver, curriculum lookup, PDF export | Own modules only |
 | `contracts/` | Shared | JSON Schemas for `CanvasOp` and agent tool calls | Nothing |
 | `architecture-tests` | Test | Konsist tests for the rules on this page | Nothing (reads sources) |
+| `baselineprofile` | Test | Baseline Profile generator targeting `app` (`nonMinifiedRelease` build type) | `core:testing` |
 | `benchmarks` | Test | Macrobenchmark tests targeting `app` (`benchmark` build type) | `core:testing` |
 | `e2e` | Test | Self-instrumenting UI Automator tests targeting `app` (force-stop, relaunch) | `core:testing` |
 
@@ -136,6 +137,7 @@ plugins that add it. All of them run in `./gradlew check`.
 | `app` | `com.chalkmate.app` |
 | `core:<name>` | `com.chalkmate.core.<name>` |
 | `feature:<name>` | `com.chalkmate.feature.<name>` |
+| `baselineprofile` | `com.chalkmate.baselineprofile` |
 | `benchmarks` | `com.chalkmate.benchmarks` |
 | `e2e` | `com.chalkmate.e2e` |
 

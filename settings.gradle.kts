@@ -53,6 +53,7 @@ include(":feature:settings")
 
 // Checks, not app code
 include(":architecture-tests")
+include(":baselineprofile")
 include(":contracts")
 include(":benchmarks")
 include(":e2e")

@@ -15,6 +15,7 @@ import javax.xml.parsers.DocumentBuilderFactory
 plugins {
     alias(libs.plugins.chalkmate.android.application)
     alias(libs.plugins.chalkmate.android.application.compose)
+    alias(libs.plugins.chalkmate.baselineprofile)
     alias(libs.plugins.chalkmate.hilt)
 }
 
@@ -54,6 +55,11 @@ android {
     }
 }
 
+baselineProfile {
+    // Output to src/main/generated/baselineProfiles/ (S3-15) so both release and benchmark package it.
+    mergeIntoMain = true
+}
+
 dependencies {
     // app is the wiring module: it may depend on everything (docs/architecture.md#modules).
     implementation(projects.feature.home)
@@ -73,7 +79,12 @@ dependencies {
 
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.lifecycle.viewmodel.navigation3)
+    implementation(libs.androidx.navigation3.runtime)
+    implementation(libs.androidx.navigation3.ui)
     implementation(libs.androidx.profileinstaller)
+
+    baselineProfile(projects.baselineprofile)
 
     testImplementation(projects.core.testing)
     testImplementation(libs.kotlinx.coroutines.test)
@@ -145,7 +156,7 @@ abstract class CheckNoBenchmarkSeedProviderTask : DefaultTask() {
 }
 
 androidComponents {
-    listOf("debug", "release").forEach { buildType ->
+    listOf("debug", "release", "nonMinifiedRelease", "benchmarkRelease").forEach { buildType ->
         onVariants(selector().withBuildType(buildType)) { variant ->
             val task = tasks.register<CheckNoBenchmarkSeedProviderTask>(
                 "check${variant.name.replaceFirstChar(Char::uppercase)}NoBenchmarkSeedProvider",

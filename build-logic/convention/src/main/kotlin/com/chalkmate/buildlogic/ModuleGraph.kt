@@ -31,6 +31,7 @@ private val allowedDependencies: Map<String, Set<String>> = mapOf(
     ":core:ui" to setOf(":core:designsystem", ":core:model"),
     ":core:testing" to setOf(":core:domain"),
     ":architecture-tests" to emptySet(),
+    ":baselineprofile" to setOf(":core:testing"),
     ":contracts" to emptySet(),
     ":benchmarks" to setOf(":core:testing"),
     ":e2e" to setOf(":core:testing"),
@@ -39,7 +40,7 @@ private val allowedDependencies: Map<String, Set<String>> = mapOf(
 private val featureDependencies = setOf(":core:domain", ":core:ui", ":core:designsystem")
 
 /** `com.android.test` modules that target `:app` via `targetProjectPath` (`*TestedApks`). */
-private val testAppTargetModules = setOf(":benchmarks", ":e2e")
+private val testAppTargetModules = setOf(":baselineprofile", ":benchmarks", ":e2e")
 
 /** Test source sets may also use the shared fakes. */
 private const val TESTING_MODULE = ":core:testing"
