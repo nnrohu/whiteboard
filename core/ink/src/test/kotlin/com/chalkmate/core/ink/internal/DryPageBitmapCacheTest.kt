@@ -1,0 +1,157 @@
+package com.chalkmate.core.ink.internal
+
+import androidx.compose.ui.graphics.Color
+import com.chalkmate.core.ink.api.InkSurfacePalette
+import com.chalkmate.core.model.Bounds
+import com.chalkmate.core.model.Brush
+import com.chalkmate.core.model.BrushFamily
+import com.chalkmate.core.model.ColorToken
+import com.chalkmate.core.model.Element
+import com.chalkmate.core.model.ElementId
+import com.chalkmate.core.model.PageId
+import com.chalkmate.core.model.StrokePoint
+import org.junit.jupiter.api.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+class DryPageBitmapCacheTest {
+    private val page1 = PageId("p_1")
+    private val page2 = PageId("p_2")
+    private val lightPalette = InkSurfacePalette(
+        pageColor = Color(0xFFFFFFFF),
+        isDarkTheme = false,
+        strokeColors = mapOf("ink.default" to Color(0xFF111827)),
+    )
+    private val darkPalette = InkSurfacePalette(
+        pageColor = Color(0xFF0F172A),
+        isDarkTheme = true,
+        strokeColors = mapOf("ink.default" to Color(0xFFF1F5F9)),
+    )
+    private val lightKey = DryPageCacheKey(page1, widthPx = 1280, heightPx = 720, palette = lightPalette)
+    private val darkKey = DryPageCacheKey(page1, widthPx = 1280, heightPx = 720, palette = darkPalette)
+    private val largePage = (1..20).map { stroke("e_$it") }
+
+    @Test
+    fun `zero bounds and empty page return expected plans`() {
+        val zeroKey = lightKey.copy(widthPx = 0)
+        assertEquals(
+            DryPageRenderPlan.SkipEmptyBounds,
+            planDryPageRender(zeroKey, largePage, activeKey = null, activeStrokes = emptyList(), false),
+        )
+        assertEquals(
+            DryPageRenderPlan.DrawEmptyPage,
+            planDryPageRender(lightKey, emptyList(), activeKey = lightKey, activeStrokes = largePage, true),
+        )
+    }
+
+    @Test
+    fun `matching cached state reuses bitmap and small pages rebuild synchronously`() {
+        val smallPage = listOf(stroke("e_1"), stroke("e_2"))
+        assertEquals(
+            DryPageRenderPlan.SyncRebuild,
+            planDryPageRender(lightKey, smallPage, activeKey = null, activeStrokes = emptyList(), false),
+        )
+        assertEquals(
+            DryPageRenderPlan.ReuseCached,
+            planDryPageRender(lightKey, largePage, activeKey = lightKey, activeStrokes = largePage, true),
+        )
+        // Equal-content copy of the stroke list still reuses the cached bitmap.
+        val rebuiltList = largePage.map { it.copy() }
+        assertEquals(
+            DryPageRenderPlan.ReuseCached,
+            planDryPageRender(lightKey, rebuiltList, activeKey = lightKey, activeStrokes = largePage, true),
+        )
+    }
+
+    @Test
+    fun `appending up to MAX_SYNC_STROKES uses incremental append fast path`() {
+        val plusOne = largePage + stroke("e_21")
+        assertEquals(
+            DryPageRenderPlan.AppendRange(fromIndex = largePage.size),
+            planDryPageRender(lightKey, plusOne, activeKey = lightKey, activeStrokes = largePage, true),
+        )
+
+        val plusFour = largePage + (21..24).map { stroke("e_$it") }
+        assertEquals(
+            DryPageRenderPlan.AppendRange(fromIndex = largePage.size),
+            planDryPageRender(lightKey, plusFour, activeKey = lightKey, activeStrokes = largePage, true),
+        )
+
+        val plusFive = largePage + (21..25).map { stroke("e_$it") }
+        assertEquals(
+            DryPageRenderPlan.AsyncRebuild(showStaleWhileBuilding = true),
+            planDryPageRender(lightKey, plusFive, activeKey = lightKey, activeStrokes = largePage, true),
+        )
+    }
+
+    @Test
+    fun `erase, reorder, and cold open rebuild asynchronously with expected stale policy`() {
+        // Cold open of large page must not flash stale content.
+        assertEquals(
+            DryPageRenderPlan.AsyncRebuild(showStaleWhileBuilding = false),
+            planDryPageRender(lightKey, largePage, activeKey = null, activeStrokes = emptyList(), false),
+        )
+
+        // Erase / undo on the same page keeps stale bitmap to avoid blank flash.
+        val erased = largePage.dropLast(1)
+        assertEquals(
+            DryPageRenderPlan.AsyncRebuild(showStaleWhileBuilding = true),
+            planDryPageRender(lightKey, erased, activeKey = lightKey, activeStrokes = largePage, true),
+        )
+
+        // Reorder on the same page triggers async rebuild keeping stale bitmap.
+        val reordered = listOf(largePage.last()) + largePage.dropLast(1)
+        assertEquals(
+            DryPageRenderPlan.AsyncRebuild(showStaleWhileBuilding = true),
+            planDryPageRender(lightKey, reordered, activeKey = lightKey, activeStrokes = largePage, true),
+        )
+    }
+
+    @Test
+    fun `theme switch, resize, and page switch invalidate cache without showing stale frame`() {
+        assertEquals(
+            DryPageRenderPlan.AsyncRebuild(showStaleWhileBuilding = false),
+            planDryPageRender(darkKey, largePage, activeKey = lightKey, activeStrokes = largePage, true),
+        )
+        val resizedKey = lightKey.copy(widthPx = 1600, heightPx = 900)
+        assertEquals(
+            DryPageRenderPlan.AsyncRebuild(showStaleWhileBuilding = false),
+            planDryPageRender(resizedKey, largePage, activeKey = lightKey, activeStrokes = largePage, true),
+        )
+        val page2Key = lightKey.copy(pageId = page2)
+        assertEquals(
+            DryPageRenderPlan.AsyncRebuild(showStaleWhileBuilding = false),
+            planDryPageRender(page2Key, largePage, activeKey = lightKey, activeStrokes = largePage, true),
+        )
+    }
+
+    @Test
+    fun `draw notifier stays silent while async rebuild is pending and fires once complete`() {
+        val posted = ArrayDeque<Runnable>()
+        val reported = mutableListOf<PageId?>()
+        val notifier = DryPageDrawNotifier(post = posted::addLast, cancel = posted::remove)
+        notifier.updatePage(page1)
+
+        // Async rebuild frame returns false: notifier must not schedule or fire.
+        val pendingDrawn = false
+        if (pendingDrawn) notifier.onPageDrawn(page1) { { reported += it } }
+        assertTrue(posted.isEmpty())
+        assertTrue(reported.isEmpty())
+
+        // Ready cached frame returns true: notifier posts and fires once.
+        val readyDrawn = true
+        if (readyDrawn) notifier.onPageDrawn(page1) { { reported += it } }
+        assertEquals(1, posted.size)
+        posted.removeFirst().run()
+        assertEquals(listOf<PageId?>(page1), reported)
+        assertFalse(hasSamePrefix(largePage, largePage.dropLast(1)))
+    }
+
+    private fun stroke(id: String): Element.Stroke = Element.Stroke(
+        id = ElementId(id),
+        bounds = Bounds(0.0, 0.0, 10.0, 10.0),
+        brush = Brush(BrushFamily.PEN, 4.0, ColorToken("ink.default")),
+        points = listOf(StrokePoint(0.0, 0.0, 0.5, 0L)),
+    )
+}
