@@ -2,11 +2,18 @@ package com.chalkmate.core.domain.api
 
 import com.chalkmate.core.model.BoardId
 import com.chalkmate.core.model.ColorToken
+import com.chalkmate.core.model.ElementId
+import com.chalkmate.core.model.OpId
 import com.chalkmate.core.model.PageId
+import com.chalkmate.core.model.RunId
+import com.chalkmate.core.model.Ulid
+import com.chalkmate.core.model.UserId
 import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class SessionSettingsTest {
     @Test
@@ -75,5 +82,39 @@ class SessionSettingsTest {
         }
         assertEquals("bad revertsOpId", caught.message)
         assertEquals(root, caught.cause)
+    }
+
+    @Test
+    fun `stylusOnly defaults false, updates cleanly, and corrupt error carries boardId`() {
+        val initial = SessionSettings()
+        assertFalse(initial.stylusOnly)
+        val enabled = initial
+            .withToolColor(DrawingTool.PEN, ColorToken("ink.blue"))
+            .withStylusOnly(true)
+        assertTrue(enabled.stylusOnly)
+        assertEquals(ColorToken("ink.blue"), enabled.penColor)
+        assertFalse(enabled.withStylusOnly(false).stylusOnly)
+
+        val boardId = BoardId("b_99")
+        val cause = IllegalArgumentException("bad json")
+        val corrupt = assertFailsWith<CorruptOpLogException> {
+            throw CorruptOpLogException(boardId, "Row 42 undecodable", cause)
+        }
+        assertEquals(boardId, corrupt.boardId)
+        assertEquals("Row 42 undecodable", corrupt.message)
+        assertEquals(cause, corrupt.cause)
+
+        val stubGenerator = object : IdGenerator {
+            override fun nextOpId(): OpId = OpId("01J9ZQ4X7M2K8B3N5P6R7S8T9W")
+            override fun nextBoardId(): BoardId = BoardId("b_1")
+            override fun nextPageId(): PageId = PageId("p_1")
+            override fun nextElementId(): ElementId = ElementId("e_1")
+            override fun nextUserId(): UserId = UserId("u_1")
+            override fun nextRunId(): RunId = RunId("run_1")
+        }
+        assertTrue(Ulid.isValid(stubGenerator.nextGroupId().value))
+
+        val writerMethods = OpLogWriter::class.java.declaredMethods.map { it.name }.toSet()
+        assertEquals(setOf("append", "appendAll"), writerMethods)
     }
 }
