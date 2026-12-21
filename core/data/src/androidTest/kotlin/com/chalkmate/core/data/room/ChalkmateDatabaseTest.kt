@@ -7,13 +7,23 @@ import androidx.room.withTransaction
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.chalkmate.core.data.repository.OpLogTransactionRunner
+import com.chalkmate.core.data.repository.RoomBoardDeleter
 import com.chalkmate.core.data.repository.RoomBoardRepository
+import com.chalkmate.core.data.repository.RoomBoardSummaryReader
+import com.chalkmate.core.data.repository.fileDryPageCacheCleaner
 import com.chalkmate.core.domain.api.DispatcherProvider
 import com.chalkmate.core.domain.api.InvalidCanvasOpException
+import com.chalkmate.core.domain.api.PageRevision
+import com.chalkmate.core.model.Author
 import com.chalkmate.core.model.BoardReducer
 import com.chalkmate.core.model.CanvasOp
 import com.chalkmate.core.model.CanvasOpJson
 import com.chalkmate.core.model.OpId
+import com.chalkmate.core.model.PageBackground
+import com.chalkmate.core.model.PageId
+import com.chalkmate.core.model.PageSpec
+import com.chalkmate.core.testing.api.BoardFixtureLogs
+import com.chalkmate.core.testing.api.FakeSessionSettingsRepository
 import com.chalkmate.core.testing.api.FixtureBoards
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -23,11 +33,13 @@ import org.junit.After
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.io.File
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
 
 @RunWith(AndroidJUnit4::class)
 class ChalkmateDatabaseTest {
@@ -143,8 +155,147 @@ class ChalkmateDatabaseTest {
         }
     }
 
+    @Test
+    fun summariesUpdateTransactionallyRebuildAfterClearAndPageRevisionIgnoresBoardOps() = runTest {
+        val boardAOps = BoardFixtureLogs.renamedBoard()
+        val boardA = boardAOps.first().boardId
+        val pageA0 = checkNotNull(boardAOps.first().pageId)
+        val boardBOps = BoardFixtureLogs.titledBoard()
+        val boardB = boardBOps.first().boardId
+        val pageB0 = checkNotNull(boardBOps.first().pageId)
+        val summaryReader = createSummaryReader(db)
+
+        repository.appendAll(boardAOps)
+        repository.appendAll(boardBOps)
+
+        val expectedA = summaryReader.getSummary(boardA)
+        assertNotNull(expectedA)
+        assertEquals(BoardFixtureLogs.RENAMED_BOARD_TITLE, expectedA.title)
+        assertEquals(1, expectedA.pageCount)
+        assertEquals(boardAOps.size.toLong(), expectedA.lastSeq)
+
+        // Append a second page and rename to verify live updates + PageRevisionReader ignores set_board_title.
+        val pageA1 = PageId("p_secondPage0001")
+        val teacher = boardAOps.last().author as Author.Teacher
+        val tNext = boardAOps.last().createdAt + 1.seconds
+        val addPageOp = CanvasOp.CreatePage(
+            opId = OpId("01J9ZQ4X7M2K8B3N5P6R7S8TP1"),
+            boardId = boardA,
+            pageId = pageA1,
+            author = teacher,
+            page = PageSpec(index = 1, background = PageBackground.PLAIN),
+            createdAt = tNext,
+        )
+        val renameOp = CanvasOp.SetBoardTitle(
+            opId = OpId("01J9ZQ4X7M2K8B3N5P6R7S8TP2"),
+            boardId = boardA,
+            author = teacher,
+            title = "Updated Title",
+            createdAt = tNext + 1.seconds,
+        )
+        repository.appendAll(listOf(addPageOp, renameOp))
+
+        val expectedUpdated = summaryReader.getSummary(boardA)
+        assertEquals("Updated Title", expectedUpdated?.title)
+        assertEquals(2, expectedUpdated?.pageCount)
+        val allBeforeClear = summaryReader.observeSummaries().first()
+
+        val expectedSeqA0 = boardAOps.size.toLong()
+        val expectedSeqA1 = (boardAOps.size + boardBOps.size + 1).toLong()
+        assertEquals(PageRevision(boardA, pageA0, expectedSeqA0), summaryReader.getPageRevision(boardA, pageA0))
+        assertEquals(PageRevision(boardA, pageA1, expectedSeqA1), summaryReader.getPageRevision(boardA, pageA1))
+        assertNull(summaryReader.getPageRevision(boardA, PageId("p_missingPage001")))
+        assertEquals(
+            PageRevision(boardB, pageB0, (boardAOps.size + 1).toLong()),
+            summaryReader.getPageRevision(boardB, pageB0),
+        )
+
+        // Wipe board_summaries and verify automatic rebuild returns the identical list.
+        db.openHelper.writableDatabase.execSQL("DELETE FROM board_summaries")
+        assertEquals(allBeforeClear, summaryReader.observeSummaries().first())
+    }
+
+    @Test
+    fun guardedDeleteRemovesOnlyTargetBoardAndRollsBackOnMidTransactionFailure() = runTest {
+        val boardAOps = BoardFixtureLogs.renamedBoard()
+        val boardA = boardAOps.first().boardId
+        val pageA = checkNotNull(boardAOps.first().pageId)
+        val boardBOps = BoardFixtureLogs.titledBoard()
+        val boardB = boardBOps.first().boardId
+        val pageB = checkNotNull(boardBOps.first().pageId)
+        val summaryReader = createSummaryReader(db)
+        val settings = FakeSessionSettingsRepository()
+        val dryPagesDir = File(context.cacheDir, "dry_pages_test_${System.nanoTime()}")
+        dryPagesDir.mkdirs()
+        try {
+            val cachedPng = File(dryPagesDir, "rev_aa_bb.png").apply { writeBytes(byteArrayOf(1, 2, 3)) }
+            repository.appendAll(boardAOps)
+            repository.appendAll(boardBOps)
+            settings.updateSettings { it.withLastLocation(boardB, pageB).withLastLocation(boardA, pageA) }
+            val beforeSettings = settings.getSettings()
+            val beforeSummaryA = summaryReader.getSummary(boardA)
+
+            // Mid-transaction failure rolls back real SQLite delete and leaves derived state intact.
+            val delegateDao = db.boardDeleteDao()
+            val failingDao = object : BoardDeleteDao by delegateDao {
+                override suspend fun deleteSummaryForBoard(boardId: String): Int = error("simulated mid-delete failure")
+            }
+            val failingDeleter = RoomBoardDeleter(
+                deleteDao = failingDao,
+                transactions = OpLogTransactionRunner { block -> db.withTransaction(block) },
+                boardRepository = repository,
+                dryPageCacheCleaner = fileDryPageCacheCleaner(dryPagesDir),
+                sessionSettingsRepository = settings,
+                dispatchers = TestIoDispatchers,
+            )
+            assertFailsWith<IllegalStateException> { failingDeleter(boardA) }
+            assertEquals(boardAOps.size, db.canvasOpDao().getByBoardId(boardA.value).size)
+            assertEquals(beforeSummaryA, summaryReader.getSummary(boardA))
+            assertEquals(0, queryGuardCount())
+            assertTrue(cachedPng.exists())
+            assertEquals(beforeSettings, settings.getSettings())
+
+            // Happy-path guarded delete removes only board A and clears dry_pages/.
+            val deleter = RoomBoardDeleter(
+                deleteDao = delegateDao,
+                transactions = OpLogTransactionRunner { block -> db.withTransaction(block) },
+                boardRepository = repository,
+                dryPageCacheCleaner = fileDryPageCacheCleaner(dryPagesDir),
+                sessionSettingsRepository = settings,
+                dispatchers = TestIoDispatchers,
+            )
+            deleter(boardA)
+            assertTrue(db.canvasOpDao().getByBoardId(boardA.value).isEmpty())
+            assertNull(summaryReader.getSummary(boardA))
+            assertEquals(0, queryGuardCount())
+            assertTrue(dryPagesDir.listFiles().orEmpty().isEmpty())
+            assertNull(repository.getBoard(boardA))
+            assertNull(settings.getSettings().lastBoardId)
+            assertTrue(settings.getSettings().startOnHome)
+            assertEquals(mapOf(boardB to pageB), settings.getSettings().lastPageByBoard)
+            assertEquals(BoardReducer.reduce(boardB, boardBOps), repository.getBoard(boardB))
+            assertEquals(listOf(boardB), summaryReader.observeSummaries().first().map { it.id })
+        } finally {
+            dryPagesDir.deleteRecursively()
+        }
+    }
+
+    private fun queryGuardCount(): Int =
+        db.openHelper.readableDatabase.query("SELECT COUNT(*) FROM board_deletions").use { cursor ->
+            assertTrue(cursor.moveToFirst())
+            cursor.getInt(0)
+        }
+
     private fun createRepository(database: ChalkmateDatabase): RoomBoardRepository = RoomBoardRepository(
         dao = database.canvasOpDao(),
+        summaryDao = database.boardSummaryDao(),
+        transactions = OpLogTransactionRunner { block -> database.withTransaction(block) },
+        dispatchers = TestIoDispatchers,
+    )
+
+    private fun createSummaryReader(database: ChalkmateDatabase): RoomBoardSummaryReader = RoomBoardSummaryReader(
+        opDao = database.canvasOpDao(),
+        summaryDao = database.boardSummaryDao(),
         transactions = OpLogTransactionRunner { block -> database.withTransaction(block) },
         dispatchers = TestIoDispatchers,
     )

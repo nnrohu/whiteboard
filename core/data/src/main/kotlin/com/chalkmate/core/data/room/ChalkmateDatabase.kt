@@ -17,6 +17,8 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 )
 internal abstract class ChalkmateDatabase : RoomDatabase() {
     abstract fun canvasOpDao(): CanvasOpDao
+    abstract fun boardSummaryDao(): BoardSummaryDao
+    abstract fun boardDeleteDao(): BoardDeleteDao
 
     companion object {
         const val DATABASE_NAME: String = "chalkmate.db"

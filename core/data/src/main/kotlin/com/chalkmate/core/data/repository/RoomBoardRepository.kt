@@ -1,5 +1,7 @@
 package com.chalkmate.core.data.repository
 
+import com.chalkmate.core.data.room.BoardSummaryDao
+import com.chalkmate.core.data.room.BoardSummaryEntity
 import com.chalkmate.core.data.room.CanvasOpDao
 import com.chalkmate.core.data.room.CanvasOpEntity
 import com.chalkmate.core.domain.api.BoardReader
@@ -45,6 +47,7 @@ import java.util.concurrent.ConcurrentHashMap
  */
 internal class RoomBoardRepository(
     private val dao: CanvasOpDao,
+    private val summaryDao: BoardSummaryDao,
     private val transactions: OpLogTransactionRunner,
     private val dispatchers: DispatcherProvider,
     private val decodeOp: (String) -> CanvasOp = CanvasOpJson::decodeOp,
@@ -119,9 +122,11 @@ internal class RoomBoardRepository(
                     val insertedSeqs = dao.insertAll(entities)
                     val lastSeq = insertedSeqs.maxOrNull()
                         ?: error("DAO insertAll returned no rowids for board ${boardId.value}")
+                    val nextOps = base.ops + ops
+                    summaryDao.upsert(computeSummaryEntity(boardId, nextOps, ops.last(), lastSeq))
                     committedEntry = BoardCacheEntry(
                         lastSeq = lastSeq,
-                        ops = base.ops + ops,
+                        ops = nextOps,
                         board = null,
                     )
                 }
@@ -136,6 +141,44 @@ internal class RoomBoardRepository(
     /** Clears cached board state (for one board or all boards) while keeping active observers wired. */
     internal fun clearCache(boardId: BoardId? = null) {
         cache.clear(boardId)
+    }
+
+    /** Evicts one board's cache under its mutex after delete commit and wakes active observers. */
+    internal suspend fun evictBoard(boardId: BoardId) {
+        val state = cache.evict(boardId)
+        state?.version?.update { it + 1L }
+    }
+
+    private fun computeSummaryEntity(
+        boardId: BoardId,
+        allOps: List<CanvasOp>,
+        lastAppendedOp: CanvasOp,
+        lastSeq: Long,
+    ): BoardSummaryEntity {
+        var title: String? = null
+        var pageCount = 0
+        for (op in allOps) {
+            when (op) {
+                is CanvasOp.CreatePage -> pageCount++
+
+                is CanvasOp.RemovePage -> pageCount--
+
+                is CanvasOp.SetBoardTitle -> title = op.title
+
+                is CanvasOp.AddElement,
+                is CanvasOp.RemoveElement,
+                is CanvasOp.UpdateElement,
+                -> Unit
+            }
+        }
+        return BoardSummaryEntity(
+            boardId = boardId.value,
+            title = title,
+            pageCount = pageCount,
+            createdAtEpochMs = allOps.first().createdAt.toEpochMilliseconds(),
+            lastChangedAtEpochMs = lastAppendedOp.createdAt.toEpochMilliseconds(),
+            lastSeq = lastSeq,
+        )
     }
 
     private fun observeMaxSeqAndVersion(boardId: BoardId, state: BoardState): Flow<Long> = combine(
@@ -171,6 +214,12 @@ private class BoardOpCache(
         }
     }
 
+    suspend fun evict(boardId: BoardId): BoardState? {
+        val state = boardStates[boardId] ?: return null
+        state.mutex.withLock { state.entry = null }
+        return state
+    }
+
     suspend fun syncEntry(boardId: BoardId, state: BoardState): BoardCacheEntry =
         state.mutex.withLock { loadAndSyncLocked(boardId, state) }
 
@@ -178,8 +227,13 @@ private class BoardOpCache(
         state.mutex.withLock {
             val cached = state.entry
             when {
+                observedMaxSeq == 0L -> {
+                    state.entry = null
+                    null
+                }
+
                 cached != null && observedMaxSeq <= cached.lastSeq -> cached
-                cached == null && observedMaxSeq == 0L -> null
+
                 else -> loadAndSyncLocked(boardId, state)
             }
         }
