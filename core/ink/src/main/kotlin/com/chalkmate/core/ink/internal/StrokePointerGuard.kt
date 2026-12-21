@@ -149,6 +149,8 @@ private class EraserSweepTracker(
 
 private class PointerGuardSession(
     private val toolProvider: () -> InkSurfaceTool,
+    private val stylusOnlyProvider: () -> Boolean,
+    private val onFingerIgnored: () -> Unit,
     private val eraserTracker: EraserSweepTracker,
 ) {
     private val composeIdToRawId: MutableMap<PointerId, Int> = HashMap()
@@ -218,17 +220,21 @@ private class PointerGuardSession(
         val candidate = event.changes.firstOrNull {
             it.changedToDownIgnoreConsumed() && it.id !in rejectedComposeIds
         } ?: return
-        if (!isPressAction(raw) || !isWithinBounds(candidate.position, pageSize)) {
+        val rawId = composeIdToRawId[candidate.id] ?: INVALID_RAW_ID
+        val inBounds = isPressAction(raw) && isWithinBounds(candidate.position, pageSize)
+        val allowed = inBounds &&
+            decidePointerStart(stylusOnlyProvider(), toolTypeFor(raw, rawId)) == PointerStartDecision.ALLOW
+        if (!allowed) {
             rejectedComposeIds += candidate.id
             candidate.consume()
-            return
-        }
-        val rawId = composeIdToRawId[candidate.id] ?: INVALID_RAW_ID
-        activePointer = ActivePointer(composeId = candidate.id, rawId = rawId)
-        activeIsEraser = toolProvider() is InkSurfaceTool.Eraser
-        if (activeIsEraser) {
-            candidate.consume()
-            eraserTracker.startAndSweep(candidate.position, pageSize)
+            if (inBounds) onFingerIgnored()
+        } else {
+            activePointer = ActivePointer(composeId = candidate.id, rawId = rawId)
+            activeIsEraser = toolProvider() is InkSurfaceTool.Eraser
+            if (activeIsEraser) {
+                candidate.consume()
+                eraserTracker.startAndSweep(candidate.position, pageSize)
+            }
         }
     }
 
@@ -285,6 +291,32 @@ private class PointerGuardSession(
 
 private const val INVALID_RAW_ID: Int = -1
 
+internal enum class PointerStartDecision {
+    ALLOW,
+    REJECT_NON_STYLUS,
+}
+
+/**
+ * Only stylus tip, stylus eraser end, and mouse may start wet ink or erase in stylus-only mode.
+ * Fingers and unknown tool types are rejected (`SO2`, `SO3`).
+ */
+internal fun isAllowedInStylusOnlyMode(toolType: Int): Boolean = toolType == MotionEvent.TOOL_TYPE_STYLUS ||
+    toolType == MotionEvent.TOOL_TYPE_ERASER ||
+    toolType == MotionEvent.TOOL_TYPE_MOUSE
+
+internal fun decidePointerStart(stylusOnly: Boolean, toolType: Int): PointerStartDecision =
+    if (stylusOnly && !isAllowedInStylusOnlyMode(toolType)) {
+        PointerStartDecision.REJECT_NON_STYLUS
+    } else {
+        PointerStartDecision.ALLOW
+    }
+
+private fun toolTypeFor(raw: MotionEvent?, rawId: Int): Int {
+    if (raw == null) return MotionEvent.TOOL_TYPE_UNKNOWN
+    val index = raw.findPointerIndex(rawId)
+    return if (index >= 0) raw.getToolType(index) else MotionEvent.TOOL_TYPE_UNKNOWN
+}
+
 private fun isPressAction(raw: MotionEvent?): Boolean {
     val action = raw?.actionMasked ?: return false
     return action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_POINTER_DOWN
@@ -334,8 +366,11 @@ private fun isUpWithCancelFlag(raw: MotionEvent): Boolean {
         (raw.flags and MotionEvent.FLAG_CANCELED) != 0
 }
 
+@Suppress("LongParameterList")
 internal suspend fun PointerInputScope.guardInkAndEraserInput(
     toolProvider: () -> InkSurfaceTool,
+    stylusOnlyProvider: () -> Boolean,
+    onFingerIgnored: () -> Unit,
     eraseSnapshotProvider: () -> EraseSnapshot,
     strokeCache: DryStrokeCache,
     eraseListener: EraseGestureListener,
@@ -348,6 +383,8 @@ internal suspend fun PointerInputScope.guardInkAndEraserInput(
     )
     val session = PointerGuardSession(
         toolProvider = toolProvider,
+        stylusOnlyProvider = stylusOnlyProvider,
+        onFingerIgnored = onFingerIgnored,
         eraserTracker = eraserTracker,
     )
     awaitPointerEventScope {

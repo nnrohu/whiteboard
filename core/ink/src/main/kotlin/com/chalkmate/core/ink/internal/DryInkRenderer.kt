@@ -18,6 +18,7 @@ import com.chalkmate.core.model.ColorToken
 import com.chalkmate.core.model.Element
 import com.chalkmate.core.model.ElementId
 import com.chalkmate.core.model.Page
+import com.chalkmate.core.model.PageId
 import kotlin.math.ceil
 import kotlin.math.floor
 import android.graphics.Canvas as AndroidCanvas
@@ -86,6 +87,68 @@ internal class DryStrokeCache {
     }
 }
 
+/**
+ * Tracks one-shot dry-page draw notifications per [PageId] so callers learn when the current page
+ * has actually finished drawing without spamming on unrelated frames or leaking stale callbacks.
+ */
+internal class DryPageDrawNotifier(private val post: (Runnable) -> Unit, private val cancel: (Runnable) -> Unit) {
+    private var currentPageId: PageId? = null
+    private var notifiedPageId: PageId? = null
+    private var hasNotified: Boolean = false
+    private var pendingPageId: PageId? = null
+    private var pendingRunnable: Runnable? = null
+    private var disposed: Boolean = false
+
+    fun updatePage(pageId: PageId) {
+        if (currentPageId != pageId) {
+            currentPageId = pageId
+            cancelPending()
+        }
+    }
+
+    fun onPageDrawn(pageId: PageId, callbackProvider: () -> ((PageId?) -> Unit)) {
+        if (!canSchedule(pageId)) return
+        cancelPending()
+        pendingPageId = pageId
+        val runnable = Runnable {
+            pendingRunnable = null
+            val target = pendingPageId
+            pendingPageId = null
+            if (!disposed && target == pageId && currentPageId == pageId) {
+                if (!hasNotified || notifiedPageId != pageId) {
+                    hasNotified = true
+                    notifiedPageId = pageId
+                    callbackProvider().invoke(pageId)
+                }
+            }
+        }
+        pendingRunnable = runnable
+        post(runnable)
+    }
+
+    fun dispose() {
+        disposed = true
+        cancelPending()
+    }
+
+    private fun canSchedule(pageId: PageId): Boolean {
+        val isCurrent = !disposed && currentPageId == pageId
+        val isFresh = !(hasNotified && notifiedPageId == pageId)
+        return isCurrent && isFresh && pendingPageId != pageId
+    }
+
+    private fun cancelPending() {
+        pendingRunnable?.let(cancel)
+        pendingRunnable = null
+        pendingPageId = null
+    }
+}
+
+/**
+ * Draws the page background and every stroke in [strokes].
+ * Returns `true` when the canvas had positive size and all dry strokes (possibly zero for an empty
+ * page) were drawn, or `false` when drawing was deferred because the surface has zero bounds.
+ */
 internal fun DrawScope.drawDryPage(
     palette: InkSurfacePalette,
     strokes: List<Element.Stroke>,
@@ -93,9 +156,9 @@ internal fun DrawScope.drawDryPage(
     strokeCache: DryStrokeCache,
     renderer: CanvasStrokeRenderer,
     saveLayerPaint: Paint,
-) {
+): Boolean {
     drawRect(color = palette.pageColor)
-    if (strokes.isEmpty() || size.width <= 0f || size.height <= 0f) return
+    if (size.width <= 0f || size.height <= 0f) return false
 
     val canvas = drawContext.canvas
     val canvasWidth = size.width
@@ -123,6 +186,7 @@ internal fun DrawScope.drawDryPage(
             )
         }
     }
+    return true
 }
 
 @Suppress("LongParameterList")
