@@ -16,6 +16,7 @@ import com.chalkmate.core.model.PageId
 import com.chalkmate.core.model.UserId
 import com.chalkmate.core.testing.api.FakeDispatcherProvider
 import com.chalkmate.core.testing.api.FakeIdGenerator
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -24,13 +25,18 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.io.File
+import java.io.IOException
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 
@@ -134,6 +140,77 @@ class SettingsStoresTest {
         repo2.updateSettings { it.copy(lastBoardId = null, lastPageId = null) }
         assertEquals(expected.copy(lastBoardId = null, lastPageId = null), repo2.getSettings())
         scope2.coroutineContext[Job]!!.cancelAndJoin()
+    }
+
+    @Test
+    fun `stylusOnly defaults false and round-trips across instances`() = runTest {
+        val file = File(tempDir, "stylus_only.preferences_pb")
+        val dispatchers = FakeDispatcherProvider(testScheduler)
+
+        val scope1 = newStoreScope()
+        val repo1 = DataStoreSessionSettingsRepository(createStore(file, scope1), dispatchers)
+        assertFalse(repo1.getSettings().stylusOnly)
+        assertFalse(repo1.observeSettings().first().stylusOnly)
+
+        repo1.updateSettings { it.withStylusOnly(true) }
+        assertTrue(repo1.getSettings().stylusOnly)
+        assertTrue(repo1.observeSettings().first().stylusOnly)
+        scope1.coroutineContext[Job]!!.cancelAndJoin()
+
+        val scope2 = newStoreScope()
+        val repo2 = DataStoreSessionSettingsRepository(createStore(file, scope2), dispatchers)
+        assertTrue(repo2.getSettings().stylusOnly)
+        assertTrue(repo2.observeSettings().first().stylusOnly)
+
+        repo2.updateSettings { it.withStylusOnly(false) }
+        assertFalse(repo2.getSettings().stylusOnly)
+        assertFalse(repo2.observeSettings().first().stylusOnly)
+        scope2.coroutineContext[Job]!!.cancelAndJoin()
+    }
+
+    @Test
+    fun `session settings emit defaults on DataStore IOException and rethrow other errors`() = runTest {
+        val dispatchers = FakeDispatcherProvider(testScheduler)
+
+        val ioFailingRepo = DataStoreSessionSettingsRepository(
+            failingDataStore(IOException("disk read error")),
+            dispatchers,
+        )
+        assertEquals(SessionSettings(), ioFailingRepo.observeSettings().first())
+        assertEquals(SessionSettings(), ioFailingRepo.getSettings())
+
+        val stateFailingRepo = DataStoreSessionSettingsRepository(
+            failingDataStore(IllegalStateException("unexpected failure")),
+            dispatchers,
+        )
+        assertEquals(
+            "unexpected failure",
+            assertFailsWith<IllegalStateException> { stateFailingRepo.observeSettings().first() }.message,
+        )
+        assertEquals(
+            "unexpected failure",
+            assertFailsWith<IllegalStateException> { stateFailingRepo.getSettings() }.message,
+        )
+
+        val cancelledRepo = DataStoreSessionSettingsRepository(
+            failingDataStore(CancellationException("cancelled")),
+            dispatchers,
+        )
+        assertEquals(
+            "cancelled",
+            assertFailsWith<CancellationException> { cancelledRepo.observeSettings().first() }.message,
+        )
+        assertEquals(
+            "cancelled",
+            assertFailsWith<CancellationException> { cancelledRepo.getSettings() }.message,
+        )
+    }
+
+    private fun failingDataStore(error: Throwable): DataStore<Preferences> = object : DataStore<Preferences> {
+        override val data: Flow<Preferences> = flow { throw error }
+
+        override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences =
+            error("updateData should not be called")
     }
 
     private fun newStoreScope(): CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)

@@ -3,6 +3,7 @@ package com.chalkmate.core.data.repository
 import com.chalkmate.core.data.room.CanvasOpDao
 import com.chalkmate.core.data.room.CanvasOpEntity
 import com.chalkmate.core.domain.api.BoardReader
+import com.chalkmate.core.domain.api.CorruptOpLogException
 import com.chalkmate.core.domain.api.DispatcherProvider
 import com.chalkmate.core.domain.api.InvalidCanvasOpException
 import com.chalkmate.core.domain.api.OpLogReader
@@ -24,6 +25,8 @@ import kotlinx.coroutines.withContext
  *
  * Every write validates ADR 0006 `revertsOpId`, inverse payloads, author parity, and ID reuse
  * against the committed log inside an atomic transaction before committing new JSON rows.
+ * Any stored row that fails decoding raises [CorruptOpLogException] on reads and blocks writes to
+ * that board (`Q5`).
  */
 internal class RoomBoardRepository(
     private val dao: CanvasOpDao,
@@ -47,12 +50,12 @@ internal class RoomBoardRepository(
     }
 
     override fun observeOps(boardId: BoardId): Flow<List<CanvasOp>> = dao.observeByBoardId(boardId.value)
-        .map { rows -> rows.map { CanvasOpJson.decodeOp(it.payloadJson) } }
+        .map { rows -> rows.map { decodeEntity(boardId, it) } }
         .flowOn(dispatchers.io)
         .distinctUntilChanged()
 
     override suspend fun getOps(boardId: BoardId): List<CanvasOp> = withContext(dispatchers.io) {
-        dao.getByBoardId(boardId.value).map { CanvasOpJson.decodeOp(it.payloadJson) }
+        dao.getByBoardId(boardId.value).map { decodeEntity(boardId, it) }
     }
 
     override suspend fun append(op: CanvasOp) {
@@ -69,7 +72,9 @@ internal class RoomBoardRepository(
 
         withContext(dispatchers.io) {
             transactions.runInTransaction {
-                val existing = dao.getByBoardId(boardId.value).map { CanvasOpJson.decodeOp(it.payloadJson) }
+                // Decode existing rows before the InvalidCanvasOpException block so corrupt rows
+                // always surface as CorruptOpLogException and abort the write (Q5).
+                val existing = dao.getByBoardId(boardId.value).map { decodeEntity(boardId, it) }
                 try {
                     UndoRedoHistory.validateAppendAll(boardId, existing, ops)
                 } catch (e: IllegalArgumentException) {
@@ -85,5 +90,17 @@ internal class RoomBoardRepository(
                 dao.insertAll(entities)
             }
         }
+    }
+
+    private fun decodeEntity(boardId: BoardId, entity: CanvasOpEntity): CanvasOp = try {
+        CanvasOpJson.decodeOp(entity.payloadJson)
+    } catch (e: IllegalArgumentException) {
+        // kotlinx.serialization.SerializationException subclasses IllegalArgumentException, so this
+        // covers malformed JSON, schema violations, and core:model init validation failures.
+        throw CorruptOpLogException(
+            boardId = boardId,
+            message = "Failed to decode op row seq=${entity.seq} opId=${entity.opId} for board ${boardId.value}",
+            cause = e,
+        )
     }
 }
