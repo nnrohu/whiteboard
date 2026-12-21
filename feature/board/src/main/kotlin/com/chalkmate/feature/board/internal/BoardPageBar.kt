@@ -53,6 +53,8 @@ internal fun BoardPageBar(
     onAddPage: () -> Unit,
     onDeletePage: () -> Unit,
     modifier: Modifier = Modifier,
+    showAllBoardsButton: Boolean = false,
+    onAllBoardsClick: () -> Unit = {},
 ) {
     val groupModifier = modifier.semantics {
         isTraversalGroup = true
@@ -66,6 +68,8 @@ internal fun BoardPageBar(
             onNextPage = onNextPage,
             onAddPage = onAddPage,
             onDeletePage = onDeletePage,
+            showAllBoardsButton = showAllBoardsButton,
+            onAllBoardsClick = onAllBoardsClick,
             modifier = groupModifier,
         )
 
@@ -75,6 +79,8 @@ internal fun BoardPageBar(
             onNextPage = onNextPage,
             onAddPage = onAddPage,
             onDeletePage = onDeletePage,
+            showAllBoardsButton = showAllBoardsButton,
+            onAllBoardsClick = onAllBoardsClick,
             modifier = groupModifier,
         )
 
@@ -89,6 +95,23 @@ internal fun BoardPageBar(
     }
 }
 
+@Composable
+internal fun AllBoardsIconButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val targetMin = dimensionResource(R.dimen.board_touch_target_min)
+    val iconSize = dimensionResource(R.dimen.board_tool_icon_size)
+    IconButton(
+        onClick = onClick,
+        modifier = modifier.sizeIn(minWidth = targetMin, minHeight = targetMin),
+    ) {
+        Icon(
+            imageVector = BoardIcons.AllBoards,
+            contentDescription = stringResource(R.string.board_action_all_boards),
+            tint = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.size(iconSize),
+        )
+    }
+}
+
 @Suppress("LongParameterList")
 @Composable
 private fun TopPageBar(
@@ -97,6 +120,8 @@ private fun TopPageBar(
     onNextPage: () -> Unit,
     onAddPage: () -> Unit,
     onDeletePage: () -> Unit,
+    showAllBoardsButton: Boolean,
+    onAllBoardsClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val barSurface = ChalkmateTheme.colors.board.toolbarSurface
@@ -118,6 +143,12 @@ private fun TopPageBar(
                 .padding(horizontal = barPadding, vertical = itemSpacing),
             contentAlignment = Alignment.Center,
         ) {
+            if (showAllBoardsButton) {
+                AllBoardsIconButton(
+                    onClick = onAllBoardsClick,
+                    modifier = Modifier.align(Alignment.CenterStart),
+                )
+            }
             Row(
                 horizontalArrangement = Arrangement.spacedBy(itemSpacing, Alignment.CenterHorizontally),
                 verticalAlignment = Alignment.CenterVertically,
@@ -153,6 +184,8 @@ private fun BelowPagePillBar(
     onNextPage: () -> Unit,
     onAddPage: () -> Unit,
     onDeletePage: () -> Unit,
+    showAllBoardsButton: Boolean,
+    onAllBoardsClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = ChalkmateTheme.colors
@@ -167,6 +200,51 @@ private fun BelowPagePillBar(
         shape = RoundedCornerShape(cornerRadius),
         border = BorderStroke(borderStroke, MaterialTheme.colorScheme.outlineVariant),
     ) {
+        BelowPagePillContent(
+            uiState = uiState,
+            barPadding = barPadding,
+            itemSpacing = itemSpacing,
+            showAllBoardsButton = showAllBoardsButton,
+            onAllBoardsClick = onAllBoardsClick,
+            onPreviousPage = onPreviousPage,
+            onNextPage = onNextPage,
+            onAddPage = onAddPage,
+            onDeletePage = onDeletePage,
+        )
+    }
+}
+
+@Suppress("LongParameterList")
+@Composable
+private fun BelowPagePillContent(
+    uiState: BoardUiState,
+    barPadding: androidx.compose.ui.unit.Dp,
+    itemSpacing: androidx.compose.ui.unit.Dp,
+    showAllBoardsButton: Boolean,
+    onAllBoardsClick: () -> Unit,
+    onPreviousPage: () -> Unit,
+    onNextPage: () -> Unit,
+    onAddPage: () -> Unit,
+    onDeletePage: () -> Unit,
+) {
+    if (showAllBoardsButton) {
+        Column(
+            modifier = Modifier.padding(horizontal = barPadding, vertical = itemSpacing),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(itemSpacing),
+        ) {
+            if (uiState.pageCount > 0) {
+                PageCounterText(pageNumber = uiState.pageNumber, pageCount = uiState.pageCount)
+            }
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(itemSpacing, Alignment.CenterHorizontally),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                AllBoardsIconButton(onClick = onAllBoardsClick)
+                PageBarControls(uiState, onPreviousPage, onNextPage, onAddPage, onDeletePage, pageCounter = null)
+            }
+        }
+    } else {
         Row(
             modifier = Modifier.padding(horizontal = barPadding, vertical = itemSpacing),
             horizontalArrangement = Arrangement.spacedBy(itemSpacing, Alignment.CenterHorizontally),
@@ -179,11 +257,7 @@ private fun BelowPagePillBar(
                 onAddPage = onAddPage,
                 onDeletePage = onDeletePage,
                 pageCounter = {
-                    PageCounterText(
-                        pageNumber = uiState.pageNumber,
-                        pageCount = uiState.pageCount,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
+                    PageCounterText(uiState.pageNumber, uiState.pageCount, Modifier.weight(1f, fill = false))
                 },
             )
         }
@@ -253,7 +327,7 @@ private fun PageBarControls(
     onNextPage: () -> Unit,
     onAddPage: () -> Unit,
     onDeletePage: () -> Unit,
-    pageCounter: @Composable () -> Unit,
+    pageCounter: (@Composable () -> Unit)?,
 ) {
     val targetMin = dimensionResource(R.dimen.board_touch_target_min)
     val iconSize = dimensionResource(R.dimen.board_tool_icon_size)
@@ -276,7 +350,7 @@ private fun PageBarControls(
         )
     }
 
-    if (hasPages) {
+    if (hasPages && pageCounter != null) {
         pageCounter()
     }
 

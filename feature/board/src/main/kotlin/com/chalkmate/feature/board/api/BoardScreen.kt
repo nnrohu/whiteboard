@@ -39,6 +39,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.chalkmate.core.designsystem.ChalkmateTheme
 import com.chalkmate.core.domain.api.DrawingTool
+import com.chalkmate.core.model.BoardId
 import com.chalkmate.core.model.ColorToken
 import com.chalkmate.core.model.Element
 import com.chalkmate.core.model.ElementId
@@ -53,12 +54,19 @@ import com.chalkmate.feature.board.internal.BoardToolbar
 import com.chalkmate.feature.board.internal.LayoutSpacingPx
 import com.chalkmate.feature.board.internal.PageBarPlacement
 import com.chalkmate.feature.board.internal.SafeEdgeInsetsPx
+import com.chalkmate.feature.board.internal.ToolbarPlacement
 import com.chalkmate.feature.board.internal.measureAndPositionBoardFrame
 
 private const val TRAVERSAL_INDEX_PAGE_AREA = 2f
 private const val CHILD_INDEX_PAGE_BAR = 0
 private const val CHILD_INDEX_TOOLBAR = 1
 private const val CHILD_INDEX_PAGE = 2
+
+/**
+ * Default palette version folded into revision-keyed saved page images (`F6`), matching `core:ink`
+ * without adding a module dependency (`ADR 0007`).
+ */
+const val DEFAULT_BOARD_PALETTE_VERSION: String = "1"
 
 /**
  * Theme-resolved snapshot and callbacks passed into the [BoardScreen] page drawing slot (`ADR 0007`).
@@ -77,6 +85,10 @@ data class BoardPageSlotState(
     val stylusOnly: Boolean = false,
     val onFingerIgnored: () -> Unit = {},
     val onDryPageDrawn: (PageId?) -> Unit = {},
+    val boardId: BoardId? = null,
+    val pageRevision: Long? = null,
+    val strokesLoaded: Boolean = true,
+    val paletteVersion: String = DEFAULT_BOARD_PALETTE_VERSION,
 )
 
 /**
@@ -86,6 +98,7 @@ data class BoardPageSlotState(
 fun BoardRoute(
     modifier: Modifier = Modifier,
     viewModel: BoardViewModel = hiltViewModel(),
+    onAllBoardsClick: () -> Unit = {},
     pageContent: @Composable (BoardPageSlotState) -> Unit,
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -106,13 +119,14 @@ fun BoardRoute(
         onStylusOnlyFingerIgnored = viewModel::onStylusOnlyFingerIgnored,
         onStylusOnlyHintDismissed = viewModel::onStylusOnlyHintDismissed,
         onDeletedPageAnnouncementShown = viewModel::onDeletedPageAnnouncementShown,
+        onAllBoardsClick = onAllBoardsClick,
         pageContent = pageContent,
     )
 }
 
 /**
  * Adaptive, stateless whiteboard screen hosting the toolbar, colour palette, page bar, and a
- * 16:9 clipped page slot for the Jetpack Ink surface (`S1-18`, `S2-12`, `ADR 0007`).
+ * 16:9 clipped page slot for the Jetpack Ink surface (`S1-18`, `S2-12`, `S3-10`, `ADR 0007`).
  */
 @Suppress("LongParameterList")
 @Composable
@@ -133,6 +147,7 @@ fun BoardScreen(
     onStylusOnlyFingerIgnored: () -> Unit = {},
     onStylusOnlyHintDismissed: () -> Unit = {},
     onDeletedPageAnnouncementShown: () -> Unit = {},
+    onAllBoardsClick: () -> Unit = {},
     pageContent: @Composable (BoardPageSlotState) -> Unit,
 ) {
     val onDryPageDrawn = rememberBoardReadyReporter(uiState = uiState)
@@ -158,6 +173,7 @@ fun BoardScreen(
         onToggleStylusOnly = onToggleStylusOnly,
         onStylusOnlyHintDismissed = onStylusOnlyHintDismissed,
         onDeletedPageAnnouncementShown = onDeletedPageAnnouncementShown,
+        onAllBoardsClick = onAllBoardsClick,
         pageContent = pageContent,
     )
 }
@@ -179,6 +195,7 @@ private fun BoardScreenFrame(
     onToggleStylusOnly: () -> Unit,
     onStylusOnlyHintDismissed: () -> Unit,
     onDeletedPageAnnouncementShown: () -> Unit,
+    onAllBoardsClick: () -> Unit,
     pageContent: @Composable (BoardPageSlotState) -> Unit,
 ) {
     val colors = ChalkmateTheme.colors
@@ -196,6 +213,7 @@ private fun BoardScreenFrame(
             horizontalSafeInsets = safeInsets.start + safeInsets.end,
             verticalSafeInsets = safeInsets.top + safeInsets.bottom,
         )
+        val showAllBoardsInToolbar = layoutConfig.toolbarPlacement == ToolbarPlacement.START_COLUMN
 
         BoardScreenLayout(
             layoutConfig = layoutConfig,
@@ -208,6 +226,8 @@ private fun BoardScreenFrame(
                     onNextPage = onNextPage,
                     onAddPage = onAddPage,
                     onDeletePage = onDeletePage,
+                    showAllBoardsButton = !showAllBoardsInToolbar,
+                    onAllBoardsClick = onAllBoardsClick,
                 )
             },
             toolbar = {
@@ -221,6 +241,8 @@ private fun BoardScreenFrame(
                     onToggleStylusOnly = onToggleStylusOnly,
                     onUndo = onUndo,
                     onRedo = onRedo,
+                    showAllBoardsButton = showAllBoardsInToolbar,
+                    onAllBoardsClick = onAllBoardsClick,
                 )
             },
             page = {
@@ -241,9 +263,9 @@ private fun BoardScreenFrame(
 @Composable
 private fun rememberBoardReadyReporter(uiState: BoardUiState): (PageId?) -> Unit {
     var drawnPageId by remember { mutableStateOf<PageId?>(null) }
-    val currentPageId = uiState.currentPage?.id
-    LaunchedEffect(currentPageId) {
-        if (drawnPageId != currentPageId) {
+    val activePageId = uiState.activePageId
+    LaunchedEffect(activePageId) {
+        if (drawnPageId != activePageId) {
             drawnPageId = null
         }
     }
@@ -261,7 +283,7 @@ private fun rememberBoardPageSlotState(
 ): BoardPageSlotState {
     val colors = ChalkmateTheme.colors
     return BoardPageSlotState(
-        pageId = uiState.currentPage?.id,
+        pageId = uiState.activePageId,
         strokes = uiState.currentStrokes,
         pageColor = colors.board.page,
         isDarkTheme = colors.isDark,
@@ -273,6 +295,10 @@ private fun rememberBoardPageSlotState(
         stylusOnly = uiState.stylusOnly,
         onFingerIgnored = onFingerIgnored,
         onDryPageDrawn = onDryPageDrawn,
+        boardId = uiState.boardId,
+        pageRevision = uiState.pageRevision,
+        strokesLoaded = uiState.strokesLoaded,
+        paletteVersion = DEFAULT_BOARD_PALETTE_VERSION,
     )
 }
 
@@ -382,8 +408,9 @@ private fun BoardPageSurfaceFrame(
 
 @Composable
 private fun ReportBoardReadyWhenDrawn(uiState: BoardUiState, drawnPageId: PageId?) {
+    val targetPageId = uiState.activePageId
     val ready = uiState.isCorrupt ||
-        (uiState.isReady && uiState.currentPage != null && drawnPageId == uiState.currentPage.id)
+        (targetPageId != null && drawnPageId == targetPageId && (uiState.isReady || uiState.pageRevision != null))
     val isReadyState = remember { mutableStateOf(ready) }
     SideEffect {
         if (isReadyState.value != ready) {
