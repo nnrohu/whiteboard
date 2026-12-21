@@ -12,6 +12,10 @@ import com.chalkmate.core.model.Element
 import com.chalkmate.core.model.Page
 import com.chalkmate.core.model.PageId
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
@@ -25,7 +29,6 @@ import android.graphics.Matrix as AndroidMatrix
  * flicker-free wet-to-dry handoff on small/empty pages while keeping large boards off-thread.
  */
 internal const val MAX_SYNC_STROKES: Int = 4
-private const val CANCEL_CHECK_STRIDE: Int = 16
 
 internal data class DryPageCacheKey(
     val pageId: PageId,
@@ -98,7 +101,12 @@ private fun strokeEqualsFast(a: Element.Stroke, b: Element.Stroke): Boolean = a 
  * written solely inside [stagingMutex] on the background stroke-build dispatcher, then swapped
  * into `activeBitmap` back on the main thread so the two threads never touch the same bitmap.
  */
-internal class DryPageBitmapCache(private val strokeCache: DryStrokeCache) {
+internal class DryPageBitmapCache(
+    private val strokeCache: DryStrokeCache,
+    private val diskCache: DryPageDiskCache? = null,
+    private val diskWriteDispatcher: CoroutineDispatcher = Dispatchers.IO,
+) {
+    private val persistScope = CoroutineScope(SupervisorJob() + diskWriteDispatcher)
     private val stagingMutex = Mutex()
     private val stagingSaveLayerPaint = Paint()
     private var stagingRenderer: CanvasStrokeRenderer? = null
@@ -203,6 +211,39 @@ internal class DryPageBitmapCache(private val strokeCache: DryStrokeCache) {
             recycleStagingIfDisposedLocked()
             return@withLock false
         }
+        val activeDiskCache = diskCache?.takeIf { strokes.size >= DISK_CACHE_MIN_STROKES }
+        val fingerprint = activeDiskCache?.let { computeDryPageFingerprint(targetKey, strokes) }
+        val cached = activeDiskCache?.let {
+            withContext(diskWriteDispatcher) {
+                it.load(checkNotNull(fingerprint), targetKey.widthPx, targetKey.heightPx)
+            }
+        }
+        when {
+            disposed -> {
+                cached?.recycleIfLive()
+                recycleStagingIfDisposedLocked()
+                false
+            }
+
+            cached != null -> {
+                if (stagingBitmap !== cached) stagingBitmap?.recycleIfLive()
+                stagingBitmap = cached
+                stagingKey = targetKey
+                stagingStrokes = strokes
+                true
+            }
+
+            else -> renderStagingLocked(targetKey, strokes, pageToCanvasMatrix, activeDiskCache, fingerprint)
+        }
+    }
+
+    private suspend fun renderStagingLocked(
+        targetKey: DryPageCacheKey,
+        strokes: List<Element.Stroke>,
+        pageToCanvasMatrix: AndroidMatrix,
+        activeDiskCache: DryPageDiskCache?,
+        fingerprint: String?,
+    ): Boolean {
         val bitmap = obtainBitmap(stagingBitmap, targetKey.widthPx, targetKey.heightPx)
         stagingBitmap = bitmap
         stagingKey = null
@@ -213,29 +254,23 @@ internal class DryPageBitmapCache(private val strokeCache: DryStrokeCache) {
         val composeCanvas = Canvas(bitmap.asImageBitmap())
         val newlyBuilt = ArrayList<BuiltDryStroke>()
         try {
-            val canvasWidth = targetKey.widthPx.toFloat()
-            val canvasHeight = targetKey.heightPx.toFloat()
-            for (i in strokes.indices) {
-                if (i % CANCEL_CHECK_STRIDE == 0) currentCoroutineContext().ensureActive()
-                val stroke = strokes[i]
-                val colorArgb = targetKey.palette.resolveStrokeArgb(stroke.brush.color, stroke.brush.family)
-                val (inkStroke, changed) = strokeCache.resolveForBatch(stroke, colorArgb)
-                if (changed) newlyBuilt += BuiltDryStroke(stroke, colorArgb, inkStroke)
-                drawSingleDryStroke(
-                    canvas = composeCanvas,
-                    family = stroke.brush.family,
-                    inkStroke = inkStroke,
-                    isDarkTheme = targetKey.palette.isDarkTheme,
-                    canvasWidth = canvasWidth,
-                    canvasHeight = canvasHeight,
-                    pageToCanvasMatrix = pageToCanvasMatrix,
-                    renderer = renderer,
-                    saveLayerPaint = stagingSaveLayerPaint,
-                )
-            }
+            buildAndRasterizeStrokes(
+                composeCanvas = composeCanvas,
+                targetKey = targetKey,
+                strokes = strokes,
+                strokeCache = strokeCache,
+                newlyBuilt = newlyBuilt,
+                pageToCanvasMatrix = pageToCanvasMatrix,
+                renderer = renderer,
+                saveLayerPaint = stagingSaveLayerPaint,
+            )
+            currentCoroutineContext().ensureActive()
             stagingKey = targetKey
             stagingStrokes = strokes
-            true
+            if (!disposed && activeDiskCache != null && fingerprint != null) {
+                launchPersistAsync(persistScope, activeDiskCache, fingerprint, bitmap)
+            }
+            return true
         } finally {
             strokeCache.seedAll(newlyBuilt)
             recycleStagingIfDisposedLocked()
@@ -274,6 +309,7 @@ internal class DryPageBitmapCache(private val strokeCache: DryStrokeCache) {
 
     fun dispose() {
         disposed = true
+        persistScope.cancel()
         activeBitmap?.let { if (!it.isRecycled) it.recycle() }
         activeBitmap = null
         activeKey = null
@@ -298,6 +334,10 @@ internal class DryPageBitmapCache(private val strokeCache: DryStrokeCache) {
 }
 
 private fun liveBitmapOrNull(bitmap: Bitmap?): Bitmap? = bitmap?.takeUnless { it.isRecycled }
+
+private fun Bitmap.recycleIfLive() {
+    if (!isRecycled) recycle()
+}
 
 private fun obtainBitmap(existing: Bitmap?, widthPx: Int, heightPx: Int): Bitmap {
     val reusable = liveBitmapOrNull(existing)

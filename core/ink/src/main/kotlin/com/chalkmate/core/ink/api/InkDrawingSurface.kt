@@ -26,6 +26,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.MeasurePolicy
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntSize
@@ -33,6 +34,7 @@ import androidx.ink.authoring.compose.InProgressStrokes
 import androidx.ink.rendering.android.canvas.CanvasStrokeRenderer
 import com.chalkmate.core.ink.internal.DryPageBitmapCache
 import com.chalkmate.core.ink.internal.DryPageCacheKey
+import com.chalkmate.core.ink.internal.DryPageDiskCache
 import com.chalkmate.core.ink.internal.DryPageDrawNotifier
 import com.chalkmate.core.ink.internal.DryStrokeCache
 import com.chalkmate.core.ink.internal.EraseGestureListener
@@ -135,13 +137,10 @@ fun InkDrawingSurface(
     onDryPageDrawn: (PageId?) -> Unit = {},
     strokeBuildDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) {
-    val holder = remember { InkSurfaceStateHolder() }
+    val holder = rememberInkSurfaceHolder()
     val hostView = LocalView.current
     val drawNotifier = remember(hostView) {
         DryPageDrawNotifier(post = hostView::post, cancel = hostView::removeCallbacks)
-    }
-    DisposableEffect(holder) {
-        onDispose { holder.pageBitmapCache.dispose() }
     }
     DisposableEffect(drawNotifier) {
         onDispose { drawNotifier.dispose() }
@@ -195,6 +194,18 @@ fun InkDrawingSurface(
         layerRevision = layerRevision,
         modifier = modifier,
     )
+}
+
+@Composable
+private fun rememberInkSurfaceHolder(): InkSurfaceStateHolder {
+    val context = LocalContext.current
+    val cacheDir = remember(context) { context.cacheDir }
+    val diskCache = remember(cacheDir) { DryPageDiskCache(cacheDir) }
+    val holder = remember(diskCache) { InkSurfaceStateHolder(diskCache = diskCache) }
+    DisposableEffect(holder) {
+        onDispose { holder.pageBitmapCache.dispose() }
+    }
+    return holder
 }
 
 @Suppress("LongParameterList")
@@ -388,10 +399,10 @@ private class SurfaceEraseListener(
     override fun onCancelled() = holder.handoff.eraseCancelled()
 }
 
-internal class InkSurfaceStateHolder {
+internal class InkSurfaceStateHolder(diskCache: DryPageDiskCache? = null) {
     val renderer: CanvasStrokeRenderer = CanvasStrokeRenderer.create()
     val strokeCache: DryStrokeCache = DryStrokeCache()
-    val pageBitmapCache: DryPageBitmapCache = DryPageBitmapCache(strokeCache)
+    val pageBitmapCache: DryPageBitmapCache = DryPageBitmapCache(strokeCache, diskCache = diskCache)
     val saveLayerPaint: Paint = Paint()
     val handoff: StrokeHandoff = StrokeHandoff(timeoutMs = HANDOFF_TIMEOUT_MS)
     var eraseEpoch: Int = 0
