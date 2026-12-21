@@ -18,6 +18,7 @@ object BoardReducer {
         private val pageOrder = mutableListOf<PageId>()
         private val activePageMeta = hashMapOf<PageId, Pair<PageBackground, String?>>()
         private val elementsByPage = hashMapOf<PageId, LinkedHashMap<ElementId, Element?>>()
+        private val activeElementCounts = hashMapOf<PageId, Int>()
 
         /** Applies one [op] in log order atomically after validating board, op, page, and element invariants. */
         fun apply(op: CanvasOp) {
@@ -49,6 +50,15 @@ object BoardReducer {
             return elementsByPage[pageId]?.get(elementId)
         }
 
+        /** Read-only view of op IDs already applied to this session. */
+        internal val appliedOpIds: Set<OpId> get() = seenOpIds
+
+        /** Number of currently active pages on this board. */
+        internal val pageCount: Int get() = pageOrder.size
+
+        /** Returns the number of currently active elements on [pageId], or `0` if absent. */
+        internal fun activeElementCount(pageId: PageId): Int = activeElementCounts[pageId] ?: 0
+
         /** Returns an immutable [Board] snapshot reflecting every op applied so far. */
         fun snapshot(): Board = Board(
             id = boardId,
@@ -69,6 +79,7 @@ object BoardReducer {
             pageOrder.add(op.page.index, op.pageId)
             activePageMeta[op.pageId] = op.page.background to op.page.title
             elementsByPage.getOrPut(op.pageId) { linkedMapOf() }
+            activeElementCounts[op.pageId] = 0
         }
 
         private fun applyRemovePage(op: CanvasOp.RemovePage) {
@@ -77,6 +88,7 @@ object BoardReducer {
             }
             pageOrder.remove(op.pageId)
             activePageMeta.remove(op.pageId)
+            activeElementCounts.remove(op.pageId)
             elementsByPage[op.pageId]?.entries?.forEach { it.setValue(null) }
         }
 
@@ -86,6 +98,7 @@ object BoardReducer {
                 "Element ${op.element.id.value} already exists on page ${op.pageId.value}"
             }
             slots[op.element.id] = op.element
+            activeElementCounts[op.pageId] = (activeElementCounts[op.pageId] ?: 0) + 1
         }
 
         private fun applyRemoveElement(op: CanvasOp.RemoveElement) {
@@ -94,6 +107,7 @@ object BoardReducer {
                 "Element ${op.elementId.value} does not exist on page ${op.pageId.value}"
             }
             slots[op.elementId] = null
+            activeElementCounts[op.pageId] = (activeElementCounts[op.pageId] ?: 1) - 1
         }
 
         private fun applyUpdateElement(op: CanvasOp.UpdateElement) {

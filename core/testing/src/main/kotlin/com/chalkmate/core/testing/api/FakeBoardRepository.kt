@@ -23,15 +23,15 @@ import kotlinx.coroutines.flow.onStart
  * Appended ops are immediately visible through [observeOps]/[getOps] and projected into
  * [observeBoard]/[getBoard].
  *
- * By default the fake behaves like the Room writer: every op goes through
- * [UndoRedoHistory.validateAppend] (failing with [InvalidCanvasOpException]) and boards are built
- * with [BoardReducer], so a test cannot pass with an op the device would reject. Pass a custom
- * [validator] or [projector] only to test behaviour the real rules forbid.
+ * By default the fake behaves like the Room writer: every batch goes through
+ * [UndoRedoHistory.validateAppendAll] (failing with [InvalidCanvasOpException]) and boards are
+ * built with [BoardReducer], so a test cannot pass with an op or group the device would reject.
+ * Pass a custom [validator] or [projector] only to test behaviour the real rules forbid.
  */
 @Suppress("TooManyFunctions") // Implements 3 domain interfaces (7 overrides) plus test hooks.
 class FakeBoardRepository(
     initialOps: List<CanvasOp> = emptyList(),
-    private val validator: (existing: List<CanvasOp>, op: CanvasOp) -> Unit = ::strictValidator,
+    private val validator: (existing: List<CanvasOp>, op: CanvasOp) -> Unit = DEFAULT_STRICT_VALIDATOR,
     private val projector: (BoardId, List<CanvasOp>) -> Board? = BoardReducer::reduce,
 ) : BoardReader,
     OpLogReader,
@@ -178,16 +178,38 @@ private fun validateAndAppend(
     throwIfFailureReached(failAfterOps, processed = 0)
     val knownOpIds = existing.mapTo(HashSet()) { it.opId }
     val accumulated = existing.toMutableList()
-    incoming.forEachIndexed { index, op ->
-        if (!knownOpIds.add(op.opId)) {
-            throw InvalidCanvasOpException("Duplicate opId: ${op.opId.value}")
+    if (validator === DEFAULT_STRICT_VALIDATOR && incoming.isNotEmpty()) {
+        validateStrictBatch(existing, incoming, knownOpIds)
+        accumulated.addAll(incoming)
+    } else {
+        incoming.forEachIndexed { index, op ->
+            if (!knownOpIds.add(op.opId)) {
+                throw InvalidCanvasOpException("Duplicate opId: ${op.opId.value}")
+            }
+            validator(accumulated, op)
+            accumulated.add(op)
+            throwIfFailureReached(failAfterOps, processed = index + 1)
         }
-        validator(accumulated, op)
-        accumulated.add(op)
-        throwIfFailureReached(failAfterOps, processed = index + 1)
     }
     failAfterOps?.let { throw it.second }
     return accumulated
+}
+
+private fun validateStrictBatch(
+    existing: List<CanvasOp>,
+    incoming: List<CanvasOp>,
+    knownOpIds: MutableSet<com.chalkmate.core.model.OpId>,
+) {
+    incoming.forEach { op ->
+        if (!knownOpIds.add(op.opId)) {
+            throw InvalidCanvasOpException("Duplicate opId: ${op.opId.value}")
+        }
+    }
+    try {
+        UndoRedoHistory.validateAppendAll(incoming.first().boardId, existing, incoming)
+    } catch (e: IllegalArgumentException) {
+        throw InvalidCanvasOpException(e.message ?: "Invalid CanvasOp", e)
+    }
 }
 
 private fun throwIfFailureReached(failAfterOps: Pair<Int, Throwable>?, processed: Int) {
@@ -200,6 +222,8 @@ private fun throwIfFailureReached(failAfterOps: Pair<Int, Throwable>?, processed
  * Default validator: the same ADR 0006 rules the Room writer enforces, failing with
  * [InvalidCanvasOpException] exactly as the production [OpLogWriter] does.
  */
+private val DEFAULT_STRICT_VALIDATOR: (existing: List<CanvasOp>, op: CanvasOp) -> Unit = ::strictValidator
+
 private fun strictValidator(existing: List<CanvasOp>, op: CanvasOp) {
     try {
         UndoRedoHistory.validateAppend(op.boardId, existing, op)

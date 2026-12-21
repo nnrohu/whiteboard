@@ -3,9 +3,9 @@ package com.chalkmate.core.model
 import kotlin.time.Instant
 
 /**
- * Reconstructs two-stack undo/redo history from an append-only [CanvasOp] log and validates
- * incoming ops (`revertsOpId`, exact inverse payloads, teacher author parity, and ID reuse)
- * according to ADR 0006.
+ * Reconstructs two-stack undo/redo group history from an append-only [CanvasOp] log and validates
+ * incoming ops and groups (`groupId`, `revertsOpId`, exact inverse payloads, teacher author parity,
+ * ID reuse, and empty-page `remove_page`) according to ADR 0008.
  */
 object UndoRedoHistory {
     /** Replays [ops] from an empty board and returns the reconstructed [Snapshot]. */
@@ -18,30 +18,82 @@ object UndoRedoHistory {
     }
 
     /**
-     * Validates appending [incoming] sequentially after [existing] on [boardId], throwing
-     * [IllegalArgumentException] on the first invalid op.
+     * Validates appending [incoming] atomically after [existing] on [boardId] on exact ADR 0008
+     * group boundaries, throwing [IllegalArgumentException] on the first violated rule.
      */
     fun validateAppendAll(boardId: BoardId, existing: List<CanvasOp>, incoming: List<CanvasOp>) {
         if (incoming.isEmpty()) return
         Session(boardId).apply {
             existing.forEach(::apply)
+            flushPendingGroup()
             incoming.forEach(::apply)
+            flushPendingGroup()
         }
     }
 
-    /** Reconstructed undo/redo stacks alongside the reduced [board] state. */
-    data class Snapshot(val board: Board, val undoStack: List<PendingOp>, val redoStack: List<PendingOp>) {
-        val canUndo: Boolean get() = undoStack.isNotEmpty()
-        val canRedo: Boolean get() = redoStack.isNotEmpty()
-        val nextUndo: PendingOp? get() = undoStack.lastOrNull()
-        val nextRedo: PendingOp? get() = redoStack.lastOrNull()
+    /** Reconstructed undo/redo group stacks alongside the reduced [board] state. */
+    data class Snapshot(val board: Board, val undoGroups: List<PendingGroup>, val redoGroups: List<PendingGroup>) {
+        val canUndo: Boolean get() = undoGroups.isNotEmpty()
+        val canRedo: Boolean get() = redoGroups.isNotEmpty()
+        val nextUndoGroup: PendingGroup? get() = undoGroups.lastOrNull()
+        val nextRedoGroup: PendingGroup? get() = redoGroups.lastOrNull()
+
+        /** Compatibility view flattening [undoGroups] in log order; `S2-10` migrates callers to [undoGroups]. */
+        val undoStack: List<PendingOp> get() = undoGroups.flatMap { it.ops }
+
+        /** Compatibility view flattening [redoGroups] in log order; `S2-10` migrates callers to [redoGroups]. */
+        val redoStack: List<PendingOp> get() = redoGroups.flatMap { it.ops }
+
+        /** Compatibility view returning the top undo group's last op; `S2-10` migrates callers to [nextUndoGroup]. */
+        val nextUndo: PendingOp? get() = nextUndoGroup?.topOp
+
+        /** Compatibility view returning the top redo group's last op; `S2-10` migrates callers to [nextRedoGroup]. */
+        val nextRedo: PendingOp? get() = nextRedoGroup?.topOp
     }
 
-    /** One stack entry paired with the exact inverse template needed to revert [revertedOp]. */
+    /** One ADR 0008 stack entry holding the ops of a gesture or undo/redo step in log order. */
+    class PendingGroup internal constructor(val ops: List<PendingOp>) {
+        init {
+            require(ops.isNotEmpty()) { "PendingGroup must contain at least one op" }
+        }
+
+        val groupId: GroupId? get() = ops.first().revertedOp.groupId
+        val size: Int get() = ops.size
+        val boardId: BoardId get() = ops.first().revertedOp.boardId
+        val pageId: PageId get() = ops.first().revertedOp.pageId
+        val author: Author get() = ops.first().revertedOp.author
+        val topOp: PendingOp get() = ops.last()
+
+        /**
+         * Builds the schema-valid inverse ops in reverse log order (`ADR 0008`).
+         * Single-op groups emit `groupId = null` (`1.0`); multi-op groups require a non-null [groupId] (`1.1`).
+         */
+        fun toCanvasOps(groupId: GroupId?, nextOpId: () -> OpId, createdAt: Instant): List<CanvasOp> {
+            val effectiveGroupId = if (ops.size > 1) {
+                requireNotNull(groupId) { "Multi-op PendingGroup (size=${ops.size}) requires a non-null groupId" }
+            } else {
+                null
+            }
+            return ops.asReversed().map { pending ->
+                pending.toCanvasOp(opId = nextOpId(), createdAt = createdAt, groupId = effectiveGroupId)
+            }
+        }
+
+        override fun equals(other: Any?): Boolean = other is PendingGroup && ops == other.ops
+
+        override fun hashCode(): Int = ops.hashCode()
+
+        override fun toString(): String = "PendingGroup(groupId=${groupId?.value}, ops=${ops.size})"
+    }
+
+    /** One op entry paired with the exact inverse template needed to revert [revertedOp]. */
     class PendingOp internal constructor(val revertedOp: CanvasOp, internal val inverse: InverseSpec) {
-        /** Builds the schema-valid inverse [CanvasOp] with `revertsOpId = revertedOp.opId`. */
+        /** Builds the schema-valid ungrouped inverse [CanvasOp] with `revertsOpId = revertedOp.opId`. */
         fun toCanvasOp(opId: OpId, createdAt: Instant): CanvasOp =
             inverse.toCanvasOp(opId, revertedOp.boardId, revertedOp.author, revertedOp.opId, createdAt)
+
+        internal fun toCanvasOp(opId: OpId, createdAt: Instant, groupId: GroupId?): CanvasOp =
+            inverse.toCanvasOp(opId, revertedOp.boardId, revertedOp.author, revertedOp.opId, createdAt, groupId)
 
         internal fun matchesInverse(candidate: CanvasOp): Boolean = inverse.matches(candidate)
 
@@ -53,97 +105,322 @@ object UndoRedoHistory {
         override fun toString(): String = "PendingOp(revertedOp=${revertedOp.opId.value}, inverse=$inverse)"
     }
 
-    /** Incremental ADR 0006 stack-and-scene replay session for one board. */
+    /** Incremental ADR 0008 group-stack-and-scene replay session for one board. */
     class Session(val boardId: BoardId) {
         private val boardSession = BoardReducer.Session(boardId)
         private val seenPageIds = hashSetOf<PageId>()
         private val seenElementIds = hashSetOf<ElementId>()
-        private val undoStack = mutableListOf<PendingOp>()
-        private val redoStack = mutableListOf<PendingOp>()
+        private val seenGroupIds = hashSetOf<GroupId>()
+        private val undoGroups = mutableListOf<PendingGroup>()
+        private val redoGroups = mutableListOf<PendingGroup>()
+        private var pendingGroup: MutableList<CanvasOp>? = null
 
-        /** Applies [op] atomically after validating ADR 0006 rules and updating scene + stacks. */
+        /**
+         * Buffers or commits [op] under ADR 0008 rules. Adjacent ops with the same non-null
+         * `groupId` are held until the `groupId` changes or [flushPendingGroup] / [snapshot] runs.
+         */
         fun apply(op: CanvasOp) {
             require(op.boardId == boardId) { "Expected op for board ${boardId.value}, got ${op.boardId.value}" }
-            if (op.author is Author.Teacher) {
-                applyTeacherOp(op)
-            } else {
-                require(op.revertsOpId == null) { "Non-teacher op ${op.opId.value} cannot carry revertsOpId" }
-                requireFreshIds(op)
-                boardSession.apply(op)
-                recordIds(op)
-            }
-        }
-
-        /** Returns an immutable [Snapshot] of the reduced board and both stacks. */
-        fun snapshot(): Snapshot = Snapshot(
-            board = boardSession.snapshot(),
-            undoStack = undoStack.toList(),
-            redoStack = redoStack.toList(),
-        )
-
-        private fun applyTeacherOp(op: CanvasOp) {
-            val revertsOpId = op.revertsOpId
-            if (revertsOpId == null) {
-                requireFreshIds(op)
-                val nextInverse = computeInverseSpec(boardSession, op)
-                boardSession.apply(op)
-                recordIds(op)
-                undoStack.add(PendingOp(op, nextInverse))
-                redoStack.clear()
+            val groupId = op.groupId
+            if (groupId == null) {
+                flushPendingGroup()
+                commitGroup(listOf(op))
                 return
             }
 
-            val undoTop = undoStack.lastOrNull()
-            val redoTop = redoStack.lastOrNull()
-            val (isUndo, targetEntry) = when (revertsOpId) {
-                undoTop?.revertedOp?.opId -> true to undoTop
-
-                redoTop?.revertedOp?.opId -> false to redoTop
-
-                else -> throw IllegalArgumentException(
-                    "revertsOpId ${revertsOpId.value} does not match top of undo or redo stack",
-                )
+            val open = pendingGroup
+            if (open != null && open.first().groupId == groupId) {
+                requireSameGroupHeader(open.first(), op)
+                open.add(op)
+                return
             }
 
-            require(op.author == targetEntry.revertedOp.author) {
-                "Undo/redo op ${op.opId.value} must have the same teacher author as ${revertsOpId.value}"
+            flushPendingGroup()
+            require(groupId !in seenGroupIds) {
+                "Reused groupId ${groupId.value}: a groupId may appear in only one adjacent run (ADR 0008, G3)"
             }
-            require(targetEntry.matchesInverse(op)) {
-                "Op ${op.opId.value} is not the exact inverse of ${revertsOpId.value}"
+            if (op.author !is Author.Teacher) {
+                require(op.revertsOpId == null) { "Non-teacher op ${op.opId.value} cannot carry revertsOpId" }
+            }
+            pendingGroup = mutableListOf(op)
+        }
+
+        /** Validates and commits the currently buffered group, if any. */
+        fun flushPendingGroup() {
+            val open = pendingGroup ?: return
+            pendingGroup = null
+            commitGroup(open)
+        }
+
+        /** Flushes any pending group and returns an immutable [Snapshot] of the board and stacks. */
+        fun snapshot(): Snapshot {
+            flushPendingGroup()
+            return Snapshot(
+                board = boardSession.snapshot(),
+                undoGroups = undoGroups.toList(),
+                redoGroups = redoGroups.toList(),
+            )
+        }
+
+        private fun commitGroup(group: List<CanvasOp>) {
+            val first = group.first()
+            first.groupId?.let { gid ->
+                require(gid !in seenGroupIds) {
+                    "Reused groupId ${gid.value}: a groupId may appear in only one adjacent run (ADR 0008, G3)"
+                }
+            }
+            if (first.author !is Author.Teacher) {
+                require(group.all { it.revertsOpId == null }) {
+                    "Non-teacher op ${first.opId.value} cannot carry revertsOpId"
+                }
+                stageGroup(group, requireFreshIds = true, computeInverses = false)
+                applyCommittedOps(group)
+                return
+            }
+            if (first.revertsOpId == null) {
+                val inverses = stageGroup(group, requireFreshIds = true, computeInverses = true)
+                applyCommittedOps(group)
+                undoGroups.add(PendingGroup(group.zip(inverses, ::PendingOp)))
+                redoGroups.clear()
+                return
+            }
+            commitRevertGroup(group)
+        }
+
+        private fun commitRevertGroup(group: List<CanvasOp>) {
+            val first = group.first()
+            val (isUndo, targetGroup) = resolveRevertTarget(group, undoGroups.lastOrNull(), redoGroups.lastOrNull())
+            val label = groupLabel(first)
+            require(first.author == targetGroup.author) {
+                "Undo/redo $label must have the same teacher author as ${first.revertsOpId?.value} (ADR 0008)"
+            }
+            val expectedReversed = targetGroup.ops.asReversed()
+            group.forEachIndexed { index, op ->
+                require(expectedReversed[index].matchesInverse(op)) {
+                    "Op ${op.opId.value} is not the exact inverse of ${op.revertsOpId?.value} (ADR 0008)"
+                }
             }
 
-            val nextInverse = computeInverseSpec(boardSession, op)
-            boardSession.apply(op)
-            recordIds(op)
+            val inverses = stageGroup(group, requireFreshIds = false, computeInverses = true)
+            applyCommittedOps(group)
+            val nextGroup = PendingGroup(group.zip(inverses, ::PendingOp))
             if (isUndo) {
-                undoStack.removeAt(undoStack.lastIndex)
-                redoStack.add(PendingOp(op, nextInverse))
+                undoGroups.removeAt(undoGroups.lastIndex)
+                redoGroups.add(nextGroup)
             } else {
-                redoStack.removeAt(redoStack.lastIndex)
-                undoStack.add(PendingOp(op, nextInverse))
+                redoGroups.removeAt(redoGroups.lastIndex)
+                undoGroups.add(nextGroup)
             }
         }
 
-        private fun requireFreshIds(op: CanvasOp) {
-            when (op) {
-                is CanvasOp.CreatePage -> require(op.pageId !in seenPageIds) {
-                    "Page id ${op.pageId.value} cannot be reused outside undo/redo"
+        private fun stageGroup(
+            group: List<CanvasOp>,
+            requireFreshIds: Boolean,
+            computeInverses: Boolean,
+        ): List<InverseSpec> = GroupStager(
+            boardSession = boardSession,
+            seenPageIds = seenPageIds,
+            seenElementIds = seenElementIds,
+            pageId = group.first().pageId,
+            requireFreshIds = requireFreshIds,
+            computeInverses = computeInverses,
+        ).stage(group)
+
+        private fun applyCommittedOps(group: List<CanvasOp>) {
+            group.forEach { op ->
+                boardSession.apply(op)
+                when (op) {
+                    is CanvasOp.CreatePage -> seenPageIds.add(op.pageId)
+                    is CanvasOp.AddElement -> seenElementIds.add(op.element.id)
+                    else -> Unit
                 }
-
-                is CanvasOp.AddElement -> require(op.element.id !in seenElementIds) {
-                    "Element id ${op.element.id.value} cannot be reused outside undo/redo"
-                }
-
-                else -> Unit
             }
-        }
-
-        private fun recordIds(op: CanvasOp) {
-            when (op) {
-                is CanvasOp.CreatePage -> seenPageIds.add(op.pageId)
-                is CanvasOp.AddElement -> seenElementIds.add(op.element.id)
-                else -> Unit
-            }
+            group.first().groupId?.let(seenGroupIds::add)
         }
     }
+}
+
+private fun requireSameGroupHeader(first: CanvasOp, op: CanvasOp) {
+    val gid = first.groupId?.value
+    require(op.boardId == first.boardId) {
+        "Group $gid spans multiple boards (${first.boardId.value}, ${op.boardId.value}) (ADR 0008)"
+    }
+    require(op.pageId == first.pageId) {
+        "Group $gid spans multiple pages (${first.pageId.value}, ${op.pageId.value}) (ADR 0008, G8)"
+    }
+    require(op.author == first.author) {
+        "Group $gid mixes authors (${first.author}, ${op.author}) (ADR 0008)"
+    }
+    require((op.revertsOpId != null) == (first.revertsOpId != null)) {
+        "Group $gid mixes ops with and without revertsOpId (mixed group, ADR 0008, G6)"
+    }
+}
+
+private fun groupLabel(op: CanvasOp): String = op.groupId?.let { "group ${it.value}" } ?: "op ${op.opId.value}"
+
+private sealed interface RevertMatch {
+    data object EXACT : RevertMatch
+    data object UNRELATED : RevertMatch
+    data class MISMATCH(val message: String) : RevertMatch
+
+    fun reasonOrNull(): String? = (this as? MISMATCH)?.message
+}
+
+private fun resolveRevertTarget(
+    group: List<CanvasOp>,
+    undoTop: UndoRedoHistory.PendingGroup?,
+    redoTop: UndoRedoHistory.PendingGroup?,
+): Pair<Boolean, UndoRedoHistory.PendingGroup> {
+    val label = groupLabel(group.first())
+    val requestedIds = group.map { requireNotNull(it.revertsOpId) }
+    val undoMatch = undoTop?.let { classifyMatch(label, "undo", it, requestedIds) }
+    val redoMatch = redoTop?.let { classifyMatch(label, "redo", it, requestedIds) }
+
+    return when {
+        undoMatch == RevertMatch.EXACT -> true to requireNotNull(undoTop)
+
+        redoMatch == RevertMatch.EXACT -> false to requireNotNull(redoTop)
+
+        else -> throw IllegalArgumentException(
+            undoMatch?.reasonOrNull()
+                ?: redoMatch?.reasonOrNull()
+                ?: "revertsOpId ${requestedIds.first().value} in $label does not match top of undo or redo " +
+                "stack (non-top, unknown, or system op; ADR 0008, G5)",
+        )
+    }
+}
+
+private fun classifyMatch(
+    label: String,
+    stackName: String,
+    top: UndoRedoHistory.PendingGroup,
+    requestedIds: List<OpId>,
+): RevertMatch {
+    val expectedReversed = top.ops.asReversed().map { it.revertedOp.opId }
+    val expectedSet = expectedReversed.toSet()
+    return when {
+        requestedIds == expectedReversed -> RevertMatch.EXACT
+
+        requestedIds.none { it in expectedSet } -> RevertMatch.UNRELATED
+
+        requestedIds.size < expectedReversed.size && requestedIds.all { it in expectedSet } -> RevertMatch.MISMATCH(
+            "Partial revert in $label: reverts ${requestedIds.size} of ${expectedReversed.size} ops " +
+                "in top $stackName group (ADR 0008, G5, G6)",
+        )
+
+        requestedIds.size == expectedReversed.size && requestedIds.toSet() == expectedSet -> RevertMatch.MISMATCH(
+            "Wrong revert order in $label: must revert top $stackName group in reverse order (ADR 0008, G5, G6)",
+        )
+
+        else -> RevertMatch.MISMATCH(
+            "Revert mismatch in $label: does not revert exactly the top $stackName group (ADR 0008, G5, G6)",
+        )
+    }
+}
+
+private class GroupStager(
+    private val boardSession: BoardReducer.Session,
+    private val seenPageIds: Set<PageId>,
+    private val seenElementIds: Set<ElementId>,
+    private val pageId: PageId,
+    private val requireFreshIds: Boolean,
+    private val computeInverses: Boolean,
+) {
+    private var pageSpec: PageSpec? = boardSession.pageSpecOf(pageId)
+    private var pageElementCount: Int = boardSession.activeElementCount(pageId)
+    private var boardPageCount: Int = boardSession.pageCount
+    private val opIds = hashSetOf<OpId>()
+    private val newPageIds = hashSetOf<PageId>()
+    private val newElementIds = hashSetOf<ElementId>()
+    private val elements = hashMapOf<ElementId, Element?>()
+
+    fun stage(group: List<CanvasOp>): List<InverseSpec> {
+        val inverses = if (computeInverses) ArrayList<InverseSpec>(group.size) else mutableListOf()
+        for (op in group) {
+            require(op.opId !in boardSession.appliedOpIds && opIds.add(op.opId)) {
+                "Duplicate opId in log: ${op.opId.value}"
+            }
+            val inverse = when (op) {
+                is CanvasOp.CreatePage -> stageCreatePage(op)
+                is CanvasOp.RemovePage -> stageRemovePage(op)
+                is CanvasOp.AddElement -> stageAddElement(op)
+                is CanvasOp.RemoveElement -> stageRemoveElement(op)
+                is CanvasOp.UpdateElement -> stageUpdateElement(op)
+            }
+            if (computeInverses) inverses.add(requireNotNull(inverse))
+        }
+        return inverses
+    }
+
+    private fun stageCreatePage(op: CanvasOp.CreatePage): InverseSpec? {
+        if (requireFreshIds) {
+            require(op.pageId !in seenPageIds && newPageIds.add(op.pageId)) {
+                "Page id ${op.pageId.value} cannot be reused outside undo/redo"
+            }
+        }
+        require(pageSpec == null) { "Page ${op.pageId.value} already exists on board ${boardSession.boardId.value}" }
+        require(op.page.index in 0..boardPageCount) {
+            "CreatePage index ${op.page.index} out of bounds 0..$boardPageCount"
+        }
+        pageSpec = op.page
+        boardPageCount += 1
+        pageElementCount = 0
+        return if (computeInverses) InverseSpec.RemovePage(op.pageId) else null
+    }
+
+    private fun stageRemovePage(op: CanvasOp.RemovePage): InverseSpec? {
+        val spec = requireNotNull(pageSpec) {
+            "Page ${op.pageId.value} does not exist on board ${boardSession.boardId.value}"
+        }
+        require(pageElementCount == 0) {
+            "remove_page on non-empty page ${op.pageId.value} ($pageElementCount element(s) remain; ADR 0008, DP3)"
+        }
+        pageSpec = null
+        boardPageCount -= 1
+        elements.clear()
+        return if (computeInverses) InverseSpec.CreatePage(op.pageId, spec) else null
+    }
+
+    private fun stageAddElement(op: CanvasOp.AddElement): InverseSpec? {
+        if (requireFreshIds) {
+            require(op.element.id !in seenElementIds && newElementIds.add(op.element.id)) {
+                "Element id ${op.element.id.value} cannot be reused outside undo/redo"
+            }
+        }
+        require(pageSpec != null) { "Page ${op.pageId.value} does not exist on board ${boardSession.boardId.value}" }
+        require(currentElement(op.element.id) == null) {
+            "Element ${op.element.id.value} already exists on page ${op.pageId.value}"
+        }
+        elements[op.element.id] = op.element
+        pageElementCount += 1
+        return if (computeInverses) InverseSpec.RemoveElement(op.pageId, op.element.id) else null
+    }
+
+    private fun stageRemoveElement(op: CanvasOp.RemoveElement): InverseSpec? {
+        val existing = requireActiveElement(op.pageId, op.elementId)
+        elements[op.elementId] = null
+        pageElementCount -= 1
+        return if (computeInverses) InverseSpec.AddElement(op.pageId, existing) else null
+    }
+
+    private fun stageUpdateElement(op: CanvasOp.UpdateElement): InverseSpec? {
+        val existing = requireActiveElement(op.pageId, op.elementId)
+        val inverse = if (computeInverses) {
+            InverseSpec.UpdateElement(op.pageId, op.elementId, invertElementChanges(existing, op.changes))
+        } else {
+            null
+        }
+        elements[op.elementId] = applyElementChanges(existing, op.changes)
+        return inverse
+    }
+
+    private fun requireActiveElement(targetPageId: PageId, elementId: ElementId): Element {
+        require(pageSpec != null) { "Page ${targetPageId.value} does not exist on board ${boardSession.boardId.value}" }
+        return requireNotNull(currentElement(elementId)) {
+            "Element ${elementId.value} does not exist on page ${targetPageId.value}"
+        }
+    }
+
+    private fun currentElement(elementId: ElementId): Element? =
+        if (elementId in elements) elements[elementId] else boardSession.elementOf(pageId, elementId)
 }

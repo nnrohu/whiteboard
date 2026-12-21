@@ -149,12 +149,7 @@ class FakeBoardRepositoryTest {
     fun `failNextAppendAfter rolls back entire group atomically after staging first op`() = runTest {
         var validatedCount = 0
         val repo = FakeBoardRepository(
-            validator = { existing, op ->
-                validatedCount += 1
-                if (existing.isNotEmpty()) {
-                    UndoRedoHistory.validateAppend(op.boardId, existing, op)
-                }
-            },
+            validator = { _, _ -> validatedCount += 1 },
         )
         val createPage1 = createPageOp(1, page1, 0, system)
         repo.append(createPage1)
@@ -174,7 +169,11 @@ class FakeBoardRepositoryTest {
         assertEquals(1, validatedCount)
         assertEquals(listOf(createPage1), repo.getOps(boardId))
 
-        // Failure is one-shot; retrying commits the entire group.
+        // Failure is one-shot; retrying commits the entire group (and splitting the group across writes fails).
+        assertFailsWith<IllegalArgumentException> {
+            UndoRedoHistory.validateAppend(boardId, listOf(createPage1, batch[0]), batch[1])
+        }
+        UndoRedoHistory.validateAppendAll(boardId, listOf(createPage1), batch)
         repo.appendAll(batch)
         assertEquals(4, repo.getOps(boardId).size)
     }
