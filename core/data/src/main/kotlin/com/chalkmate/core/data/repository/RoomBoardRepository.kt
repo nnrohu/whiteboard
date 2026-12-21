@@ -14,6 +14,9 @@ import com.chalkmate.core.model.BoardReducer
 import com.chalkmate.core.model.CanvasOp
 import com.chalkmate.core.model.CanvasOpJson
 import com.chalkmate.core.model.UndoRedoHistory
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
@@ -184,14 +187,14 @@ private class BoardOpCache(
         val cached = state.entry
         val nextEntry = if (cached == null) {
             val rows = dao.getByBoardId(boardId.value)
-            val decoded = rows.map { decodeEntity(boardId, it) }
+            val decoded = decodeEntities(boardId, rows)
             BoardCacheEntry(lastSeq = rows.lastOrNull()?.seq ?: 0L, ops = decoded, board = null)
         } else {
             val deltaRows = dao.getByBoardIdAfter(boardId.value, cached.lastSeq)
             if (deltaRows.isEmpty()) {
                 cached
             } else {
-                val decodedDelta = deltaRows.map { decodeEntity(boardId, it) }
+                val decodedDelta = decodeEntities(boardId, deltaRows)
                 BoardCacheEntry(
                     lastSeq = deltaRows.last().seq,
                     ops = cached.ops + decodedDelta,
@@ -219,6 +222,22 @@ private class BoardOpCache(
         }
     }
 
+    private suspend fun decodeEntities(boardId: BoardId, rows: List<CanvasOpEntity>): List<CanvasOp> {
+        if (rows.size < PARALLEL_DECODE_THRESHOLD) {
+            return rows.map { decodeEntity(boardId, it) }
+        }
+        val chunkCount = Runtime.getRuntime().availableProcessors().coerceIn(MIN_DECODE_CHUNKS, MAX_DECODE_CHUNKS)
+        val chunkSize = (rows.size + chunkCount - 1) / chunkCount
+        return withContext(dispatchers.default) {
+            coroutineScope {
+                rows.chunked(chunkSize)
+                    .map { chunk -> async { chunk.map { decodeEntity(boardId, it) } } }
+                    .awaitAll()
+                    .flatten()
+            }
+        }
+    }
+
     private fun decodeEntity(boardId: BoardId, entity: CanvasOpEntity): CanvasOp = try {
         decodeOp(entity.payloadJson)
     } catch (e: IllegalArgumentException) {
@@ -229,5 +248,11 @@ private class BoardOpCache(
             message = "Failed to decode op row seq=${entity.seq} opId=${entity.opId} for board ${boardId.value}",
             cause = e,
         )
+    }
+
+    private companion object {
+        const val PARALLEL_DECODE_THRESHOLD = 128
+        const val MIN_DECODE_CHUNKS = 2
+        const val MAX_DECODE_CHUNKS = 8
     }
 }

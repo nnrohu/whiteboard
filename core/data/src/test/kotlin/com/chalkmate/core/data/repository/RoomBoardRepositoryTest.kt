@@ -356,6 +356,62 @@ class RoomBoardRepositoryTest {
     }
 
     @Test
+    fun `large board decodes in parallel preserving exact order, board state, and undo history`() = runTest {
+        val ops = buildLargeBoardOps(totalOps = LARGE_BOARD_OPS)
+        val boardId = ops.first().boardId
+        seedRawOps(ops)
+
+        val repository = repo(testScheduler)
+        val loadedOps = repository.getOps(boardId)
+        val loadedBoard = repository.getBoard(boardId)
+
+        assertEquals(ops, loadedOps)
+        assertEquals(BoardReducer.reduce(boardId, ops), loadedBoard)
+        assertEquals(UndoRedoHistory.rebuild(boardId, ops), UndoRedoHistory.rebuild(boardId, loadedOps))
+        assertEquals(1, dao.getByBoardIdCallCount)
+        assertEquals(LARGE_BOARD_OPS, decodedRowCount)
+    }
+
+    @Test
+    fun `corrupt row in middle or last chunk of large board throws CorruptOpLogException and leaves cache clean`() =
+        runTest {
+            val baseOps = buildLargeBoardOps(totalOps = LARGE_BOARD_OPS)
+            val boardId = baseOps.first().boardId
+            val corruptIndices = listOf(LARGE_BOARD_OPS / 2, LARGE_BOARD_OPS - 1)
+
+            corruptIndices.forEach { corruptIndex ->
+                val localDao = FakeCanvasOpDao()
+                val localTx = FakeTransactionRunner(localDao)
+                baseOps.forEachIndexed { index, op ->
+                    val payload = if (index == corruptIndex) "{not valid json" else CanvasOpJson.encodeOp(op)
+                    localDao.insertRaw(
+                        CanvasOpEntity(
+                            opId = op.opId.value,
+                            boardId = op.boardId.value,
+                            payloadJson = payload,
+                        ),
+                    )
+                }
+                val baselineRows = localDao.rows()
+                val repository = RoomBoardRepository(localDao, localTx, FakeDispatcherProvider(testScheduler))
+
+                val getOpsError = assertFailsWith<CorruptOpLogException> { repository.getOps(boardId) }
+                assertEquals(boardId, getOpsError.boardId)
+                assertNotNull(getOpsError.cause)
+
+                // Cache must remain empty so a subsequent read retries the DAO instead of returning partial state.
+                val getBoardError = assertFailsWith<CorruptOpLogException> { repository.getBoard(boardId) }
+                assertEquals(boardId, getBoardError.boardId)
+                assertEquals(2, localDao.getByBoardIdCallCount)
+
+                val followUp = baseOps.last()
+                val appendError = assertFailsWith<CorruptOpLogException> { repository.append(followUp) }
+                assertEquals(boardId, appendError.boardId)
+                assertEquals(baselineRows, localDao.rows())
+            }
+        }
+
+    @Test
     fun `dao surface is strictly append-only with no update or delete methods`() {
         val methods = CanvasOpDao::class.java.declaredMethods.map { it.name }.toSet()
         assertEquals(
@@ -369,6 +425,21 @@ class RoomBoardRepositoryTest {
             ),
             methods,
         )
+    }
+
+    private fun buildLargeBoardOps(totalOps: Int): List<CanvasOp> {
+        val seedOps = FixtureBoards.onePageOfStrokesOps()
+        val boardId = seedOps.first().boardId
+        val pageId = seedOps.first().pageId
+        val teacher = seedOps.last().author as Author.Teacher
+        val clock = FakeClock()
+        val ids = FakeIdGenerator(clock, Random(PARALLEL_DECODE_SEED))
+        return buildList(totalOps) {
+            add(seedOps.first())
+            repeat(totalOps - 1) {
+                add(newAddStrokeOp(ids, clock, boardId, pageId, teacher, groupId = null))
+            }
+        }
     }
 
     private fun seedRawOps(ops: List<CanvasOp>) {
@@ -410,8 +481,10 @@ class RoomBoardRepositoryTest {
     private companion object {
         const val WRITE_ITERATIONS = 100
         const val GROUP_WRITE_INTERVAL = 10
+        const val LARGE_BOARD_OPS = 300
         const val COUNTING_SEED = 701L
         const val FAILURE_SEED = 702L
+        const val PARALLEL_DECODE_SEED = 703L
         const val STROKE_START = 10.0
         const val STROKE_END = 30.0
         const val STROKE_SPAN = 20.0
