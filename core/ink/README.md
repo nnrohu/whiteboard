@@ -14,7 +14,7 @@ Types other modules may use live in `com.chalkmate.core.ink.api`. Everything els
 | `InkPageTransform` | Affine screen-to-page (`1600 x 900`) coordinate mapping and screen dp-to-page tolerance conversion |
 | `InkStrokeMapper` | Bidirectional `androidx.ink.strokes.Stroke` <-> `Element.Stroke` mapper preserving pressure, rebasing time to `0`, and splitting at 10,000 points |
 | `EraserHitTester` | Whole-stroke eraser hit testing on the active page via Ink `PartitionedMesh.intersects` |
-| `InkDrawingSurface`, `InkSurfaceTool`, `InkSurfacePalette` | Page-clipped wet/dry Ink surface, theme-aware highlighter compositing, pointer/cancel guard, and eraser sweep |
+| `InkDrawingSurface`, `InkSurfaceTool`, `InkSurfacePalette` | Page-clipped wet/dry Ink surface with theme-aware highlighter compositing, pointer/cancel guard, `stylusOnly` filtering (`TOOL_TYPE_STYLUS`/`ERASER`/`MOUSE` only) with `onFingerIgnored`, `onDryPageDrawn` drawn-frame signal (`S2-07`), off-thread stroke building (`strokeBuildDispatcher`), and `DryPageBitmapCache` dry-layer caching (`S2-18`) |
 
 ## Allowed dependencies
 `core:model`. See [docs/architecture.md](../../docs/architecture.md#modules); anything else fails the build.
