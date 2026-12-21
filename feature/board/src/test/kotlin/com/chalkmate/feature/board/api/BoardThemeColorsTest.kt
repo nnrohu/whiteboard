@@ -1,5 +1,6 @@
 package com.chalkmate.feature.board.api
 
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.chalkmate.core.designsystem.ChalkmateStrokeTokens
 import com.chalkmate.core.designsystem.ChalkmateTheme
@@ -8,6 +9,9 @@ import com.chalkmate.feature.board.internal.BoardLayoutSpec
 import com.chalkmate.feature.board.internal.PageBarPlacement
 import com.chalkmate.feature.board.internal.ToolbarPlacement
 import org.junit.jupiter.api.Test
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.pow
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
@@ -59,5 +63,38 @@ class BoardThemeColorsTest {
         assertEquals(ToolbarPlacement.START_COLUMN, phoneLandscape.toolbarPlacement)
         assertEquals(PageBarPlacement.END_COLUMN, phoneLandscape.pageBarPlacement)
         assertFalse(phoneLandscape.inlinePalette)
+    }
+
+    @Test
+    fun `stylus only selection indicator and toolbar surface meet 3 to 1 contrast in both themes`() {
+        listOf(false, true).forEach { darkTheme ->
+            val boardColors = ChalkmateTheme.colors(darkTheme = darkTheme).board
+            val themeLabel = if (darkTheme) "dark" else "light"
+
+            assertTrue(
+                contrastRatio(boardColors.selectionIndicator, boardColors.toolbarSurface) >= 3.0,
+                "Stylus-only on container on toolbarSurface ($themeLabel) must be >= 3:1",
+            )
+            assertTrue(
+                contrastRatio(boardColors.toolbarSurface, boardColors.selectionIndicator) >= 3.0,
+                "Stylus-only on icon/announcement text on selectionIndicator ($themeLabel) must be >= 3:1",
+            )
+        }
+    }
+
+    private fun contrastRatio(foreground: Color, background: Color): Double {
+        val l1 = relativeLuminance(foreground)
+        val l2 = relativeLuminance(background)
+        return (max(l1, l2) + 0.05) / (min(l1, l2) + 0.05)
+    }
+
+    private fun relativeLuminance(color: Color): Double {
+        fun linearize(channel: Float): Double {
+            val c = channel.toDouble()
+            return if (c <= 0.04045) c / 12.92 else ((c + 0.055) / 1.055).pow(2.4)
+        }
+        return 0.2126 * linearize(color.red) +
+            0.7152 * linearize(color.green) +
+            0.0722 * linearize(color.blue)
     }
 }

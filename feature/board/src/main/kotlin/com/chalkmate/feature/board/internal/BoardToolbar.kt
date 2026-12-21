@@ -1,6 +1,7 @@
 package com.chalkmate.feature.board.internal
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -21,6 +22,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
@@ -64,6 +66,7 @@ internal fun BoardToolbar(
     hasTopBar: Boolean,
     onSelectTool: (DrawingTool) -> Unit,
     onSelectColor: (ColorToken) -> Unit,
+    onToggleStylusOnly: () -> Unit,
     onUndo: () -> Unit,
     onRedo: () -> Unit,
     modifier: Modifier = Modifier,
@@ -90,6 +93,7 @@ internal fun BoardToolbar(
             onDismissPopup = { isPopupOpen = false },
             onSelectTool = onSelectTool,
             onSelectColor = onSelectColor,
+            onToggleStylusOnly = onToggleStylusOnly,
             onUndo = onUndo,
             onRedo = onRedo,
         )
@@ -169,6 +173,7 @@ private fun ToolbarItemsContent(
     onDismissPopup: () -> Unit,
     onSelectTool: (DrawingTool) -> Unit,
     onSelectColor: (ColorToken) -> Unit,
+    onToggleStylusOnly: () -> Unit,
     onUndo: () -> Unit,
     onRedo: () -> Unit,
 ) {
@@ -177,6 +182,11 @@ private fun ToolbarItemsContent(
         selectedTool = uiState.selectedTool,
         isVertical = isVertical,
         onSelectTool = onSelectTool,
+    )
+    ToolbarDivider(isVertical = isVertical)
+    StylusOnlyToggle(
+        checked = uiState.stylusOnly,
+        onToggle = onToggleStylusOnly,
     )
     ToolbarDivider(isVertical = isVertical)
     PaletteSection(
@@ -273,6 +283,50 @@ private fun ToolToggleButton(icon: ImageVector, label: String, selected: Boolean
         ) {
             Icon(
                 imageVector = icon,
+                contentDescription = null,
+                tint = iconColor,
+                modifier = Modifier.size(iconSize),
+            )
+        }
+    }
+}
+
+@Composable
+private fun StylusOnlyToggle(checked: Boolean, onToggle: () -> Unit) {
+    val colors = ChalkmateTheme.colors
+    val targetMin = dimensionResource(R.dimen.board_touch_target_min)
+    val containerSize = dimensionResource(R.dimen.board_tool_container_size)
+    val cornerRadius = dimensionResource(R.dimen.board_tool_corner_radius)
+    val borderStroke = dimensionResource(R.dimen.board_toggle_border_stroke)
+    val iconSize = dimensionResource(R.dimen.board_tool_icon_size)
+    val shape = RoundedCornerShape(cornerRadius)
+    val containerColor = if (checked) colors.board.selectionIndicator else Color.Transparent
+    val iconColor = if (checked) colors.board.toolbarSurface else MaterialTheme.colorScheme.onSurface
+    val borderColor = if (checked) colors.board.selectionIndicator else MaterialTheme.colorScheme.outline
+    val label = stringResource(R.string.board_tool_stylus_only)
+
+    Box(
+        modifier = Modifier
+            .sizeIn(minWidth = targetMin, minHeight = targetMin)
+            .clip(shape)
+            .toggleable(
+                value = checked,
+                role = Role.Switch,
+                onValueChange = { onToggle() },
+            )
+            .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(containerSize)
+                .clip(shape)
+                .background(containerColor)
+                .border(width = borderStroke, color = borderColor, shape = shape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = BoardIcons.StylusOnly,
                 contentDescription = null,
                 tint = iconColor,
                 modifier = Modifier.size(iconSize),

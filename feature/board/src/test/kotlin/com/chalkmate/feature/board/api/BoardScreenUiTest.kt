@@ -3,10 +3,15 @@ package com.chalkmate.feature.board.api
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
@@ -14,6 +19,8 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.isPopup
@@ -23,12 +30,14 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.tryPerformAccessibilityChecks
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import com.chalkmate.core.designsystem.ChalkmateTheme
 import com.chalkmate.core.domain.api.DrawingTool
 import com.chalkmate.core.model.ColorToken
+import com.chalkmate.core.model.PageId
 import com.chalkmate.feature.board.R
 import com.chalkmate.feature.board.internal.BoardLayoutSpec
 import org.junit.Rule
@@ -37,6 +46,9 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.pow
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
@@ -295,17 +307,20 @@ class BoardScreenUiTest {
 
         val res = composeTestRule.activity.resources
         listOf(
-            R.string.board_tool_pen,
-            R.string.board_tool_highlighter,
-            R.string.board_tool_eraser,
-            R.string.board_action_undo,
-            R.string.board_action_redo,
-            R.string.board_page_previous,
-            R.string.board_page_next,
-        ).forEach { id ->
-            val bounds = composeTestRule.onNodeWithContentDescription(res.getString(id)).getBoundsInRoot()
-            assertTrue((bounds.right - bounds.left).value >= MIN_TOUCH_TARGET_DP, "Expected >= 48dp width for $id")
-            assertTrue((bounds.bottom - bounds.top).value >= MIN_TOUCH_TARGET_DP, "Expected >= 48dp height for $id")
+            res.getString(R.string.board_tool_pen),
+            res.getString(R.string.board_tool_highlighter),
+            res.getString(R.string.board_tool_eraser),
+            res.getString(R.string.board_tool_stylus_only),
+            res.getString(R.string.board_action_undo),
+            res.getString(R.string.board_action_redo),
+            res.getString(R.string.board_page_previous),
+            res.getString(R.string.board_page_next),
+            res.getString(R.string.board_page_add_description, 2),
+            res.getString(R.string.board_page_delete_description, 2),
+        ).forEach { desc ->
+            val bounds = composeTestRule.onNodeWithContentDescription(desc).getBoundsInRoot()
+            assertTrue((bounds.right - bounds.left).value >= MIN_TOUCH_TARGET_DP, "Expected >= 48dp width for $desc")
+            assertTrue((bounds.bottom - bounds.top).value >= MIN_TOUCH_TARGET_DP, "Expected >= 48dp height for $desc")
         }
 
         listOf(TABLET_LANDSCAPE_SIZE, COMPACT_PORTRAIT_SIZE, COMPACT_HEIGHT_SIZE).forEach { size ->
@@ -320,14 +335,22 @@ class BoardScreenUiTest {
     }
 
     @Test
-    fun `ReportDrawnWhen waits until isReady is true and passes theme resolved stroke colours to slot`() {
+    fun `ReportDrawnWhen waits until ink reports drawing current page and passes slot settings`() {
         var ready by mutableStateOf(false)
         var darkTheme by mutableStateOf(false)
+        var stylusOnly by mutableStateOf(false)
         var capturedSlot: BoardPageSlotState? = null
+        val baseState = BoardScreenTestFixtures.sampleUiState(isReady = true)
+        val firstPageId = baseState.pages.first().id
+        val secondPageId = baseState.pages[1].id
 
         composeTestRule.setContent {
             val state = if (ready) {
-                BoardScreenTestFixtures.sampleUiState(isReady = true)
+                baseState.copy(
+                    currentPageIndex = 0,
+                    currentPage = baseState.pages.first(),
+                    stylusOnly = stylusOnly,
+                )
             } else {
                 BoardUiState(isReady = false)
             }
@@ -338,24 +361,292 @@ class BoardScreenUiTest {
                 }
             }
         }
+        dispatchDrawAndWait()
+        assertFalse(composeTestRule.activity.fullyDrawnReporter.isFullyDrawnReported)
+
+        ready = true
+        dispatchDrawAndWait()
+        assertFalse(
+            composeTestRule.activity.fullyDrawnReporter.isFullyDrawnReported,
+            "Must wait for Ink onDryPageDrawn callback, not just isReady",
+        )
+
+        composeTestRule.runOnIdle { requireNotNull(capturedSlot).onDryPageDrawn(secondPageId) }
+        dispatchDrawAndWait()
+        assertFalse(
+            composeTestRule.activity.fullyDrawnReporter.isFullyDrawnReported,
+            "Mismatched page id must not report fully drawn",
+        )
+
+        composeTestRule.runOnIdle { requireNotNull(capturedSlot).onDryPageDrawn(firstPageId) }
+        dispatchDrawAndWait()
+        assertTrue(composeTestRule.activity.fullyDrawnReporter.isFullyDrawnReported)
+
+        val lightColors = requireNotNull(capturedSlot).strokeColors
+        darkTheme = true
+        stylusOnly = true
+        composeTestRule.waitForIdle()
+        val darkSlot = requireNotNull(capturedSlot)
+        assertTrue(darkSlot.isDarkTheme)
+        assertTrue(darkSlot.stylusOnly)
+        assertNotEquals(lightColors, darkSlot.strokeColors)
+        assertEquals(PageId(firstPageId.value), darkSlot.pageId)
+    }
+
+    private fun dispatchDrawAndWait() {
         composeTestRule.waitForIdle()
         composeTestRule.runOnIdle {
             composeTestRule.activity.window.decorView.viewTreeObserver.dispatchOnDraw()
         }
-        assertFalse(composeTestRule.activity.fullyDrawnReporter.isFullyDrawnReported)
+    }
 
-        ready = true
+    @Test
+    fun `delete page button announces page number is disabled for single page and invokes callback`() {
+        var deleteClicks = 0
+        var singlePage by mutableStateOf(true)
+        composeTestRule.setContent {
+            val base = BoardScreenTestFixtures.sampleUiState(currentPageIndex = 1)
+            val state = if (singlePage) {
+                base.copy(
+                    pages = listOf(base.pages.first()),
+                    currentPage = base.pages.first(),
+                    currentPageIndex = 0,
+                    canDeletePage = false,
+                )
+            } else {
+                base
+            }
+            ChalkmateTheme(darkTheme = false) {
+                BoardScreen(
+                    uiState = state,
+                    onDeletePage = { deleteClicks++ },
+                ) { slotState -> TestStrokeCanvasStandIn(slotState) }
+            }
+        }
+
+        val res = composeTestRule.activity.resources
+        val singleDelete = composeTestRule.onNodeWithContentDescription(
+            res.getString(R.string.board_page_delete_description, 1),
+        )
+        singleDelete.assertIsNotEnabled()
+        singleDelete.performClick()
+        assertEquals(0, deleteClicks)
+
+        singlePage = false
         composeTestRule.waitForIdle()
+        val deletePageTwo = composeTestRule.onNodeWithContentDescription(
+            res.getString(R.string.board_page_delete_description, 2),
+        )
+        deletePageTwo.assertIsEnabled()
+        val bounds = deletePageTwo.getBoundsInRoot()
+        assertTrue((bounds.right - bounds.left).value >= MIN_TOUCH_TARGET_DP)
+        assertTrue((bounds.bottom - bounds.top).value >= MIN_TOUCH_TARGET_DP)
+        deletePageTwo.performClick()
+        assertEquals(1, deleteClicks)
+    }
+
+    @Test
+    fun `stylus only toggle sits between tools and colours and behaves as switch`() {
+        var stylusOnly by mutableStateOf(false)
+        composeTestRule.setContent {
+            ChalkmateTheme(darkTheme = false) {
+                BoardScreen(
+                    uiState = BoardScreenTestFixtures.sampleUiState(stylusOnly = stylusOnly),
+                    onToggleStylusOnly = { stylusOnly = !stylusOnly },
+                ) { slotState -> TestStrokeCanvasStandIn(slotState) }
+            }
+        }
+
+        val res = composeTestRule.activity.resources
+        val switchNode = composeTestRule.onNodeWithContentDescription(
+            res.getString(R.string.board_tool_stylus_only),
+        )
+        assertEquals(
+            Role.Switch,
+            switchNode.fetchSemanticsNode().config[SemanticsProperties.Role],
+        )
+        switchNode.assertIsOff()
+
+        val eraserBounds = composeTestRule.onNodeWithContentDescription(res.getString(R.string.board_tool_eraser))
+            .getBoundsInRoot()
+        val switchBounds = switchNode.getBoundsInRoot()
+        val firstColorBounds = composeTestRule
+            .onNodeWithContentDescription(res.getString(R.string.board_color_ink_default_light))
+            .getBoundsInRoot()
+        assertTrue(switchBounds.top >= eraserBounds.bottom, "Stylus only sits after tools in rail")
+        assertTrue(firstColorBounds.top >= switchBounds.bottom, "Stylus only sits before colours in rail")
+
+        switchNode.performClick()
+        composeTestRule.waitForIdle()
+        assertTrue(stylusOnly)
+        switchNode.assertIsOn()
+    }
+
+    @Config(qualifiers = "w360dp-h800dp-port-xhdpi")
+    @Test
+    fun `compact portrait keeps stylus only reachable after tools and before colour button`() {
+        composeTestRule.setContent {
+            ChalkmateTheme(darkTheme = false) {
+                BoardScreen(
+                    uiState = BoardScreenTestFixtures.sampleUiState(stylusOnly = true),
+                ) { slotState -> TestStrokeCanvasStandIn(slotState) }
+            }
+        }
+        val res = composeTestRule.activity.resources
+        val switchNode = composeTestRule.onNodeWithContentDescription(res.getString(R.string.board_tool_stylus_only))
+        switchNode.performScrollTo().assertIsDisplayed().assertIsOn()
+        val eraserBounds = composeTestRule.onNodeWithContentDescription(res.getString(R.string.board_tool_eraser))
+            .getBoundsInRoot()
+        val switchBounds = switchNode.getBoundsInRoot()
+        val paletteDesc = res.getString(
+            R.string.board_palette_button_description,
+            res.getString(R.string.board_color_ink_default_light),
+        )
+        val paletteBounds = composeTestRule.onNodeWithContentDescription(paletteDesc).getBoundsInRoot()
+        assertTrue(switchBounds.left >= eraserBounds.right, "Stylus only sits after tools in compact bar")
+        assertTrue(paletteBounds.left >= switchBounds.right, "Stylus only sits before colour button in compact bar")
+    }
+
+    @Test
+    fun `page deleted and stylus only announcements use polite live region without stealing focus`() {
+        composeTestRule.setContent {
+            ChalkmateTheme(darkTheme = false) {
+                Box {
+                    BoardScreen(
+                        uiState = BoardScreenTestFixtures.sampleUiState(
+                            deletedPageNumber = 2,
+                            showStylusOnlyHint = true,
+                        ),
+                    ) { slotState -> TestStrokeCanvasStandIn(slotState) }
+                }
+            }
+        }
+        val res = composeTestRule.activity.resources
+        val deletedText = res.getString(R.string.board_page_deleted_announcement, 2)
+        val hintText = res.getString(R.string.board_stylus_only_hint)
+
+        val deletedNode = composeTestRule.onNodeWithText(deletedText)
+        deletedNode.assertIsDisplayed()
+        assertEquals(
+            LiveRegionMode.Polite,
+            deletedNode.fetchSemanticsNode().config[SemanticsProperties.LiveRegion],
+        )
+
+        val hintNode = composeTestRule.onNodeWithText(hintText)
+        hintNode.assertIsDisplayed()
+        assertEquals(
+            LiveRegionMode.Polite,
+            hintNode.fetchSemanticsNode().config[SemanticsProperties.LiveRegion],
+        )
+    }
+
+    @Test
+    fun `announcements do not steal focus from an already focused control`() {
+        var deletedPageNumber by mutableStateOf<Int?>(null)
+        var showHint by mutableStateOf(false)
+        composeTestRule.setContent {
+            ChalkmateTheme(darkTheme = false) {
+                BoardScreen(
+                    uiState = BoardScreenTestFixtures.sampleUiState(
+                        deletedPageNumber = deletedPageNumber,
+                        showStylusOnlyHint = showHint,
+                    ),
+                ) { slotState -> TestStrokeCanvasStandIn(slotState) }
+            }
+        }
+        val res = composeTestRule.activity.resources
+        val penNode = composeTestRule.onNodeWithContentDescription(res.getString(R.string.board_tool_pen))
+        penNode.performClick()
+        // Robolectric touch mode may not focus buttons automatically; assert neither announcement claims focus.
+        deletedPageNumber = 3
+        showHint = true
+        composeTestRule.waitForIdle()
+        val deletedNode = composeTestRule.onNodeWithText(
+            res.getString(R.string.board_page_deleted_announcement, 3),
+        )
+        val hintNode = composeTestRule.onNodeWithText(res.getString(R.string.board_stylus_only_hint))
+        deletedNode.assertIsDisplayed()
+        hintNode.assertIsDisplayed()
+        assertFalse(deletedNode.fetchSemanticsNode().config.contains(SemanticsProperties.Focused))
+        assertFalse(hintNode.fetchSemanticsNode().config.contains(SemanticsProperties.Focused))
+    }
+
+    @Test
+    fun `corrupt board shows error message disables write controls and reports fully drawn`() {
+        composeTestRule.setContent {
+            ChalkmateTheme(darkTheme = false) {
+                BoardScreen(
+                    uiState = BoardScreenTestFixtures.sampleUiState(
+                        canUndo = true,
+                        canRedo = true,
+                        isCorrupt = true,
+                    ),
+                ) { slotState -> TestStrokeCanvasStandIn(slotState) }
+            }
+        }
+        val res = composeTestRule.activity.resources
+        composeTestRule.onNodeWithText(res.getString(R.string.board_corrupt_title)).assertIsDisplayed()
+        composeTestRule.onNodeWithText(res.getString(R.string.board_corrupt_message)).assertIsDisplayed()
+        composeTestRule.onNodeWithContentDescription(res.getString(R.string.board_action_undo)).assertIsNotEnabled()
+        composeTestRule.onNodeWithContentDescription(res.getString(R.string.board_action_redo)).assertIsNotEnabled()
+        composeTestRule.onNodeWithContentDescription(res.getString(R.string.board_page_add_description, 2))
+            .assertIsNotEnabled()
+        composeTestRule.onNodeWithContentDescription(res.getString(R.string.board_page_delete_description, 2))
+            .assertIsNotEnabled()
+
         composeTestRule.runOnIdle {
             composeTestRule.activity.window.decorView.viewTreeObserver.dispatchOnDraw()
         }
         assertTrue(composeTestRule.activity.fullyDrawnReporter.isFullyDrawnReported)
-        val lightColors = requireNotNull(capturedSlot).strokeColors
+    }
 
-        darkTheme = true
-        composeTestRule.waitForIdle()
-        val darkSlot = requireNotNull(capturedSlot)
-        assertTrue(darkSlot.isDarkTheme)
-        assertNotEquals(lightColors, darkSlot.strokeColors)
+    @Test
+    fun `material scheme tokens for new controls and error state meet 3 to 1 contrast in both themes`() {
+        var darkTheme by mutableStateOf(false)
+        var capturedScheme: ColorScheme? = null
+        composeTestRule.setContent {
+            ChalkmateTheme(darkTheme = darkTheme) {
+                capturedScheme = MaterialTheme.colorScheme
+            }
+        }
+        listOf(false, true).forEach { dark ->
+            darkTheme = dark
+            composeTestRule.waitForIdle()
+            val scheme = requireNotNull(capturedScheme)
+            val boardColors = ChalkmateTheme.colors(darkTheme = dark).board
+            val themeLabel = if (dark) "dark" else "light"
+            assertTrue(
+                contrastRatio(scheme.onSurface, boardColors.toolbarSurface) >= 3.0,
+                "Delete/Stylus icon on toolbarSurface ($themeLabel) must be >= 3:1",
+            )
+            assertTrue(
+                contrastRatio(scheme.outline, boardColors.toolbarSurface) >= 3.0,
+                "Stylus-only off border on toolbarSurface ($themeLabel) must be >= 3:1",
+            )
+            assertTrue(
+                contrastRatio(scheme.error, scheme.surface) >= 3.0,
+                "Corrupt board error title on surface ($themeLabel) must be >= 3:1",
+            )
+            assertTrue(
+                contrastRatio(scheme.onSurfaceVariant, scheme.surface) >= 3.0,
+                "Corrupt board error message on surface ($themeLabel) must be >= 3:1",
+            )
+        }
+    }
+
+    private fun contrastRatio(foreground: Color, background: Color): Double {
+        val l1 = relativeLuminance(foreground)
+        val l2 = relativeLuminance(background)
+        return (max(l1, l2) + 0.05) / (min(l1, l2) + 0.05)
+    }
+
+    private fun relativeLuminance(color: Color): Double {
+        fun linearize(channel: Float): Double {
+            val c = channel.toDouble()
+            return if (c <= 0.04045) c / 12.92 else ((c + 0.055) / 1.055).pow(2.4)
+        }
+        return 0.2126 * linearize(color.red) +
+            0.7152 * linearize(color.green) +
+            0.0722 * linearize(color.blue)
     }
 }

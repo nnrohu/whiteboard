@@ -43,6 +43,7 @@ import com.chalkmate.feature.board.api.BoardUiState
 private const val DISABLED_ICON_ALPHA = 0.38f
 private const val TRAVERSAL_INDEX_PAGE_BAR = 0f
 
+@Suppress("LongParameterList")
 @Composable
 internal fun BoardPageBar(
     uiState: BoardUiState,
@@ -50,6 +51,7 @@ internal fun BoardPageBar(
     onPreviousPage: () -> Unit,
     onNextPage: () -> Unit,
     onAddPage: () -> Unit,
+    onDeletePage: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val groupModifier = modifier.semantics {
@@ -63,6 +65,7 @@ internal fun BoardPageBar(
             onPreviousPage = onPreviousPage,
             onNextPage = onNextPage,
             onAddPage = onAddPage,
+            onDeletePage = onDeletePage,
             modifier = groupModifier,
         )
 
@@ -71,6 +74,7 @@ internal fun BoardPageBar(
             onPreviousPage = onPreviousPage,
             onNextPage = onNextPage,
             onAddPage = onAddPage,
+            onDeletePage = onDeletePage,
             modifier = groupModifier,
         )
 
@@ -79,17 +83,20 @@ internal fun BoardPageBar(
             onPreviousPage = onPreviousPage,
             onNextPage = onNextPage,
             onAddPage = onAddPage,
+            onDeletePage = onDeletePage,
             modifier = groupModifier,
         )
     }
 }
 
+@Suppress("LongParameterList")
 @Composable
 private fun TopPageBar(
     uiState: BoardUiState,
     onPreviousPage: () -> Unit,
     onNextPage: () -> Unit,
     onAddPage: () -> Unit,
+    onDeletePage: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val barSurface = ChalkmateTheme.colors.board.toolbarSurface
@@ -120,6 +127,7 @@ private fun TopPageBar(
                     onPreviousPage = onPreviousPage,
                     onNextPage = onNextPage,
                     onAddPage = onAddPage,
+                    onDeletePage = onDeletePage,
                     pageCounter = {
                         PageCounterText(
                             pageNumber = uiState.pageNumber,
@@ -137,12 +145,14 @@ private fun TopPageBar(
     }
 }
 
+@Suppress("LongParameterList")
 @Composable
 private fun BelowPagePillBar(
     uiState: BoardUiState,
     onPreviousPage: () -> Unit,
     onNextPage: () -> Unit,
     onAddPage: () -> Unit,
+    onDeletePage: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = ChalkmateTheme.colors
@@ -167,6 +177,7 @@ private fun BelowPagePillBar(
                 onPreviousPage = onPreviousPage,
                 onNextPage = onNextPage,
                 onAddPage = onAddPage,
+                onDeletePage = onDeletePage,
                 pageCounter = {
                     PageCounterText(
                         pageNumber = uiState.pageNumber,
@@ -179,12 +190,14 @@ private fun BelowPagePillBar(
     }
 }
 
+@Suppress("LongParameterList")
 @Composable
 private fun EndColumnPageBar(
     uiState: BoardUiState,
     onPreviousPage: () -> Unit,
     onNextPage: () -> Unit,
     onAddPage: () -> Unit,
+    onDeletePage: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val barSurface = ChalkmateTheme.colors.board.toolbarSurface
@@ -219,6 +232,7 @@ private fun EndColumnPageBar(
                 onPreviousPage = onPreviousPage,
                 onNextPage = onNextPage,
                 onAddPage = onAddPage,
+                onDeletePage = onDeletePage,
                 pageCounter = {
                     PageCounterText(
                         pageNumber = uiState.pageNumber,
@@ -231,12 +245,14 @@ private fun EndColumnPageBar(
     }
 }
 
+@Suppress("LongParameterList")
 @Composable
 private fun PageBarControls(
     uiState: BoardUiState,
     onPreviousPage: () -> Unit,
     onNextPage: () -> Unit,
     onAddPage: () -> Unit,
+    onDeletePage: () -> Unit,
     pageCounter: @Composable () -> Unit,
 ) {
     val targetMin = dimensionResource(R.dimen.board_touch_target_min)
@@ -244,8 +260,8 @@ private fun PageBarControls(
     val onSurface = MaterialTheme.colorScheme.onSurface
     val disabledTint = onSurface.copy(alpha = DISABLED_ICON_ALPHA)
     val hasPages = uiState.pageCount > 0
-    val canAdd = uiState.isReady && hasPages
-    val addPageTarget = if (uiState.pageNumber > 0) uiState.pageNumber else 1
+    val canAdd = uiState.isReady && hasPages && !uiState.isCorrupt
+    val pageTarget = if (uiState.pageNumber > 0) uiState.pageNumber else 1
 
     IconButton(
         onClick = onPreviousPage,
@@ -284,8 +300,21 @@ private fun PageBarControls(
     ) {
         Icon(
             imageVector = BoardIcons.AddPage,
-            contentDescription = stringResource(R.string.board_page_add_description, addPageTarget),
+            contentDescription = stringResource(R.string.board_page_add_description, pageTarget),
             tint = if (canAdd) onSurface else disabledTint,
+            modifier = Modifier.size(iconSize),
+        )
+    }
+
+    IconButton(
+        onClick = onDeletePage,
+        enabled = uiState.canDeletePage,
+        modifier = Modifier.sizeIn(minWidth = targetMin, minHeight = targetMin),
+    ) {
+        Icon(
+            imageVector = BoardIcons.DeletePage,
+            contentDescription = stringResource(R.string.board_page_delete_description, pageTarget),
+            tint = if (uiState.canDeletePage) onSurface else disabledTint,
             modifier = Modifier.size(iconSize),
         )
     }

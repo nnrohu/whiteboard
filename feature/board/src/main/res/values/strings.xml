@@ -1,8 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="board_tool_pen">Pen</string>
     <string name="board_tool_highlighter">Highlighter</string>
     <string name="board_tool_eraser">Eraser</string>
+    <string name="board_tool_stylus_only">Stylus only</string>
+    <string name="board_stylus_only_hint">Stylus only is on</string>
     <string name="board_action_undo">Undo</string>
     <string name="board_action_redo">Redo</string>
 
@@ -10,7 +12,12 @@
     <string name="board_page_next">Next page</string>
     <string name="board_page_counter">Page %1$d of %2$d</string>
     <string name="board_page_add_description">Add page after page %1$d</string>
+    <string name="board_page_delete_description">Delete page %1$d</string>
+    <string name="board_page_deleted_announcement" tools:ignore="PluralsCandidate">Page %1$d deleted. Undo to bring it back.</string>
     <string name="board_page_area_empty">Page loading</string>
+
+    <string name="board_corrupt_title">This board couldn\'t be opened</string>
+    <string name="board_corrupt_message">Its saved history is damaged. Nothing new will be written to this board.</string>
 
     <plurals name="board_page_area_description">
         <item quantity="one">Page %1$d of %2$d, %3$d item</item>

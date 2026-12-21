@@ -29,8 +29,8 @@ internal object BoardLayoutSpec {
     val CompactWidthBreakpoint: Dp = 600.dp
     val CompactHeightBreakpoint: Dp = 480.dp
 
-    private const val NON_PALETTE_CONTROL_COUNT = 5
-    private const val DIVIDER_SLOT_COUNT = 2
+    private const val NON_PALETTE_CONTROL_COUNT = 6
+    private const val DIVIDER_SLOT_COUNT = 3
     private const val HORIZONTAL_OR_VERTICAL_BAR_PADDING = 16
     private const val ITEM_SPACING = 4
     private const val DIVIDER_SLOT_DP = 13
