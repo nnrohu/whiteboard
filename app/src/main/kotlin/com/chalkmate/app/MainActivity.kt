@@ -6,14 +6,15 @@ import androidx.activity.ComponentActivity
 import androidx.activity.FullyDrawnReporter
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import com.chalkmate.app.navigation.ChalkmateNavHost
 import com.chalkmate.core.designsystem.ChalkmateTheme
 import com.chalkmate.core.domain.api.IdGenerator
-import com.chalkmate.feature.board.api.BoardRoute
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 
 /**
- * Single activity launching straight onto the wired board screen (`S1-19`, `ADR 0007`).
+ * Single activity hosting the Navigation 3 graph between `feature:home` and `feature:board`
+ * (`S1-19`, `S3-12`, `ADR 0007`).
  */
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
@@ -40,12 +41,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             ChalkmateTheme {
-                BoardRoute { slotState ->
-                    BoardInkPageSlot(
-                        slotState = slotState,
-                        idGenerator = idGenerator,
-                    )
-                }
+                ChalkmateNavHost(idGenerator = idGenerator)
             }
         }
     }

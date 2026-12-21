@@ -1,7 +1,9 @@
 package com.chalkmate.app
 
 import com.chalkmate.app.di.AppModule
+import com.chalkmate.app.di.LocaleBoardTitleFormatter
 import com.chalkmate.core.model.BoardId
+import com.chalkmate.core.model.CanvasOp
 import com.chalkmate.core.model.ElementId
 import com.chalkmate.core.model.PageId
 import com.chalkmate.core.model.RunId
@@ -13,9 +15,12 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import org.junit.jupiter.api.Test
+import java.time.ZoneOffset
+import java.util.Locale
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
+import kotlin.time.Instant
 
 class AppModuleTest {
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -64,5 +69,20 @@ class AppModuleTest {
         val runId = ids.nextRunId()
         assertTrue(RunId.isValid(runId.value))
         assertTrue(Ulid.isValid(runId.value.removePrefix(RunId.PREFIX)))
+    }
+
+    @Test
+    fun `provideBoardTitleFormatter formats schema-valid locale timestamp`() {
+        val sampleInstant = Instant.parse("2026-12-21T10:42:00Z")
+        val deterministic = LocaleBoardTitleFormatter(
+            localeProvider = { Locale.UK },
+            zoneIdProvider = { ZoneOffset.UTC },
+        )
+        val formatted = deterministic.formatDefaultTitle(sampleInstant)
+        assertEquals("21 Dec, 10:42", formatted)
+        CanvasOp.requireValidBoardTitle(formatted)
+
+        val defaultFormatted = AppModule.provideBoardTitleFormatter().formatDefaultTitle(sampleInstant)
+        CanvasOp.requireValidBoardTitle(defaultFormatted)
     }
 }

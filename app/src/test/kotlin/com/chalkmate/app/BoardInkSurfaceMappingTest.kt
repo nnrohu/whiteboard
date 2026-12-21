@@ -5,9 +5,11 @@ import com.chalkmate.core.designsystem.ChalkmateTheme
 import com.chalkmate.core.domain.api.DrawingTool
 import com.chalkmate.core.ink.api.InkSurfacePalette
 import com.chalkmate.core.ink.api.InkSurfaceTool
+import com.chalkmate.core.model.BoardId
 import com.chalkmate.core.model.ColorToken
 import com.chalkmate.core.model.PageId
 import com.chalkmate.feature.board.api.BoardPageSlotState
+import com.chalkmate.feature.board.api.DEFAULT_BOARD_PALETTE_VERSION
 import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -89,6 +91,22 @@ class BoardInkSurfaceMappingTest {
         slotState.onDryPageDrawn(null)
         assertEquals(1, ignoredCount)
         assertEquals(listOf(pageId, null), drawnPages)
+    }
+
+    @Test
+    fun `slotState carries Sprint 3 saved-image-first fields`() {
+        val boardId = BoardId("b_01MA462BM0A92QP5MEK5NJE573")
+        val slotState = sampleSlotState().copy(
+            boardId = boardId,
+            pageRevision = 42L,
+            strokesLoaded = false,
+            paletteVersion = DEFAULT_BOARD_PALETTE_VERSION,
+        )
+
+        assertEquals(boardId, slotState.boardId)
+        assertEquals(42L, slotState.pageRevision)
+        assertFalse(slotState.strokesLoaded)
+        assertEquals("1", slotState.paletteVersion)
     }
 
     private fun sampleSlotState(

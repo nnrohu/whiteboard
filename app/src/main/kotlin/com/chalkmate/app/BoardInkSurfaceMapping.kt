@@ -31,6 +31,10 @@ internal fun BoardInkPageSlot(slotState: BoardPageSlotState, idGenerator: IdGene
         stylusOnly = slotState.stylusOnly,
         onFingerIgnored = slotState.onFingerIgnored,
         onDryPageDrawn = slotState.onDryPageDrawn,
+        boardId = slotState.boardId,
+        pageRevision = slotState.pageRevision,
+        strokesLoaded = slotState.strokesLoaded,
+        paletteVersion = slotState.paletteVersion,
     )
 }
 

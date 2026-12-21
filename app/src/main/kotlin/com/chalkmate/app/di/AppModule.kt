@@ -1,8 +1,15 @@
 package com.chalkmate.app.di
 
+import com.chalkmate.core.domain.api.BoardSummaryReader
+import com.chalkmate.core.domain.api.BoardTitleFormatter
+import com.chalkmate.core.domain.api.CreateBoardUseCase
 import com.chalkmate.core.domain.api.DispatcherProvider
 import com.chalkmate.core.domain.api.IdGenerator
+import com.chalkmate.core.domain.api.OpLogWriter
+import com.chalkmate.core.domain.api.ResolveStartDestinationUseCase
+import com.chalkmate.core.domain.api.SessionSettingsRepository
 import com.chalkmate.core.model.BoardId
+import com.chalkmate.core.model.CanvasOp
 import com.chalkmate.core.model.ElementId
 import com.chalkmate.core.model.OpId
 import com.chalkmate.core.model.PageId
@@ -16,13 +23,18 @@ import dagger.hilt.components.SingletonComponent
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import java.security.SecureRandom
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import javax.inject.Singleton
 import kotlin.random.asKotlinRandom
 import kotlin.time.Clock
+import kotlin.time.Instant
+import java.time.Instant as JavaInstant
 
 /**
- * App-level singleton bindings (`S1-19`) shared across `core:data` and `feature:*` modules,
- * overriding module-local `@BindsOptionalOf` fallbacks.
+ * App-level singleton bindings (`S1-19`, `S3-12`) shared across `core:data` and `feature:*`
+ * modules, overriding module-local `@BindsOptionalOf` fallbacks.
  */
 @Module
 @InstallIn(SingletonComponent::class)
@@ -34,6 +46,59 @@ internal object AppModule {
     @Provides
     @Singleton
     fun provideIdGenerator(): IdGenerator = SecureUlidIdGenerator()
+
+    @Provides
+    @Singleton
+    fun provideBoardTitleFormatter(): BoardTitleFormatter = LocaleBoardTitleFormatter()
+
+    @Provides
+    @Singleton
+    fun provideCreateBoardUseCase(
+        opLogWriter: OpLogWriter,
+        boardTitleFormatter: BoardTitleFormatter,
+        idGenerator: IdGenerator,
+    ): CreateBoardUseCase = CreateBoardUseCase(
+        opLogWriter = opLogWriter,
+        boardTitleFormatter = boardTitleFormatter,
+        idGenerator = idGenerator,
+    )
+
+    @Provides
+    @Singleton
+    fun provideResolveStartDestinationUseCase(
+        boardSummaryReader: BoardSummaryReader,
+        sessionSettingsRepository: SessionSettingsRepository,
+        createBoardUseCase: CreateBoardUseCase,
+    ): ResolveStartDestinationUseCase = ResolveStartDestinationUseCase(
+        boardSummaryReader = boardSummaryReader,
+        sessionSettingsRepository = sessionSettingsRepository,
+        createBoard = createBoardUseCase,
+    )
+}
+
+/**
+ * Formats default creation-time board titles (e.g. `"21 Dec, 10:42"`) in the device's locale and
+ * time zone (`BH2`, ADR 0009, `S3-12`).
+ */
+internal class LocaleBoardTitleFormatter(
+    private val localeProvider: () -> Locale = Locale::getDefault,
+    private val zoneIdProvider: () -> ZoneId = ZoneId::systemDefault,
+) : BoardTitleFormatter {
+    override fun formatDefaultTitle(createdAt: Instant): String {
+        val zoned = JavaInstant.ofEpochMilli(createdAt.toEpochMilliseconds()).atZone(zoneIdProvider())
+        val formatted = DateTimeFormatter.ofPattern(TITLE_PATTERN, localeProvider())
+            .format(zoned)
+            .trim { it.isWhitespace() }
+        return if (formatted.codePointCount(0, formatted.length) <= CanvasOp.BOARD_TITLE_MAX_CODE_POINTS) {
+            formatted
+        } else {
+            formatted.substring(0, formatted.offsetByCodePoints(0, CanvasOp.BOARD_TITLE_MAX_CODE_POINTS))
+        }
+    }
+
+    private companion object {
+        const val TITLE_PATTERN = "d MMM, HH:mm"
+    }
 }
 
 @Suppress("InjectDispatcher") // AppModule is the root DI binding providing production dispatchers.
