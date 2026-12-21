@@ -298,12 +298,12 @@ internal class BoardE2eDriver(private val scope: UiAutomatorTestScope) {
                 }
             }
         return found ?: scope.onElement(timeoutMs = UI_TIMEOUT_MS) {
-            isCheckable && contentDescription?.toString() == BoardLabels.TOOL_STYLUS_ONLY
+            isCheckable && hasDesc(BoardLabels.TOOL_STYLUS_ONLY)
         }
     }
 
     private fun findStylusOnlyToggleOrNull(): UiObject2? = scope.onElementOrNull(timeoutMs = FAST_PROBE_MS) {
-        isCheckable && contentDescription?.toString() == BoardLabels.TOOL_STYLUS_ONLY
+        isCheckable && hasDesc(BoardLabels.TOOL_STYLUS_ONLY)
     }
 
     @Suppress("LongParameterList")
