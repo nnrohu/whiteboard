@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import com.chalkmate.core.domain.api.DrawingTool
 import com.chalkmate.core.domain.api.IdGenerator
 import com.chalkmate.core.domain.api.SessionSettings
@@ -128,6 +129,7 @@ class SettingsStoresTest {
             lastInkingTool = DrawingTool.PEN,
             penColor = ColorToken("ink.blue"),
             highlighterColor = ColorToken("highlight.pink"),
+            lastPageByBoard = mapOf(boardId to pageId),
         )
         assertEquals(expected, repo1.getSettings())
         assertEquals(expected, repo1.observeSettings().first())
@@ -165,6 +167,55 @@ class SettingsStoresTest {
         repo2.updateSettings { it.withStylusOnly(false) }
         assertFalse(repo2.getSettings().stylusOnly)
         assertFalse(repo2.observeSettings().first().stylusOnly)
+        scope2.coroutineContext[Job]!!.cancelAndJoin()
+    }
+
+    @Test
+    fun `lastPageByBoard and startOnHome round-trip and skip malformed entries`() = runTest {
+        val file = File(tempDir, "multi_board_session.preferences_pb")
+        val dispatchers = FakeDispatcherProvider(testScheduler)
+        val ids = FakeIdGenerator()
+        val boardA = ids.nextBoardId()
+        val pageA = ids.nextPageId()
+        val boardB = ids.nextBoardId()
+        val pageB = ids.nextPageId()
+
+        val scope1 = newStoreScope()
+        val store1 = createStore(file, scope1)
+        val repo1 = DataStoreSessionSettingsRepository(store1, dispatchers)
+        repo1.updateSettings { current ->
+            current
+                .withLastLocation(boardA, pageA)
+                .withLastLocation(boardB, pageB)
+                .withStartOnHome(true)
+        }
+        val expected = SessionSettings(
+            lastBoardId = boardB,
+            lastPageId = pageB,
+            lastPageByBoard = mapOf(boardA to pageA, boardB to pageB),
+            startOnHome = true,
+        )
+        assertEquals(expected, repo1.getSettings())
+        scope1.coroutineContext[Job]!!.cancelAndJoin()
+
+        val scope2 = newStoreScope()
+        val store2 = createStore(file, scope2)
+        val repo2 = DataStoreSessionSettingsRepository(store2, dispatchers)
+        assertEquals(expected, repo2.getSettings())
+        assertEquals(expected, repo2.observeSettings().first())
+
+        store2.edit { prefs ->
+            prefs[stringSetPreferencesKey("last_page_by_board")] = setOf(
+                "${boardA.value}=${pageA.value}",
+                "no_separator",
+                "invalid_board=${pageB.value}",
+                "${boardB.value}=invalid_page",
+                "${boardB.value}=${pageB.value}=extra",
+                "=missing_board",
+                "${boardA.value}=",
+            )
+        }
+        assertEquals(mapOf(boardA to pageA), repo2.getSettings().lastPageByBoard)
         scope2.coroutineContext[Job]!!.cancelAndJoin()
     }
 

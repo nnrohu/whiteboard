@@ -97,8 +97,42 @@ class SettingsDataStoreInstrumentedTest {
             lastInkingTool = DrawingTool.PEN,
             penColor = ColorToken("ink.blue"),
             highlighterColor = ColorToken("highlight.pink"),
+            lastPageByBoard = mapOf(boardId to pageId),
         )
         assertEquals(expected, repo1.observeSettings().first())
+        scope1.coroutineContext[Job]!!.cancelAndJoin()
+
+        val scope2 = newStoreScope()
+        val repo2 = DataStoreSessionSettingsRepository(createStore(file, scope2), InstrumentedDispatchers)
+        assertEquals(expected, repo2.getSettings())
+        assertEquals(expected, repo2.observeSettings().first())
+        scope2.coroutineContext[Job]!!.cancelAndJoin()
+    }
+
+    @Test
+    fun lastPageByBoardAndStartOnHomeRoundTripAcrossInstances() = runTest {
+        val file = testFile("test_multi_board_session")
+        val ids = secureIdGenerator()
+        val boardA = ids.nextBoardId()
+        val pageA = ids.nextPageId()
+        val boardB = ids.nextBoardId()
+        val pageB = ids.nextPageId()
+
+        val scope1 = newStoreScope()
+        val repo1 = DataStoreSessionSettingsRepository(createStore(file, scope1), InstrumentedDispatchers)
+        repo1.updateSettings { current ->
+            current
+                .withLastLocation(boardA, pageA)
+                .withLastLocation(boardB, pageB)
+                .withStartOnHome(true)
+        }
+        val expected = SessionSettings(
+            lastBoardId = boardB,
+            lastPageId = pageB,
+            lastPageByBoard = mapOf(boardA to pageA, boardB to pageB),
+            startOnHome = true,
+        )
+        assertEquals(expected, repo1.getSettings())
         scope1.coroutineContext[Job]!!.cancelAndJoin()
 
         val scope2 = newStoreScope()
@@ -114,7 +148,7 @@ class SettingsDataStoreInstrumentedTest {
     }
 
     private fun cleanupFiles() {
-        listOf("test_teacher_id", "test_session_settings").forEach { name ->
+        listOf("test_teacher_id", "test_session_settings", "test_multi_board_session").forEach { name ->
             context.preferencesDataStoreFile(name).delete()
         }
         testFiles.forEach { it.delete() }

@@ -28,10 +28,7 @@ import com.chalkmate.core.testing.api.FakeDispatcherProvider
 import com.chalkmate.core.testing.api.FakeIdGenerator
 import com.chalkmate.core.testing.api.FixtureBoards
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -49,11 +46,13 @@ import kotlin.time.Instant
 @OptIn(ExperimentalCoroutinesApi::class)
 class RoomBoardRepositoryTest {
     private val dao = FakeCanvasOpDao()
-    private val transactions = FakeTransactionRunner(dao)
+    private val summaryDao = FakeBoardSummaryDao(dao)
+    private val transactions = FakeTransactionRunner(dao, summaryDao)
     private var decodedRowCount: Int = 0
 
     private fun repo(testScheduler: TestCoroutineScheduler) = RoomBoardRepository(
         dao = dao,
+        summaryDao = summaryDao,
         transactions = transactions,
         dispatchers = FakeDispatcherProvider(testScheduler),
         decodeOp = { json ->
@@ -290,9 +289,15 @@ class RoomBoardRepositoryTest {
         val fixtures = FixtureBoards.allNamed() + FixtureBoards.allGroupNamed()
         fixtures.forEach { (name, ops) ->
             val localDao = FakeCanvasOpDao()
-            val localTx = FakeTransactionRunner(localDao)
+            val localSummaryDao = FakeBoardSummaryDao(localDao)
+            val localTx = FakeTransactionRunner(localDao, localSummaryDao)
             val boardId = ops.first().boardId
-            val repository = RoomBoardRepository(localDao, localTx, FakeDispatcherProvider(testScheduler))
+            val repository = RoomBoardRepository(
+                localDao,
+                localSummaryDao,
+                localTx,
+                FakeDispatcherProvider(testScheduler),
+            )
             repository.appendAll(ops)
 
             val cachedOps = repository.getOps(boardId)
@@ -309,7 +314,12 @@ class RoomBoardRepositoryTest {
             )
 
             localDao.getByBoardIdCallCount = 0
-            val reopened = RoomBoardRepository(localDao, localTx, FakeDispatcherProvider(testScheduler))
+            val reopened = RoomBoardRepository(
+                localDao,
+                localSummaryDao,
+                localTx,
+                FakeDispatcherProvider(testScheduler),
+            )
             val reopenedOps = reopened.getOps(boardId)
             assertEquals(cachedOps, reopenedOps, "ops mismatch after reopen($name)")
             assertEquals(cachedBoard, reopened.getBoard(boardId), "board mismatch after reopen($name)")
@@ -381,7 +391,8 @@ class RoomBoardRepositoryTest {
 
             corruptIndices.forEach { corruptIndex ->
                 val localDao = FakeCanvasOpDao()
-                val localTx = FakeTransactionRunner(localDao)
+                val localSummaryDao = FakeBoardSummaryDao(localDao)
+                val localTx = FakeTransactionRunner(localDao, localSummaryDao)
                 baseOps.forEachIndexed { index, op ->
                     val payload = if (index == corruptIndex) "{not valid json" else CanvasOpJson.encodeOp(op)
                     localDao.insertRaw(
@@ -393,7 +404,12 @@ class RoomBoardRepositoryTest {
                     )
                 }
                 val baselineRows = localDao.rows()
-                val repository = RoomBoardRepository(localDao, localTx, FakeDispatcherProvider(testScheduler))
+                val repository = RoomBoardRepository(
+                    localDao,
+                    localSummaryDao,
+                    localTx,
+                    FakeDispatcherProvider(testScheduler),
+                )
 
                 val getOpsError = assertFailsWith<CorruptOpLogException> { repository.getOps(boardId) }
                 assertEquals(boardId, getOpsError.boardId)
@@ -525,96 +541,5 @@ class RoomBoardRepositoryTest {
         const val STROKE_PRESSURE = 0.5
         const val STROKE_DT_MS = 8L
         const val PEN_WIDTH = 4.0
-    }
-}
-
-private class FakeCanvasOpDao : CanvasOpDao {
-    private var nextSeq = 1L
-    var requireTransaction: () -> Unit = {}
-    var getByBoardIdCallCount: Int = 0
-    var getAfterCallCount: Int = 0
-    var failAfterInserts: Int? = null
-    private val state = MutableStateFlow<List<CanvasOpEntity>>(emptyList())
-
-    override suspend fun insertAll(entities: List<CanvasOpEntity>): List<Long> {
-        requireTransaction()
-        val updated = state.value.toMutableList()
-        val seenOpIds = updated.mapTo(HashSet()) { it.opId }
-        val assignedSeqs = ArrayList<Long>(entities.size)
-        val failAt = failAfterInserts
-        entities.forEachIndexed { index, entity ->
-            if (!seenOpIds.add(entity.opId)) {
-                throw IllegalStateException("UNIQUE constraint failed: canvas_ops.op_id=${entity.opId}")
-            }
-            val seq = nextSeq++
-            updated += entity.copy(seq = seq)
-            assignedSeqs += seq
-            if (failAt != null && index + 1 == failAt) {
-                state.value = updated
-                failAfterInserts = null
-                throw IllegalStateException("Simulated store failure after $failAt op(s)")
-            }
-        }
-        state.value = updated
-        return assignedSeqs
-    }
-
-    override suspend fun getByBoardId(boardId: String): List<CanvasOpEntity> {
-        getByBoardIdCallCount++
-        return state.value.filter { it.boardId == boardId }.sortedBy { it.seq }
-    }
-
-    override suspend fun getByBoardIdAfter(boardId: String, afterSeq: Long): List<CanvasOpEntity> {
-        getAfterCallCount++
-        return state.value.filter { it.boardId == boardId && it.seq > afterSeq }.sortedBy { it.seq }
-    }
-
-    override fun observeByBoardId(boardId: String): Flow<List<CanvasOpEntity>> =
-        state.map { rows -> rows.filter { it.boardId == boardId }.sortedBy { it.seq } }
-
-    override fun observeMaxSeq(boardId: String): Flow<Long> =
-        state.map { rows -> rows.filter { it.boardId == boardId }.maxOfOrNull { it.seq } ?: 0L }
-
-    override fun observeBoardIds(): Flow<List<String>> = state.map { rows ->
-        rows.groupBy { it.boardId }.entries.sortedBy { (_, boardRows) -> boardRows.minOf { it.seq } }.map { it.key }
-    }
-
-    fun insertRaw(entity: CanvasOpEntity) {
-        state.value += entity.copy(seq = nextSeq++)
-    }
-
-    fun rows(): List<CanvasOpEntity> = state.value
-
-    fun restore(snapshot: List<CanvasOpEntity>) {
-        state.value = snapshot
-    }
-}
-
-private class FakeTransactionRunner(private val dao: FakeCanvasOpDao) : OpLogTransactionRunner {
-    var commitCount: Int = 0
-    var active: Boolean = false
-    var failOnCommit: Throwable? = null
-
-    init {
-        dao.requireTransaction = { check(active) { "DAO insertAll must run inside runInTransaction" } }
-    }
-
-    override suspend fun runInTransaction(block: suspend () -> Unit) {
-        check(!active) { "Nested transactions are unexpected" }
-        val before = dao.rows()
-        active = true
-        try {
-            block()
-            failOnCommit?.let { failure ->
-                failOnCommit = null
-                throw failure
-            }
-            commitCount++
-        } catch (t: Throwable) {
-            dao.restore(before)
-            throw t
-        } finally {
-            active = false
-        }
     }
 }

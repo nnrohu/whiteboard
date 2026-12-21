@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import com.chalkmate.core.domain.api.DispatcherProvider
 import com.chalkmate.core.domain.api.DrawingTool
 import com.chalkmate.core.domain.api.SessionSettings
@@ -25,8 +26,9 @@ import java.io.IOException
 
 /**
  * Preferences DataStore-backed implementation of [SessionSettingsRepository] persisting the last
- * viewed board/page, selected tool, last inking tool, remembered colour per tool, and `stylusOnly`
- * mode (spec S2, C4, SO1). Read `IOException`s recover by emitting default settings (R1).
+ * viewed board/page, per-board last page (`BH3`), home-or-board flag (`N1`), selected tool, last
+ * inking tool, remembered colour per tool, and `stylusOnly` mode (spec S2, C4, SO1). Read
+ * `IOException`s recover by emitting default settings (R1).
  */
 internal class DataStoreSessionSettingsRepository(
     private val dataStore: DataStore<Preferences>,
@@ -68,6 +70,8 @@ internal class DataStoreSessionSettingsRepository(
         val highlighterColor = prefs[KEY_HIGHLIGHTER_COLOR]?.takeIf(ColorToken::isValid)?.let(::ColorToken)
             ?: SessionSettings.DEFAULT_HIGHLIGHTER_COLOR
         val stylusOnly = prefs[KEY_STYLUS_ONLY] ?: false
+        val lastPageByBoard = decodeLastPageByBoard(prefs[KEY_LAST_PAGE_BY_BOARD])
+        val startOnHome = prefs[KEY_START_ON_HOME] ?: false
         return SessionSettings(
             lastBoardId = lastBoardId,
             lastPageId = lastPageId,
@@ -76,6 +80,8 @@ internal class DataStoreSessionSettingsRepository(
             penColor = penColor,
             highlighterColor = highlighterColor,
             stylusOnly = stylusOnly,
+            lastPageByBoard = lastPageByBoard,
+            startOnHome = startOnHome,
         )
     }
 
@@ -97,11 +103,36 @@ internal class DataStoreSessionSettingsRepository(
         prefs[KEY_PEN_COLOR] = settings.penColor.value
         prefs[KEY_HIGHLIGHTER_COLOR] = settings.highlighterColor.value
         prefs[KEY_STYLUS_ONLY] = settings.stylusOnly
+        if (settings.lastPageByBoard.isEmpty()) {
+            prefs.remove(KEY_LAST_PAGE_BY_BOARD)
+        } else {
+            prefs[KEY_LAST_PAGE_BY_BOARD] = settings.lastPageByBoard.entries
+                .mapTo(LinkedHashSet(settings.lastPageByBoard.size)) { (id, page) ->
+                    "${id.value}$ENTRY_SEPARATOR${page.value}"
+                }
+        }
+        prefs[KEY_START_ON_HOME] = settings.startOnHome
+    }
+
+    private fun decodeLastPageByBoard(raw: Set<String>?): Map<BoardId, PageId> {
+        if (raw.isNullOrEmpty()) return emptyMap()
+        val decoded = LinkedHashMap<BoardId, PageId>(raw.size)
+        raw.sorted().forEach { entry ->
+            val sep = entry.indexOf(ENTRY_SEPARATOR)
+            if (sep <= 0 || sep != entry.lastIndexOf(ENTRY_SEPARATOR)) return@forEach
+            val boardRaw = entry.substring(0, sep)
+            val pageRaw = entry.substring(sep + 1)
+            if (BoardId.isValid(boardRaw) && PageId.isValid(pageRaw)) {
+                decoded[BoardId(boardRaw)] = PageId(pageRaw)
+            }
+        }
+        return decoded
     }
 
     private fun parseToolOrNull(raw: String): DrawingTool? = DrawingTool.entries.firstOrNull { it.name == raw }
 
     private companion object {
+        const val ENTRY_SEPARATOR = '='
         val KEY_LAST_BOARD_ID = stringPreferencesKey("last_board_id")
         val KEY_LAST_PAGE_ID = stringPreferencesKey("last_page_id")
         val KEY_SELECTED_TOOL = stringPreferencesKey("selected_tool")
@@ -109,5 +140,7 @@ internal class DataStoreSessionSettingsRepository(
         val KEY_PEN_COLOR = stringPreferencesKey("pen_color")
         val KEY_HIGHLIGHTER_COLOR = stringPreferencesKey("highlighter_color")
         val KEY_STYLUS_ONLY = booleanPreferencesKey("stylus_only")
+        val KEY_LAST_PAGE_BY_BOARD = stringSetPreferencesKey("last_page_by_board")
+        val KEY_START_ON_HOME = booleanPreferencesKey("start_on_home")
     }
 }
