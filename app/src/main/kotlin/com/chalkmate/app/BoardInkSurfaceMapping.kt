@@ -28,6 +28,9 @@ internal fun BoardInkPageSlot(slotState: BoardPageSlotState, idGenerator: IdGene
         modifier = modifier.fillMaxSize(),
         pageId = activePageId,
         idProvider = idProvider,
+        stylusOnly = slotState.stylusOnly,
+        onFingerIgnored = slotState.onFingerIgnored,
+        onDryPageDrawn = slotState.onDryPageDrawn,
     )
 }
 
