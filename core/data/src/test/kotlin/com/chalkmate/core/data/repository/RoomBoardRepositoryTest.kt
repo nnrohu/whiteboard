@@ -412,6 +412,39 @@ class RoomBoardRepositoryTest {
         }
 
     @Test
+    fun `appendAll stores pageId for page ops and null for board-level set_board_title ops`() = runTest {
+        val repository = repo(testScheduler)
+        val clock = FakeClock()
+        val ids = FakeIdGenerator(clock, Random(PAGE_ID_SEED))
+        val boardId = ids.nextBoardId()
+        val pageId = ids.nextPageId()
+        val createPage = CanvasOp.CreatePage(
+            opId = ids.nextOpId(),
+            boardId = boardId,
+            pageId = pageId,
+            author = Author.Teacher(ids.nextUserId()),
+            page = PageSpec(index = 0, background = PageBackground.PLAIN),
+            createdAt = clock.now(),
+        )
+        val setTitle = CanvasOp.SetBoardTitle(
+            opId = ids.nextOpId(),
+            boardId = boardId,
+            author = createPage.author,
+            title = "Algebra 1",
+            createdAt = clock.now().also { clock.advanceBy(1.milliseconds) },
+        )
+
+        repository.appendAll(listOf(createPage, setTitle))
+
+        val rows = dao.rows()
+        assertEquals(2, rows.size)
+        assertEquals(pageId.value, rows[0].pageId)
+        assertNull(rows[1].pageId)
+        assertEquals(listOf(createPage, setTitle), repository.getOps(boardId))
+        assertEquals("Algebra 1", repository.getBoard(boardId)?.title)
+    }
+
+    @Test
     fun `dao surface is strictly append-only with no update or delete methods`() {
         val methods = CanvasOpDao::class.java.declaredMethods.map { it.name }.toSet()
         assertEquals(
@@ -485,6 +518,7 @@ class RoomBoardRepositoryTest {
         const val COUNTING_SEED = 701L
         const val FAILURE_SEED = 702L
         const val PARALLEL_DECODE_SEED = 703L
+        const val PAGE_ID_SEED = 704L
         const val STROKE_START = 10.0
         const val STROKE_END = 30.0
         const val STROKE_SPAN = 20.0

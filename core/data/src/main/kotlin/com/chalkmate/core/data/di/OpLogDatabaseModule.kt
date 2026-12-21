@@ -46,6 +46,7 @@ internal abstract class OpLogDatabaseModule {
         @Singleton
         fun provideDatabase(@ApplicationContext context: Context): ChalkmateDatabase =
             Room.databaseBuilder(context, ChalkmateDatabase::class.java, ChalkmateDatabase.DATABASE_NAME)
+                .addMigrations(ChalkmateDatabase.MIGRATION_1_2)
                 .addCallback(ChalkmateDatabase.APPEND_ONLY_CALLBACK)
                 .build()
 

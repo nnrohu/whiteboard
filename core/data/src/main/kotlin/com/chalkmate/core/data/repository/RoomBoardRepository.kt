@@ -113,6 +113,7 @@ internal class RoomBoardRepository(
                             opId = op.opId.value,
                             boardId = op.boardId.value,
                             payloadJson = CanvasOpJson.encodeOp(op),
+                            pageId = op.pageId?.value,
                         )
                     }
                     val insertedSeqs = dao.insertAll(entities)
