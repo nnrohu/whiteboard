@@ -104,18 +104,18 @@ section.
 - **`S2-17`:** TalkBack and accessibility tree check recorded on `SM-M526B` (Android 13 / API 33). The physical active-stylus palm check (`#63`) waits for a borrowed stylus tablet and does not block closing Sprint 2 (open question 1). See [S2-17 results](S2-17-stylus-palm-check-talkback-new.md#results).
 - **`S2-16` open-board time, 1,000 strokes, `SM-M526B`** (time to fully drawn, `< 1,000 ms` target, `O6`):
 
-  | Build | First open (no page image on disk) | Reopen (page image on disk) | Source |
-  | --- | --- | --- | --- |
-  | Before Sprint 2 (`S2-05`) | 3,015.3 ms median, n=5 | n/a | Macrobenchmark traces, PR #57 |
-  | `S2-08` + `S2-18` | 2,236.5 ms median, n=10 | n/a | `Fully drawn` log lines, PR #81 |
-  | `#87` + `#88` | **821 ms, n=1** | **685 ms median, n=9** (649–781 ms) | `Fully drawn` log lines, [PR #88 comment](https://github.com/nnrohu/whiteboard/pull/88) |
+  | Build | Empty board | First open (no page image on disk) | Reopen (page image on disk) | Source |
+  | --- | ---: | ---: | ---: | --- |
+  | Before Sprint 2 (`S2-05`) | 553.3 ms median, n=5 | 3,015.3 ms median, n=5 | n/a | Macrobenchmark traces, PR #57 |
+  | `S2-08` + `S2-18` | n/a | 2,236.5 ms median, n=10 | n/a | `Fully drawn` log lines, PR #81 |
+  | `#87` + `#88` (untraced logcat) | n/a | 821 ms, n=1 | 685 ms median, n=9 (649–781 ms) | `Fully drawn` log lines, [PR #88 comment](https://github.com/nnrohu/whiteboard/pull/88) |
+  | **`#87` + `#88` + `#89` (native Macrobenchmark)** | **609.1 ms median, n=10** (582.2–694.6 ms; TTID 425.8 ms) | **1,511.2 ms median, n=10** (1,446.4–1,708.5 ms; TTID 417.0 ms) | **1,036.3 ms median, n=9** (991.8–1,076.9 ms; TTID 426.8 ms) | `StartupTimingMetric` `timeToFullDisplayMs`, `compilationMode=run-from-apk` |
 
-  Both cases are under 1 s in these runs. The target counts as met once `#85` records `timeToFullDisplayMs` natively in Macrobenchmark, over 10 cold starts each for the first-open and reopen cases. Until then the numbers above come from the platform's `Fully drawn` log lines, and the first-open case has one sample.
+  **Result (`O6`):** Against the native Macrobenchmark `timeToFullDisplayMs` metric, the `< 1,000 ms` target is **missed** by **36.3 ms** on reopen (`1,036.3 ms`, `CoV 0.027`, `n=9` — `iter000` dropped after `traced_flushes_failed: 4` in Perfetto) and by **511.2 ms** on first open (`1,511.2 ms`, `CoV 0.051`, `n=10`), even though untraced `am start -W` / `Fully drawn` log lines read `685 ms` / `821 ms`. In the warm-cache reopen trace (`iter005`), `DefaultDispatch` still burns `1,119.6 ms` total CPU (`259–965 ms` wall) reading and decoding all 1,001 JSON ops, replaying history, and fingerprinting 150k points before loading the cached PNG. A follow-up sprint targeting `< 1,000 ms` natively should add a rebuildable Room snapshot cache (`O3`) and/or a Baseline Profile.
 - **Follow-up issues:**
-  - `#85` (`A7`): `StartupBenchmark` waits for `Fully drawn`, and adds a no-page-cache variant. This is the open part of `O5`.
   - `#83` (`A1`): shared tokens and icons.
   - `#84` (`A9`): `BenchmarkSeedProvider` permission.
-  - **To open (`A9`):** review the on-disk page cache from `#88` (board pictures at rest in `cacheDir/dry_pages/`).
+  - `#91` (`A9`): review the on-disk page cache from `#88` (board pictures at rest in `cacheDir/dry_pages/`).
 
 ## Carried over from sprint 1
 
