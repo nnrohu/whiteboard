@@ -5,6 +5,86 @@ import com.chalkmate.core.model.BoardId
 import com.chalkmate.core.model.CanvasOp
 import com.chalkmate.core.model.PageId
 import kotlinx.coroutines.flow.Flow
+import kotlin.time.Instant
+
+/**
+ * Lightweight summary row for the home screen board list, kept up to date inside the op append
+ * transaction and rebuildable from each board's op log (`B2`, `F9`, `BH1`, `BH7`, `H2`).
+ *
+ * [title] is `null` for boards without a `set_board_title` op (such as boards created before
+ * `canvas-ops` 1.2); readers format [createdAt] via [BoardTitleFormatter] instead of writing a
+ * title back to the op log (`BH2`, ADR 0009).
+ */
+data class BoardSummary(
+    val id: BoardId,
+    val title: String?,
+    val pageCount: Int,
+    val lastChangedAt: Instant,
+    val lastSeq: Long,
+    val createdAt: Instant = lastChangedAt,
+) {
+    init {
+        require(pageCount >= 0) { "pageCount must be >= 0, got $pageCount" }
+        require(lastSeq >= 0L) { "lastSeq must be >= 0, got $lastSeq" }
+    }
+}
+
+/**
+ * Read-only view of [BoardSummary] records behind the home screen board list (`B2`, `F9`, `BH1`,
+ * `BH7`, `H2`).
+ *
+ * Summaries are kept up to date inside the op append transaction and can be rebuilt from the op
+ * logs (`F9`). Ordering is most recently changed first (`lastChangedAt DESC`), with a
+ * deterministic tie-break on `lastSeq DESC`.
+ */
+interface BoardSummaryReader {
+    /**
+     * Observes all [BoardSummary] rows ordered most recently changed first (`lastChangedAt DESC`,
+     * deterministic tie-break `lastSeq DESC`) (`F9`, `BH1`, `BH7`, `H2`).
+     */
+    fun observeSummaries(): Flow<List<BoardSummary>>
+
+    /** Returns the [BoardSummary] for [boardId], or `null` when no board exists (`F9`, `BH1`). */
+    suspend fun getSummary(boardId: BoardId): BoardSummary?
+}
+
+/**
+ * Removes a whole board from the device (`B2`, `BH5`, `SV2`, ADR 0009).
+ *
+ * This is the **only** caller allowed to delete op rows from `canvas_ops` (ADR 0009).
+ * Implementations atomically remove the board's op log and summary inside one transaction before
+ * clearing derived files (saved page images) and session state (`BH5`, `SV2`).
+ */
+fun interface BoardDeleter {
+    /**
+     * Deletes [boardId], removing its op log and summary atomically before clearing derived caches
+     * and session entries (`BH5`, `SV2`, ADR 0009). No-op when [boardId] does not exist.
+     */
+    suspend operator fun invoke(boardId: BoardId)
+}
+
+/**
+ * Cheap revision stamp for a single page used to validate saved page images before decoding the
+ * board's op log (`B2`, `F5`, `F6`).
+ *
+ * [lastSeq] is the latest op log sequence number touching [pageId] on [boardId].
+ */
+data class PageRevision(val boardId: BoardId, val pageId: PageId, val lastSeq: Long) {
+    init {
+        require(lastSeq >= 0L) { "lastSeq must be >= 0, got $lastSeq" }
+    }
+}
+
+/**
+ * Reads the latest [PageRevision] for a page without decoding any op payload (`B2`, `F5`, `F6`).
+ */
+interface PageRevisionReader {
+    /**
+     * Returns the latest `seq` touching [pageId] on [boardId] without decoding any op payload, or
+     * `null` when no rows exist for that page (`F5`, `F6`).
+     */
+    suspend fun getPageRevision(boardId: BoardId, pageId: PageId): PageRevision?
+}
 
 /**
  * Read-only view of stored boards reconstructed from their op logs.
@@ -51,13 +131,15 @@ interface OpLogReader {
 
 /**
  * Single write path for appending validated [CanvasOp] records to a board's append-only log
- * (ADR 0002, ADR 0008).
+ * (ADR 0002, ADR 0008, ADR 0009).
  *
- * Existing ops are never edited or removed. Grouped writes pass all ops sharing one new `groupId`
- * (with `schemaVersion = "1.1"`) together in a single [appendAll] call (`G2`, `SV1`).
- * Implementations validate group invariants (`G3`, `G6`, `G8`), `revertsOpId`, inverse payloads,
- * ID reuse, and empty-page / non-last-page `remove_page` rules (`DP3`, `DP4`), committing all or
- * nothing before returning.
+ * Existing ops are never edited, and [BoardDeleter] is the sole exception for removing a whole
+ * board's op rows (ADR 0009). Board-level `set_board_title` ops use `schemaVersion = "1.2"` and
+ * carry no `pageId`, `groupId`, or `revertsOpId` (ADR 0009). Grouped page-level writes pass all ops
+ * sharing one new `groupId` (with `schemaVersion = "1.1"`) together in a single [appendAll] call
+ * (`G2`, `SV1`). Implementations validate group invariants (`G3`, `G6`, `G8`), `revertsOpId`,
+ * inverse payloads, ID reuse, and empty-page / non-last-page `remove_page` rules (`DP3`, `DP4`),
+ * committing all or nothing before returning.
  */
 interface OpLogWriter {
     /**

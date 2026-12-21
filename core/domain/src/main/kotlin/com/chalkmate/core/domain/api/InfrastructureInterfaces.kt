@@ -8,6 +8,18 @@ import com.chalkmate.core.model.PageId
 import com.chalkmate.core.model.RunId
 import com.chalkmate.core.model.UserId
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlin.time.Instant
+
+/**
+ * Formats a board's creation instant as its default display title (`B2`, `BH2`, ADR 0009).
+ *
+ * Implemented in `app` (`S3-12`) using the device's locale and time zone so `core:domain` stays
+ * pure Kotlin (`ARCH-002`).
+ */
+fun interface BoardTitleFormatter {
+    /** Formats [createdAt] as a single-line default board title in the device locale (`BH2`). */
+    fun formatDefaultTitle(createdAt: Instant): String
+}
 
 /**
  * Generates schema-valid typed identifiers for ops, boards, pages, elements, local teachers, and AI runs.
