@@ -45,11 +45,15 @@ class BoardUseCasesTest {
         assertEquals(Author.System(SystemReason.TEMPLATE), firstOp.author)
         assertEquals(0, firstOp.page.index)
 
-        assertEquals(created, h.openOrCreate())
         assertEquals(created, h.openOrCreate(created.id))
         assertNull(h.undo(created.id))
         assertNull(h.redo(created.id))
         assertEquals(1, h.repository.getOps(created.id).size)
+
+        val another = h.openOrCreate()
+        assertNotEquals(created.id, another.id)
+        assertEquals(listOf(PageBackground.PLAIN), another.pages.map { it.background })
+        assertEquals(1, h.repository.getOps(another.id).size)
 
         val explicit = h.openOrCreate(BoardId("b_explicit"))
         assertEquals(BoardId("b_explicit"), explicit.id)
