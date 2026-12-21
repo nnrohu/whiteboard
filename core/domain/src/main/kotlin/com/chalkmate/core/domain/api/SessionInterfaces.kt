@@ -37,6 +37,13 @@ data class SessionSettings(
     val highlighterColor: ColorToken = DEFAULT_HIGHLIGHTER_COLOR,
     /** When `true`, finger and unknown-tool touches on the page are ignored (`SO1`, `SO2`). */
     val stylusOnly: Boolean = false,
+    /** Last page shown on each board (`B2`, `BH3`). */
+    val lastPageByBoard: Map<BoardId, PageId> = emptyMap(),
+    /**
+     * Whether the app was explicitly left on the home screen (or after deleting the active board)
+     * rather than inside a board (`B2`, `N1`, `N4`, `BH5`).
+     */
+    val startOnHome: Boolean = false,
 ) {
     init {
         require(lastInkingTool != DrawingTool.ERASER) {
@@ -76,9 +83,44 @@ data class SessionSettings(
     fun selectInkingToolAndColor(tool: DrawingTool, color: ColorToken): SessionSettings =
         withSelectedTool(tool).withToolColor(tool, color)
 
-    /** Records the most recently viewed [boardId] and [pageId]. */
-    fun withLastLocation(boardId: BoardId, pageId: PageId): SessionSettings =
-        copy(lastBoardId = boardId, lastPageId = pageId)
+    /**
+     * Returns the last page shown on [boardId], falling back to Sprint 1/2's [lastPageId] when
+     * [lastBoardId] matches (`BH3`).
+     */
+    fun lastPageFor(boardId: BoardId): PageId? =
+        lastPageByBoard[boardId] ?: if (lastBoardId == boardId) lastPageId else null
+
+    /**
+     * Records the most recently viewed [boardId] and [pageId], updates [lastPageByBoard], and
+     * clears [startOnHome] (`BH3`, `N1`, `N4`).
+     */
+    fun withLastLocation(boardId: BoardId, pageId: PageId): SessionSettings = copy(
+        lastBoardId = boardId,
+        lastPageId = pageId,
+        lastPageByBoard = lastPageByBoard + (boardId to pageId),
+        startOnHome = false,
+    )
+
+    /** Records whether the app should start on the home screen (`N1`, `N4`). */
+    fun withStartOnHome(onHome: Boolean): SessionSettings = copy(startOnHome = onHome)
+
+    /**
+     * Removes saved session state for [boardId]; if it was the active board, clears [lastBoardId]
+     * and [lastPageId] and sets [startOnHome] to `true` (`BH5`, `N1`).
+     */
+    fun withoutBoard(boardId: BoardId): SessionSettings {
+        val remainingPages = lastPageByBoard - boardId
+        return if (lastBoardId == boardId) {
+            copy(
+                lastBoardId = null,
+                lastPageId = null,
+                lastPageByBoard = remainingPages,
+                startOnHome = true,
+            )
+        } else {
+            copy(lastPageByBoard = remainingPages)
+        }
+    }
 
     /** Enables or disables stylus-and-mouse-only input on the drawing page (`SO1`). */
     fun withStylusOnly(enabled: Boolean): SessionSettings = copy(stylusOnly = enabled)

@@ -21,6 +21,8 @@ class SessionSettingsTest {
         val settings = SessionSettings()
         assertNull(settings.lastBoardId)
         assertNull(settings.lastPageId)
+        assertEquals(emptyMap(), settings.lastPageByBoard)
+        assertFalse(settings.startOnHome)
         assertEquals(DrawingTool.PEN, settings.selectedTool)
         assertEquals(DrawingTool.PEN, settings.lastInkingTool)
         assertEquals(DrawingTool.PEN, settings.activePaletteTool)
@@ -116,5 +118,75 @@ class SessionSettingsTest {
 
         val writerMethods = OpLogWriter::class.java.declaredMethods.map { it.name }.toSet()
         assertEquals(setOf("append", "appendAll"), writerMethods)
+    }
+
+    @Test
+    fun `lastPageFor reads per-board map and falls back to legacy lastPageId`() {
+        val boardA = BoardId("b_1")
+        val boardB = BoardId("b_2")
+        val pageA1 = PageId("p_1")
+        val pageB2 = PageId("p_2")
+
+        val legacy = SessionSettings(lastBoardId = boardA, lastPageId = pageA1)
+        assertEquals(pageA1, legacy.lastPageFor(boardA))
+        assertNull(legacy.lastPageFor(boardB))
+
+        val explicit = SessionSettings(
+            lastBoardId = boardA,
+            lastPageId = pageA1,
+            lastPageByBoard = mapOf(boardA to pageB2, boardB to pageB2),
+        )
+        assertEquals(pageB2, explicit.lastPageFor(boardA))
+        assertEquals(pageB2, explicit.lastPageFor(boardB))
+        assertNull(explicit.lastPageFor(BoardId("b_3")))
+    }
+
+    @Test
+    fun `withLastLocation records per-board page and clears startOnHome`() {
+        val boardA = BoardId("b_1")
+        val boardB = BoardId("b_2")
+        val pageA = PageId("p_1")
+        val pageB = PageId("p_2")
+
+        val onHome = SessionSettings().withStartOnHome(true)
+        assertTrue(onHome.startOnHome)
+
+        val openedA = onHome.withLastLocation(boardA, pageA)
+        assertEquals(boardA, openedA.lastBoardId)
+        assertEquals(pageA, openedA.lastPageId)
+        assertEquals(mapOf(boardA to pageA), openedA.lastPageByBoard)
+        assertFalse(openedA.startOnHome)
+
+        val openedB = openedA.withLastLocation(boardB, pageB)
+        assertEquals(boardB, openedB.lastBoardId)
+        assertEquals(pageB, openedB.lastPageId)
+        assertEquals(mapOf(boardA to pageA, boardB to pageB), openedB.lastPageByBoard)
+        assertFalse(openedB.startOnHome)
+    }
+
+    @Test
+    fun `withoutBoard clears active board and sets startOnHome while preserving other boards`() {
+        val boardA = BoardId("b_1")
+        val boardB = BoardId("b_2")
+        val pageA = PageId("p_1")
+        val pageB = PageId("p_2")
+
+        val state = SessionSettings()
+            .withLastLocation(boardA, pageA)
+            .withLastLocation(boardB, pageB)
+
+        val removedOther = state.withoutBoard(boardA)
+        assertEquals(boardB, removedOther.lastBoardId)
+        assertEquals(pageB, removedOther.lastPageId)
+        assertEquals(mapOf(boardB to pageB), removedOther.lastPageByBoard)
+        assertFalse(removedOther.startOnHome)
+
+        val removedActive = state.withoutBoard(boardB)
+        assertNull(removedActive.lastBoardId)
+        assertNull(removedActive.lastPageId)
+        assertEquals(mapOf(boardA to pageA), removedActive.lastPageByBoard)
+        assertTrue(removedActive.startOnHome)
+        assertEquals(pageA, removedActive.lastPageFor(boardA))
+        assertNull(removedActive.lastPageFor(boardB))
     }
 }
