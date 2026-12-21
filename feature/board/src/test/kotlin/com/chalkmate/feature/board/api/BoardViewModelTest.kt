@@ -4,6 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import com.chalkmate.core.designsystem.ChalkmateStrokeTokens
 import com.chalkmate.core.domain.api.AddPageUseCase
 import com.chalkmate.core.domain.api.AddStrokeUseCase
+import com.chalkmate.core.domain.api.DeletePageUseCase
 import com.chalkmate.core.domain.api.DrawingTool
 import com.chalkmate.core.domain.api.EraseStrokesUseCase
 import com.chalkmate.core.domain.api.ObserveBoardHistoryUseCase
@@ -354,6 +355,9 @@ class BoardViewModelTest {
         assertEquals(
             listOf(
                 PageObservation(page2, pageCount = 2, itemCount = 1, canUndo = true, canRedo = false),
+                // G9: undo and redo stay disabled while the group write and snapshot update run.
+                PageObservation(page2, pageCount = 2, itemCount = 1, canUndo = false, canRedo = false),
+                PageObservation(page2, pageCount = 2, itemCount = 0, canUndo = false, canRedo = false),
                 PageObservation(page2, pageCount = 2, itemCount = 0, canUndo = true, canRedo = true),
             ),
             timeline,
@@ -368,6 +372,8 @@ class BoardViewModelTest {
         assertEquals(
             listOf(
                 PageObservation(page2, pageCount = 2, itemCount = 0, canUndo = true, canRedo = true),
+                PageObservation(page2, pageCount = 2, itemCount = 0, canUndo = false, canRedo = false),
+                PageObservation(page2, pageCount = 2, itemCount = 1, canUndo = false, canRedo = false),
                 PageObservation(page2, pageCount = 2, itemCount = 1, canUndo = true, canRedo = false),
             ),
             timeline,
@@ -408,6 +414,9 @@ class BoardViewModelTest {
         assertEquals(
             listOf(
                 PageObservation(page1, pageCount = 2, itemCount = 1, canUndo = true, canRedo = false),
+                // G9: undo and redo stay disabled while the group write and snapshot update run.
+                PageObservation(page1, pageCount = 2, itemCount = 1, canUndo = false, canRedo = false),
+                PageObservation(page1, pageCount = 1, itemCount = 1, canUndo = false, canRedo = false),
                 PageObservation(page1, pageCount = 1, itemCount = 1, canUndo = true, canRedo = true),
             ),
             timeline,
@@ -639,6 +648,7 @@ class BoardViewModelTest {
         private val addStroke = AddStrokeUseCase(repository, teacherIds, ids, clock)
         private val eraseStrokes = EraseStrokesUseCase(repository, teacherIds, ids, clock)
         private val addPage = AddPageUseCase(repository, repository, teacherIds, ids, clock)
+        private val deletePage = DeletePageUseCase(repository, repository, teacherIds, ids, clock)
         private val undo = UndoUseCase(repository, repository, ids, dispatchers, clock)
         private val redo = RedoUseCase(repository, repository, ids, dispatchers, clock)
         private val observeBoardHistory = ObserveBoardHistoryUseCase(repository, dispatchers)
@@ -649,6 +659,7 @@ class BoardViewModelTest {
             addStroke = addStroke,
             eraseStrokes = eraseStrokes,
             addPage = addPage,
+            deletePage = deletePage,
             undo = undo,
             redo = redo,
             observeBoardHistory = observeBoardHistory,

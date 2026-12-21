@@ -5,12 +5,14 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.chalkmate.core.domain.api.AddPageUseCase
 import com.chalkmate.core.domain.api.AddStrokeUseCase
+import com.chalkmate.core.domain.api.CorruptOpLogException
 import com.chalkmate.core.domain.api.DispatcherProvider
 import com.chalkmate.core.domain.api.DrawingTool
 import com.chalkmate.core.domain.api.EraseStrokesUseCase
 import com.chalkmate.core.domain.api.InvalidCanvasOpException
 import com.chalkmate.core.domain.api.ObserveBoardHistoryUseCase
 import com.chalkmate.core.domain.api.OpenOrCreateBoardUseCase
+import com.chalkmate.core.domain.api.PageDeleter
 import com.chalkmate.core.domain.api.RedoUseCase
 import com.chalkmate.core.domain.api.SessionSettings
 import com.chalkmate.core.domain.api.SessionSettingsRepository
@@ -25,6 +27,7 @@ import com.chalkmate.core.model.UndoRedoHistory
 import com.chalkmate.feature.board.internal.BoardSavedState
 import com.chalkmate.feature.board.internal.BoardViewModelDependencies
 import com.chalkmate.feature.board.internal.HistoryPageTransition
+import com.chalkmate.feature.board.internal.pageBeforeRemovedPage
 import com.chalkmate.feature.board.internal.planHistoryPageTransition
 import com.chalkmate.feature.board.internal.projectBoardUiState
 import com.chalkmate.feature.board.internal.resolvePageIdForBoard
@@ -35,7 +38,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -44,8 +48,8 @@ import kotlinx.coroutines.yield
 import javax.inject.Inject
 
 /**
- * Single source of truth for the board screen's pages, active tool, per-tool colours, and two-stack
- * undo/redo state (`S1-17`).
+ * Single source of truth for the board screen's pages, active tool, per-tool colours, stylus-only
+ * mode, error state, and ADR 0008 two-stack group undo/redo state (`S1-17`, `S2-11`).
  */
 @HiltViewModel
 @Suppress("LongParameterList", "TooManyFunctions")
@@ -55,6 +59,7 @@ class BoardViewModel(
     private val addStroke: AddStrokeUseCase,
     private val eraseStrokes: EraseStrokesUseCase,
     private val addPage: AddPageUseCase,
+    private val deletePage: PageDeleter,
     private val undo: UndoUseCase,
     private val redo: RedoUseCase,
     private val observeBoardHistory: ObserveBoardHistoryUseCase,
@@ -72,6 +77,7 @@ class BoardViewModel(
         addStroke = dependencies.addStroke,
         eraseStrokes = dependencies.eraseStrokes,
         addPage = dependencies.addPage,
+        deletePage = dependencies.deletePage,
         undo = dependencies.undo,
         redo = dependencies.redo,
         observeBoardHistory = dependencies.observeBoardHistory,
@@ -82,10 +88,17 @@ class BoardViewModel(
     private val commandMutex = Mutex()
     private val settingsWriteMutex = Mutex()
     private val historySnapshots = MutableStateFlow<UndoRedoHistory.Snapshot?>(null)
+    private val isCorruptFlow = MutableStateFlow(false)
 
     private var currentBoardId: BoardId? = BoardSavedState.readSavedBoardId(savedStateHandle)
     private var selectedPageId: PageId? = BoardSavedState.readSavedPageId(savedStateHandle)
     private var pendingCreatedPageId: PageId? = null
+    private var pendingDeleteTargetPageId: PageId? = null
+    private var isWritingGroup: Boolean = false
+    private var stylusOnlyHintShownForOpen: Boolean = false
+    private var showStylusOnlyHint: Boolean = false
+    private var deletedPageNumber: Int? = null
+    private var hintBoardId: BoardId? = null
     private var currentSettings: SessionSettings = BoardSavedState.readInitialSettings(savedStateHandle)
 
     /** Tool and colour picks made before [initialize] loaded the saved settings; applied on top of them. */
@@ -112,48 +125,108 @@ class BoardViewModel(
 
     /** Appends finished wet strokes immediately onto [pageId] reported by the ink surface (`D4`). */
     fun onStrokesFinished(pageId: PageId, strokes: List<Element.Stroke>) {
-        if (strokes.isEmpty()) return
+        if (strokes.isEmpty() || isCorruptFlow.value) return
         launchCommand {
+            if (isCorruptFlow.value) return@launchCommand
             val boardId = currentBoardId ?: return@launchCommand
             val previousSnapshot = historySnapshots.value
             if (previousSnapshot?.board?.pages?.none { it.id == pageId } == true) return@launchCommand
-            val appended = addStroke(boardId, pageId, strokes)
-            if (appended.isNotEmpty()) {
-                historySnapshots.first { it != null && it !== previousSnapshot }
+            runGroupWrite {
+                val appended = addStroke(boardId, pageId, strokes)
+                if (appended.isNotEmpty()) {
+                    historySnapshots.first { it != null && it !== previousSnapshot }
+                }
             }
         }
     }
 
-    /** Appends one `remove_element` op per distinct erased id on the active page (`E1`). */
+    /** Appends one `remove_element` op per distinct erased id on the active page (`E1`, `G1`). */
     fun onEraseHits(elementIds: List<ElementId>) {
-        if (elementIds.isEmpty()) return
+        if (elementIds.isEmpty() || isCorruptFlow.value) return
         val capturedPageId = _uiState.value.currentPage?.id ?: return
         launchCommand {
+            if (isCorruptFlow.value) return@launchCommand
             val boardId = currentBoardId ?: return@launchCommand
             val previousSnapshot = historySnapshots.value
             if (previousSnapshot?.board?.pages?.none { it.id == capturedPageId } == true) return@launchCommand
-            val appended = eraseStrokes(boardId, capturedPageId, elementIds)
-            if (appended.isNotEmpty()) {
-                historySnapshots.first { it != null && it !== previousSnapshot }
+            runGroupWrite {
+                val appended = eraseStrokes(boardId, capturedPageId, elementIds)
+                if (appended.isNotEmpty()) {
+                    historySnapshots.first { it != null && it !== previousSnapshot }
+                }
             }
         }
     }
 
     /** Inserts a new plain page after the active page and switches to it (`P2`). */
     fun onAddPage() {
+        if (isCorruptFlow.value) return
         launchCommand {
+            if (isCorruptFlow.value) return@launchCommand
             val boardId = currentBoardId ?: return@launchCommand
             val afterPageId = selectedPageId
                 ?: historySnapshots.value?.board?.pages?.lastOrNull()?.id
                 ?: return@launchCommand
-            val createdOp = addPage(boardId, afterPageId)
-            pendingCreatedPageId = createdOp.pageId
-            selectPage(boardId, createdOp.pageId)
-            historySnapshots.first { snap ->
-                snap != null && snap.board.pages.any { page -> page.id == createdOp.pageId }
+            runGroupWrite {
+                val createdOp = addPage(boardId, afterPageId)
+                pendingCreatedPageId = createdOp.pageId
+                selectPage(boardId, createdOp.pageId)
+                historySnapshots.first { snap ->
+                    snap != null && snap.board.pages.any { page -> page.id == createdOp.pageId }
+                }
             }
         }
     }
+
+    /** Deletes the active page and its elements as one undoable group (`DP2`, `DP4`, `DP5`, `DP6`). */
+    fun onDeletePage() {
+        if (!initialized || isCorruptFlow.value || isWritingGroup) return
+        if (_uiState.value.pages.size <= 1) return
+        launchCommand {
+            deleteCurrentPage()
+        }
+    }
+
+    private suspend fun deleteCurrentPage() {
+        val plan = resolveDeletePlan() ?: return
+        pendingDeleteTargetPageId = plan.targetAfterDeleteId
+        try {
+            runGroupWrite {
+                val appended = deletePage(plan.boardId, plan.deletedPageId)
+                if (appended.isNotEmpty()) {
+                    deletedPageNumber = plan.deletedIndex + 1
+                    selectPage(plan.boardId, plan.targetAfterDeleteId)
+                    historySnapshots.first { snap ->
+                        snap != null && snap !== plan.snapshot && snap.board.pages.none { it.id == plan.deletedPageId }
+                    }
+                }
+            }
+        } finally {
+            pendingDeleteTargetPageId = null
+        }
+    }
+
+    private fun resolveDeletePlan(): DeletePagePlan? {
+        val boardId = currentBoardId
+        val snapshot = historySnapshots.value
+        val pages = snapshot?.board?.pages.orEmpty()
+        val deletedIndex = pages.indexOfFirst { it.id == selectedPageId }
+        val eligible = !isCorruptFlow.value && !isWritingGroup &&
+            boardId != null && snapshot != null && pages.size > 1 && deletedIndex >= 0
+        if (!eligible) return null
+        val deletedPageId = pages[deletedIndex].id
+        return pageBeforeRemovedPage(pages, deletedPageId)?.let { targetId ->
+            DeletePagePlan(boardId, snapshot, deletedIndex, deletedPageId, targetId)
+        }
+    }
+
+    private data class DeletePagePlan(
+        val boardId: BoardId,
+        val snapshot: UndoRedoHistory.Snapshot,
+        val deletedIndex: Int,
+        val deletedPageId: PageId,
+        val targetAfterDeleteId: PageId,
+    )
 
     /** Moves to the previous page without writing an op (`P3`, `P4`). */
     fun onPreviousPage() {
@@ -169,21 +242,25 @@ class BoardViewModel(
         }
     }
 
-    /** Reverts the top teacher op, navigating to its page first when on another page (`U7`). */
+    /** Reverts the top teacher op group, switching pages as needed (`G1`, `G5`, `G9`, `DP2`, `U7`). */
     fun onUndo() {
+        if (isCorruptFlow.value || isWritingGroup) return
         launchCommand {
+            if (isCorruptFlow.value || isWritingGroup) return@launchCommand
             val snapshot = historySnapshots.value ?: return@launchCommand
-            val targetOp = snapshot.nextUndo?.revertedOp ?: return@launchCommand
-            applyHistoryStep(snapshot, targetOp) { boardId -> undo(boardId) }
+            val targetGroup = snapshot.nextUndoGroup ?: return@launchCommand
+            applyHistoryStep(snapshot, targetGroup) { boardId -> undo.undoGroup(boardId) }
         }
     }
 
-    /** Re-applies the top undone op, navigating to its page first when appropriate (`U7`). */
+    /** Re-applies the top undone op group, switching pages as needed (`G1`, `G5`, `G9`, `DP7`, `U7`). */
     fun onRedo() {
+        if (isCorruptFlow.value || isWritingGroup) return
         launchCommand {
+            if (isCorruptFlow.value || isWritingGroup) return@launchCommand
             val snapshot = historySnapshots.value ?: return@launchCommand
-            val targetOp = snapshot.nextRedo?.revertedOp ?: return@launchCommand
-            applyHistoryStep(snapshot, targetOp) { boardId -> redo(boardId) }
+            val targetGroup = snapshot.nextRedoGroup ?: return@launchCommand
+            applyHistoryStep(snapshot, targetGroup) { boardId -> redo.redoGroup(boardId) }
         }
     }
 
@@ -197,26 +274,68 @@ class BoardViewModel(
         updateToolSettings { settings -> settings.selectInkingToolAndColor(settings.activePaletteTool, color) }
     }
 
+    /** Toggles stylus-and-mouse-only input mode and persists it with session settings (`SO1`). */
+    fun onToggleStylusOnly() {
+        updateToolSettings { settings -> settings.withStylusOnly(!settings.stylusOnly) }
+    }
+
+    /** Shows the 'Stylus only is on' hint at most once per board open (`SO4`). */
+    fun onStylusOnlyFingerIgnored() {
+        if (!currentSettings.stylusOnly || stylusOnlyHintShownForOpen) return
+        stylusOnlyHintShownForOpen = true
+        showStylusOnlyHint = true
+        publishUiState(historySnapshots.value)
+    }
+
+    /** Dismisses the 'Stylus only is on' hint (`SO4`). */
+    fun onStylusOnlyHintDismissed() {
+        if (!showStylusOnlyHint) return
+        showStylusOnlyHint = false
+        publishUiState(historySnapshots.value)
+    }
+
+    /** Clears the one-shot deleted page announcement number after accessibility announces it (`DP6`). */
+    fun onDeletedPageAnnouncementShown() {
+        if (deletedPageNumber == null) return
+        deletedPageNumber = null
+        publishUiState(historySnapshots.value)
+    }
+
     private suspend fun applyHistoryStep(
         snapshot: UndoRedoHistory.Snapshot,
-        targetOp: CanvasOp,
-        mutate: suspend (BoardId) -> CanvasOp?,
+        targetGroup: UndoRedoHistory.PendingGroup,
+        mutate: suspend (BoardId) -> List<CanvasOp>,
     ) {
         val boardId = currentBoardId ?: return
-        val transition = planHistoryPageTransition(targetOp, snapshot.board.pages, selectedPageId)
+        val transition = planHistoryPageTransition(targetGroup, snapshot.board.pages, selectedPageId)
         if (transition is HistoryPageTransition.SwitchBeforeMutation) {
             selectPage(boardId, transition.pageId)
             yield()
         }
-        if (mutate(boardId) == null) return
-        if (transition is HistoryPageTransition.ShowAfterMutation) {
-            pendingCreatedPageId = transition.pageId
-            selectPage(boardId, transition.pageId)
-            historySnapshots.first { snap ->
-                snap != null && snap !== snapshot && snap.board.pages.any { it.id == transition.pageId }
+        runGroupWrite {
+            val written = mutate(boardId)
+            if (written.isNotEmpty()) {
+                if (transition is HistoryPageTransition.ShowAfterMutation) {
+                    pendingCreatedPageId = transition.pageId
+                    selectPage(boardId, transition.pageId)
+                    historySnapshots.first { snap ->
+                        snap != null && snap !== snapshot && snap.board.pages.any { it.id == transition.pageId }
+                    }
+                } else {
+                    historySnapshots.first { it != null && it !== snapshot }
+                }
             }
-        } else {
-            historySnapshots.first { it != null && it !== snapshot }
+        }
+    }
+
+    private suspend fun <T> runGroupWrite(block: suspend () -> T): T {
+        isWritingGroup = true
+        publishUiState(historySnapshots.value)
+        return try {
+            block()
+        } finally {
+            isWritingGroup = false
+            publishUiState(historySnapshots.value)
         }
     }
 
@@ -224,21 +343,51 @@ class BoardViewModel(
         val persisted = readSettingsSafely() ?: SessionSettings()
         val savedBoardId = BoardSavedState.readSavedBoardId(savedStateHandle)
         val savedPageId = BoardSavedState.readSavedPageId(savedStateHandle)
-        val openedBoard = openOrCreateBoard(savedBoardId ?: persisted.lastBoardId)
-
-        viewModelScope.launch {
-            observeBoardHistory(openedBoard.id).collect { snapshot ->
-                onHistoryCollected(snapshot)
-            }
-        }
-
-        val initialSnapshot = historySnapshots.filterNotNull().first()
-        val resolvedPageId = resolvePageIdForBoard(initialSnapshot.board, savedPageId, persisted)
         val resolvedToolSettings = toolEditsBeforeInit.fold(
             BoardSavedState.mergeToolSettings(savedStateHandle, persisted),
         ) { settings, edit -> edit(settings) }
         toolEditsBeforeInit.clear()
-        val resolvedSettings = resolvedToolSettings.withLastLocation(initialSnapshot.board.id, resolvedPageId)
+        currentSettings = resolvedToolSettings
+
+        val targetBoardId = savedBoardId ?: persisted.lastBoardId
+        val openedBoard = try {
+            openOrCreateBoard(targetBoardId)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: CorruptOpLogException) {
+            markCorrupt(targetBoardId)
+            return
+        }
+
+        if (hintBoardId != openedBoard.id) {
+            hintBoardId = openedBoard.id
+            stylusOnlyHintShownForOpen = false
+            showStylusOnlyHint = false
+        }
+
+        viewModelScope.launch {
+            observeBoardHistory(openedBoard.id)
+                .catch { error ->
+                    if (error is CorruptOpLogException) {
+                        markCorrupt(openedBoard.id)
+                    } else {
+                        throw error
+                    }
+                }
+                .collect { snapshot ->
+                    onHistoryCollected(snapshot)
+                }
+        }
+
+        val (initialSnapshot, corrupt) = combine(historySnapshots, isCorruptFlow) { snap, isCorrupt ->
+            snap to isCorrupt
+        }.first { (snap, isCorrupt) -> isCorrupt || snap != null }
+        if (corrupt || initialSnapshot == null) return
+
+        val resolvedPageId = resolvePageIdForBoard(initialSnapshot.board, savedPageId, persisted)
+        val latestToolSettings = toolEditsBeforeInit.fold(resolvedToolSettings) { settings, edit -> edit(settings) }
+        toolEditsBeforeInit.clear()
+        val resolvedSettings = latestToolSettings.withLastLocation(initialSnapshot.board.id, resolvedPageId)
 
         currentBoardId = initialSnapshot.board.id
         selectedPageId = resolvedPageId
@@ -260,7 +409,9 @@ class BoardViewModel(
         if (pending != null && snapshot.board.pages.any { it.id == pending }) {
             pendingCreatedPageId = null
         } else if (shouldFallbackStalePage(snapshot)) {
-            val fallbackId = snapshot.board.pages.first().id
+            val fallbackId = pendingDeleteTargetPageId
+                ?.takeIf { target -> snapshot.board.pages.any { it.id == target } }
+                ?: snapshot.board.pages.first().id
             selectedPageId = fallbackId
             currentSettings = currentSettings.withLastLocation(snapshot.board.id, fallbackId)
             BoardSavedState.writeAll(savedStateHandle, currentSettings)
@@ -313,12 +464,26 @@ class BoardViewModel(
         }
     }
 
+    private fun markCorrupt(boardId: BoardId? = currentBoardId) {
+        if (boardId != null) {
+            currentBoardId = boardId
+            currentSettings = currentSettings.copy(lastBoardId = boardId)
+        }
+        isCorruptFlow.value = true
+        initialized = true
+        publishUiState(historySnapshots.value)
+    }
+
     private fun publishUiState(snapshot: UndoRedoHistory.Snapshot?) {
         _uiState.value = projectBoardUiState(
             snapshot = snapshot,
             selectedPageId = selectedPageId,
             settings = currentSettings,
             isReady = initialized,
+            isWritingGroup = isWritingGroup,
+            showStylusOnlyHint = showStylusOnlyHint,
+            deletedPageNumber = deletedPageNumber,
+            isCorrupt = isCorruptFlow.value,
         )
     }
 
@@ -333,7 +498,8 @@ class BoardViewModel(
     /**
      * Runs one teacher command. A write the op log rejects ([InvalidCanvasOpException], for example
      * an erase of a stroke an undo just removed) or a storage failure drops that command only: the
-     * board stays usable and shows the log as it is, instead of the whole app crashing.
+     * board stays usable and shows the log as it is, instead of the whole app crashing. A
+     * [CorruptOpLogException] switches the board to its read-only error state (`Q5`).
      */
     @Suppress("TooGenericExceptionCaught") // A failed command must not tear down the board session.
     private fun launchCommand(block: suspend () -> Unit) {
@@ -342,6 +508,8 @@ class BoardViewModel(
                 block()
             } catch (e: CancellationException) {
                 throw e
+            } catch (_: CorruptOpLogException) {
+                markCorrupt()
             } catch (_: Exception) {
                 publishUiState(historySnapshots.value)
             }
