@@ -11,11 +11,20 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * Required cold-start board-open Macrobenchmarks (`S2-16`, `O5`, `O6`; no longer a Sprint 1 stretch
- * goal) covering an empty single-page board and the 1,000-stroke seeded board (~150 points per
- * stroke). Reports `timeToFullDisplayMs` (median of 10 cold starts) via `ReportDrawnWhen` wired to
- * `onDryPageDrawn` (`S2-12`/`S2-13`) on `SM-M526B` against the `< 1,000 ms` target (`S2-05`
- * baseline: `3,015.3 ms` median over 5 cold starts).
+ * Required cold-start board-open Macrobenchmarks (`S2-16`, `O5`, `O6`) reporting
+ * `timeToFullDisplayMs`, the median of 10 cold starts, against the `< 1,000 ms` target on the
+ * `SM-M526B`. `ReportDrawnWhen` is wired to `onDryPageDrawn` (`S2-12`, `S2-13`), so fully drawn means
+ * the page's strokes are on screen.
+ *
+ * Each measure block waits for the platform's `Fully drawn` line before it ends (#85); otherwise the
+ * trace stops before `reportFullyDrawn()` and no `timeToFullDisplayMs` is recorded.
+ *
+ * - [coldStartupEmptyBoard]: an empty single-page board.
+ * - [coldStartupSeededBoard]: the 1,000-stroke board (~150 points per stroke), seeded once, so the
+ *   first iteration renders the page and the rest reuse its on-disk page cache (#88), as a teacher
+ *   reopening an unchanged board does.
+ * - [coldStartupSeededBoardNoPageCache]: the same board with app data cleared before every
+ *   iteration, so every start renders all 1,000 strokes (the first open after a change).
  */
 @LargeTest
 @RunWith(AndroidJUnit4::class)
@@ -34,11 +43,12 @@ class StartupBenchmark {
             if (iteration == null || iteration == 0) {
                 primeEmptyBoard()
             }
+            prepareScreenForStartup()
         },
     ) {
         startActivityAndWait()
+        awaitFullyDrawn()
         waitForPage(pageNumber = 1, pageCount = 1, itemCount = 0)
-        device.waitForIdle()
     }
 
     @Test
@@ -53,10 +63,30 @@ class StartupBenchmark {
                 resetToCleanBoard()
             }
             seedThousandStrokeBoard()
+            prepareScreenForStartup()
         },
     ) {
         startActivityAndWait()
+        awaitFullyDrawn()
         waitForPage(pageNumber = 1, pageCount = 1, itemCount = EXPECTED_SEEDED_STROKES)
-        device.waitForIdle()
+    }
+
+    @Test
+    fun coldStartupSeededBoardNoPageCache() = benchmarkRule.measureRepeated(
+        packageName = TARGET_PACKAGE,
+        metrics = listOf(StartupTimingMetric()),
+        compilationMode = CompilationMode.DEFAULT,
+        iterations = STARTUP_BENCHMARK_ITERATIONS,
+        startupMode = StartupMode.COLD,
+        setupBlock = {
+            // `pm clear` also deletes the on-disk page cache, so every iteration is a cache miss.
+            resetToCleanBoard()
+            seedThousandStrokeBoard()
+            prepareScreenForStartup()
+        },
+    ) {
+        startActivityAndWait()
+        awaitFullyDrawn()
+        waitForPage(pageNumber = 1, pageCount = 1, itemCount = EXPECTED_SEEDED_STROKES)
     }
 }
