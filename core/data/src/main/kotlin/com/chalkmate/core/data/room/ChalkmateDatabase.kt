@@ -2,12 +2,17 @@ package com.chalkmate.core.data.room
 
 import androidx.room.Database
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
-/** Room database persisting board op logs in append order with exported schema v1. */
+/** Room database persisting board op logs, summaries, and deletion guards with exported schema v2. */
 @Database(
-    entities = [CanvasOpEntity::class],
-    version = 1,
+    entities = [
+        CanvasOpEntity::class,
+        BoardSummaryEntity::class,
+        BoardDeletionEntity::class,
+    ],
+    version = 2,
     exportSchema = true,
 )
 internal abstract class ChalkmateDatabase : RoomDatabase() {
@@ -16,28 +21,18 @@ internal abstract class ChalkmateDatabase : RoomDatabase() {
     companion object {
         const val DATABASE_NAME: String = "chalkmate.db"
 
-        /** Installs SQLite triggers forbidding `UPDATE` or `DELETE` on `canvas_ops`. */
+        /** Installs SQLite triggers forbidding `UPDATE` and unguarded `DELETE` on `canvas_ops`. */
         val APPEND_ONLY_CALLBACK: Callback = object : Callback() {
             override fun onCreate(db: SupportSQLiteDatabase) {
                 super.onCreate(db)
-                db.execSQL(
-                    """
-                    CREATE TRIGGER IF NOT EXISTS prevent_canvas_ops_update
-                    BEFORE UPDATE ON canvas_ops
-                    BEGIN
-                        SELECT RAISE(ABORT, 'canvas_ops is append-only: updates are forbidden');
-                    END
-                    """.trimIndent(),
-                )
-                db.execSQL(
-                    """
-                    CREATE TRIGGER IF NOT EXISTS prevent_canvas_ops_delete
-                    BEFORE DELETE ON canvas_ops
-                    BEGIN
-                        SELECT RAISE(ABORT, 'canvas_ops is append-only: deletes are forbidden');
-                    END
-                    """.trimIndent(),
-                )
+                installAppendOnlyTriggers(db)
+            }
+        }
+
+        /** Migrates schema v1 to v2 (`page_id`, `board_summaries`, `board_deletions`, guarded delete trigger). */
+        val MIGRATION_1_2: Migration = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                migrateChalkmateV1ToV2(db)
             }
         }
     }

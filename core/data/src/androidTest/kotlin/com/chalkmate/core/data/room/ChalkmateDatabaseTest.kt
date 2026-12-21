@@ -55,7 +55,12 @@ class ChalkmateDatabaseTest {
         val ops = FixtureBoards.severalPagesOps()
         val boardId = ops.first().boardId
         val entities = ops.map { op ->
-            CanvasOpEntity(opId = op.opId.value, boardId = op.boardId.value, payloadJson = CanvasOpJson.encodeOp(op))
+            CanvasOpEntity(
+                opId = op.opId.value,
+                boardId = op.boardId.value,
+                payloadJson = CanvasOpJson.encodeOp(op),
+                pageId = op.pageId?.value,
+            )
         }
 
         dao.insertAll(entities)
@@ -63,6 +68,7 @@ class ChalkmateDatabaseTest {
         val rows = dao.getByBoardId(boardId.value)
         assertEquals(ops.size, rows.size)
         assertEquals((1L..ops.size.toLong()).toList(), rows.map { it.seq })
+        assertEquals(ops.map { it.pageId?.value }, rows.map { it.pageId })
         assertEquals(ops, rows.map { CanvasOpJson.decodeOp(it.payloadJson) })
         assertEquals(rows, dao.observeByBoardId(boardId.value).first())
         assertEquals(listOf(boardId.value), dao.observeBoardIds().first())

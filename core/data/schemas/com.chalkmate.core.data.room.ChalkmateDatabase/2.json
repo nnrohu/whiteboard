@@ -1,0 +1,163 @@
+{
+  "formatVersion": 1,
+  "database": {
+    "version": 2,
+    "identityHash": "d44f68dc7380029fd7fd60da775b18d4",
+    "entities": [
+      {
+        "tableName": "canvas_ops",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`seq` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `op_id` TEXT NOT NULL, `board_id` TEXT NOT NULL, `payload_json` TEXT NOT NULL, `page_id` TEXT)",
+        "fields": [
+          {
+            "fieldPath": "seq",
+            "columnName": "seq",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "opId",
+            "columnName": "op_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "boardId",
+            "columnName": "board_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "payloadJson",
+            "columnName": "payload_json",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "pageId",
+            "columnName": "page_id",
+            "affinity": "TEXT"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "seq"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_canvas_ops_op_id",
+            "unique": true,
+            "columnNames": [
+              "op_id"
+            ],
+            "orders": [],
+            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_canvas_ops_op_id` ON `${TABLE_NAME}` (`op_id`)"
+          },
+          {
+            "name": "index_canvas_ops_board_id_seq",
+            "unique": false,
+            "columnNames": [
+              "board_id",
+              "seq"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_canvas_ops_board_id_seq` ON `${TABLE_NAME}` (`board_id`, `seq`)"
+          },
+          {
+            "name": "index_canvas_ops_board_id_page_id_seq",
+            "unique": false,
+            "columnNames": [
+              "board_id",
+              "page_id",
+              "seq"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_canvas_ops_board_id_page_id_seq` ON `${TABLE_NAME}` (`board_id`, `page_id`, `seq`)"
+          }
+        ]
+      },
+      {
+        "tableName": "board_summaries",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`board_id` TEXT NOT NULL, `title` TEXT, `page_count` INTEGER NOT NULL, `created_at_epoch_ms` INTEGER NOT NULL, `last_changed_at_epoch_ms` INTEGER NOT NULL, `last_seq` INTEGER NOT NULL, PRIMARY KEY(`board_id`))",
+        "fields": [
+          {
+            "fieldPath": "boardId",
+            "columnName": "board_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "title",
+            "columnName": "title",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "pageCount",
+            "columnName": "page_count",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "createdAtEpochMs",
+            "columnName": "created_at_epoch_ms",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "lastChangedAtEpochMs",
+            "columnName": "last_changed_at_epoch_ms",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "lastSeq",
+            "columnName": "last_seq",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "board_id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_board_summaries_last_changed_at_epoch_ms_last_seq",
+            "unique": false,
+            "columnNames": [
+              "last_changed_at_epoch_ms",
+              "last_seq"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_board_summaries_last_changed_at_epoch_ms_last_seq` ON `${TABLE_NAME}` (`last_changed_at_epoch_ms`, `last_seq`)"
+          }
+        ]
+      },
+      {
+        "tableName": "board_deletions",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`board_id` TEXT NOT NULL, PRIMARY KEY(`board_id`))",
+        "fields": [
+          {
+            "fieldPath": "boardId",
+            "columnName": "board_id",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "board_id"
+          ]
+        }
+      }
+    ],
+    "setupQueries": [
+      "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'd44f68dc7380029fd7fd60da775b18d4')"
+    ]
+  }
+}

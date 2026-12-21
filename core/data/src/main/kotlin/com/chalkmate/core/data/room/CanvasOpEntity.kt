@@ -14,6 +14,7 @@ import androidx.room.PrimaryKey
     indices = [
         Index(value = ["op_id"], unique = true),
         Index(value = ["board_id", "seq"]),
+        Index(value = ["board_id", "page_id", "seq"]),
     ],
 )
 internal data class CanvasOpEntity(
@@ -26,4 +27,6 @@ internal data class CanvasOpEntity(
     val boardId: String,
     @ColumnInfo(name = "payload_json")
     val payloadJson: String,
+    @ColumnInfo(name = "page_id")
+    val pageId: String? = null,
 )
