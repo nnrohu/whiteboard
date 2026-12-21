@@ -17,6 +17,7 @@ plugins {
     alias(libs.plugins.chalkmate.android.application.compose)
     alias(libs.plugins.chalkmate.baselineprofile)
     alias(libs.plugins.chalkmate.hilt)
+    alias(libs.plugins.chalkmate.kotlin.serialization)
 }
 
 android {
@@ -79,6 +80,7 @@ dependencies {
 
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.hilt.lifecycle.viewModelCompose)
     implementation(libs.androidx.lifecycle.viewmodel.navigation3)
     implementation(libs.androidx.navigation3.runtime)
     implementation(libs.androidx.navigation3.ui)
