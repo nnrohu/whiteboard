@@ -9,23 +9,61 @@ internal sealed interface InverseSpec {
     data class RemovePage(val pageId: PageId) : InverseSpec
     data class UpdateElement(val pageId: PageId, val elementId: ElementId, val changes: ElementChanges) : InverseSpec
 
-    fun toCanvasOp(opId: OpId, boardId: BoardId, author: Author, revertsOpId: OpId, createdAt: Instant): CanvasOp =
-        when (this) {
-            is AddElement -> CanvasOp.AddElement(opId, boardId, pageId, author, element, createdAt, revertsOpId)
+    fun toCanvasOp(
+        opId: OpId,
+        boardId: BoardId,
+        author: Author,
+        revertsOpId: OpId,
+        createdAt: Instant,
+        groupId: GroupId? = null,
+        schemaVersion: String = CanvasOp.schemaVersionFor(groupId),
+    ): CanvasOp = when (this) {
+        is AddElement ->
+            CanvasOp.AddElement(opId, boardId, pageId, author, element, createdAt, revertsOpId, groupId, schemaVersion)
 
-            is RemoveElement -> CanvasOp.RemoveElement(opId, boardId, pageId, author, elementId, createdAt, revertsOpId)
+        is RemoveElement -> CanvasOp.RemoveElement(
+            opId,
+            boardId,
+            pageId,
+            author,
+            elementId,
+            createdAt,
+            revertsOpId,
+            groupId,
+            schemaVersion,
+        )
 
-            is CreatePage -> CanvasOp.CreatePage(opId, boardId, pageId, author, page, createdAt, revertsOpId)
+        is CreatePage ->
+            CanvasOp.CreatePage(opId, boardId, pageId, author, page, createdAt, revertsOpId, groupId, schemaVersion)
 
-            is RemovePage -> CanvasOp.RemovePage(opId, boardId, pageId, author, createdAt, revertsOpId)
+        is RemovePage ->
+            CanvasOp.RemovePage(opId, boardId, pageId, author, createdAt, revertsOpId, groupId, schemaVersion)
 
-            is UpdateElement ->
-                CanvasOp.UpdateElement(opId, boardId, pageId, author, elementId, changes, createdAt, revertsOpId)
-        }
+        is UpdateElement -> CanvasOp.UpdateElement(
+            opId,
+            boardId,
+            pageId,
+            author,
+            elementId,
+            changes,
+            createdAt,
+            revertsOpId,
+            groupId,
+            schemaVersion,
+        )
+    }
 
     fun matches(op: CanvasOp): Boolean {
         val revertedId = op.revertsOpId ?: return false
-        return op == toCanvasOp(op.opId, op.boardId, op.author, revertedId, op.createdAt)
+        return op == toCanvasOp(
+            opId = op.opId,
+            boardId = op.boardId,
+            author = op.author,
+            revertsOpId = revertedId,
+            createdAt = op.createdAt,
+            groupId = op.groupId,
+            schemaVersion = op.schemaVersion,
+        )
     }
 }
 
@@ -56,7 +94,7 @@ internal fun computeInverseSpec(session: BoardReducer.Session, op: CanvasOp): In
     }
 }
 
-private fun invertElementChanges(before: Element, changes: ElementChanges): ElementChanges {
+internal fun invertElementChanges(before: Element, changes: ElementChanges): ElementChanges {
     val priorBounds = changes.bounds?.let { before.bounds }
     val priorRotation = changes.rotation?.let {
         requireNotNull(before.rotation) {
