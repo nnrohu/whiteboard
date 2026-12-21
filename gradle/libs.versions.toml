@@ -23,6 +23,7 @@ androidxHiltLifecycleViewModelCompose = "1.4.0"
 androidxInk = "1.0.0"
 androidxInputMotionPrediction = "1.0.1"
 androidxLifecycle = "2.11.1"
+androidxNavigation3 = "1.2.2"
 androidxProfileInstaller = "1.4.1"
 androidxRoom = "2.8.5"
 kotlinxCoroutines = "1.11.0"
@@ -81,6 +82,9 @@ androidx-ink-strokes = { module = "androidx.ink:ink-strokes", version.ref = "and
 androidx-input-motionprediction = { module = "androidx.input:input-motionprediction", version.ref = "androidxInputMotionPrediction" }
 androidx-lifecycle-runtimeCompose = { module = "androidx.lifecycle:lifecycle-runtime-compose", version.ref = "androidxLifecycle" }
 androidx-lifecycle-viewModelCompose = { module = "androidx.lifecycle:lifecycle-viewmodel-compose", version.ref = "androidxLifecycle" }
+androidx-lifecycle-viewmodel-navigation3 = { module = "androidx.lifecycle:lifecycle-viewmodel-navigation3", version.ref = "androidxLifecycle" }
+androidx-navigation3-runtime = { module = "androidx.navigation3:navigation3-runtime", version.ref = "androidxNavigation3" }
+androidx-navigation3-ui = { module = "androidx.navigation3:navigation3-ui", version.ref = "androidxNavigation3" }
 androidx-profileinstaller = { module = "androidx.profileinstaller:profileinstaller", version.ref = "androidxProfileInstaller" }
 androidx-test-core = { module = "androidx.test:core-ktx", version.ref = "androidxTestCore" }
 androidx-test-espresso-core = { module = "androidx.test.espresso:espresso-core", version.ref = "androidxTestEspresso" }
@@ -132,6 +136,7 @@ android-application = { id = "com.android.application", version.ref = "androidGr
 android-library = { id = "com.android.library", version.ref = "androidGradlePlugin" }
 android-lint = { id = "com.android.lint", version.ref = "androidGradlePlugin" }
 android-test = { id = "com.android.test", version.ref = "androidGradlePlugin" }
+baselineprofile = { id = "androidx.baselineprofile", version.ref = "androidxBenchmark" }
 compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
 detekt = { id = "dev.detekt", version.ref = "detekt" }
 hilt = { id = "com.google.dagger.hilt.android", version.ref = "hilt" }
@@ -152,6 +157,7 @@ chalkmate-android-lint = { id = "chalkmate.android.lint" }
 chalkmate-android-room = { id = "chalkmate.android.room" }
 chalkmate-android-screenshot = { id = "chalkmate.android.screenshot" }
 chalkmate-android-test = { id = "chalkmate.android.test" }
+chalkmate-baselineprofile = { id = "chalkmate.baselineprofile" }
 chalkmate-hilt = { id = "chalkmate.hilt" }
 chalkmate-jvm-library = { id = "chalkmate.jvm.library" }
 chalkmate-kotlin-serialization = { id = "chalkmate.kotlin.serialization" }
