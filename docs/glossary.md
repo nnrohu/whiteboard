@@ -23,7 +23,8 @@ here in the same PR.
 | **CanvasOp** (canvas operation, op) | One change to a board, such as `add_element` or `update_element`. The only way anything changes a board. Defined in `contracts/canvas-ops.schema.json`. | `CanvasOp` |
 | **Op log** | The append-only list of every `CanvasOp` applied to a board. The board's state is the result of replaying it. | `core:data` |
 | **Author** | Who produced an op: a `teacher`, the `ai` (with its run id) or the `system` (migration, import or template). Drives "added by AI" marking. | `Author` |
-| **Undo / redo** | Appending the inverse op (undo) or the inverse of the undo op (redo), each with `revertsOpId` pointing to the op it reverts; re-adding an element or page restores its original stacking position or page index ([ADR 0006](adr/0006-op-log-replay-and-undo-redo-rules.md)). Ops are never deleted from the log. | |
+| **Undo / redo** | Reverting the top op group: appending the inverse of each of its ops in reverse order (undo), or of each op of the undo group (redo), each with `revertsOpId` pointing to the op it reverts; re-adding an element or page restores its original stacking position or page index ([ADR 0008](adr/0008-op-groups-and-canvas-ops-1-1.md)). Ops are never deleted from the log. | `UndoRedoHistory` |
+| **Op group** | The ops of one gesture or one undo or redo step (an eraser drag, a split stroke, a page delete), sharing a `groupId` and written together; undo and redo revert a whole group. An op without a `groupId` is a group of one. `canvas-ops` 1.1 ([ADR 0008](adr/0008-op-groups-and-canvas-ops-1-1.md)). | `groupId` |
 | **Contract version** | The `schemaVersion` carried by every op (`1.0`). Minor = backwards-compatible addition; major = breaking change with an ADR. | `schemaVersion` |
 
 ## AI

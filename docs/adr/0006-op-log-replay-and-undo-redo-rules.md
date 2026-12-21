@@ -1,6 +1,6 @@
 # 0006: Op log rules for redo and re-adding elements or pages
 
-- Status: Accepted
+- Status: Superseded by [0008](0008-op-groups-and-canvas-ops-1-1.md)
 - Date: 2026-12-18
 - Deciders: product owner, A0, A2, A6, A10
 
