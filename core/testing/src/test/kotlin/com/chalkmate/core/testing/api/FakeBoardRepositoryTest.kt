@@ -1,6 +1,8 @@
 package com.chalkmate.core.testing.api
 
+import com.chalkmate.core.domain.api.BoardSummary
 import com.chalkmate.core.domain.api.InvalidCanvasOpException
+import com.chalkmate.core.domain.api.PageRevision
 import com.chalkmate.core.model.Author
 import com.chalkmate.core.model.BoardId
 import com.chalkmate.core.model.BoardReducer
@@ -26,7 +28,10 @@ import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 
 class FakeBoardRepositoryTest {
@@ -101,9 +106,11 @@ class FakeBoardRepositoryTest {
         repo.append(createPage2)
         assertEquals(2, repo.getOps(boardId).size)
 
+        repo.failNextDelete(IllegalStateException("should be cleared"))
         repo.clear()
         assertNull(repo.getBoard(boardId))
         assertEquals(emptyList(), repo.observeBoardIds().first())
+        repo(boardId) // Queued delete failure was cleared.
     }
 
     @Test
@@ -216,6 +223,92 @@ class FakeBoardRepositoryTest {
         val ops = listOf(createPageOp(1, page1, 0, system), addOp(2, stroke(ElementId("e_a"), "ink.default")))
         val repo = FakeBoardRepository(ops)
         assertEquals(BoardReducer.reduce(boardId, ops), repo.getBoard(boardId))
+    }
+
+    @Test
+    fun `summaries track title, pageCount, ordering, and tie-break by lastSeq`() = runTest {
+        val repo = FakeBoardRepository()
+        val boardB = BoardId("b_2")
+        val boardC = BoardId("b_3")
+        val later = timestamp + 10.seconds
+        assertNull(repo.getSummary(boardId))
+
+        // Seed board A (earlier) and board B/C sharing the exact same later timestamp.
+        repo.appendAll(listOf(createPageOp(1, page1, 0, system)))
+        repo.appendAll(
+            listOf(createPageOp(2, page1, 0, system).copy(boardId = boardB, createdAt = later)),
+        )
+        repo.appendAll(
+            listOf(createPageOp(3, page1, 0, system).copy(boardId = boardC, createdAt = later)),
+        )
+        // Tied on lastChangedAt => higher lastSeq (boardC) comes first; boardA is last with null title.
+        assertEquals(listOf(boardC, boardB, boardId), repo.observeSummaries().first().map { it.id })
+        assertNull(repo.getSummary(boardId)?.title)
+
+        // Updating boardA with page + rename moves it to top with updated pageCount, title, and createdAt.
+        val page2Op = createPageOp(4, page2, 1, teacher).copy(createdAt = later + 5.seconds)
+        val renameOp = CanvasOp.SetBoardTitle(opId(5), boardId, teacher, "Geometry", later + 10.seconds)
+        repo.appendAll(listOf(page2Op, renameOp))
+
+        val expectedA = BoardSummary(boardId, "Geometry", 2, later + 10.seconds, 5L, timestamp)
+        assertEquals(expectedA, repo.getSummary(boardId))
+        assertEquals(listOf(boardId, boardC, boardB), repo.observeSummaries().first().map { it.id })
+
+        // Summary reads do not increment fullReadCount.
+        assertEquals(0, repo.fullReadCount)
+    }
+
+    @Test
+    fun `delete removes ops, summary, and revision atomically and supports failNextDelete`() = runTest {
+        val repo = FakeBoardRepository(BoardFixtureLogs.titledBoard())
+        val titledId = repo.observeBoardIds().first().single()
+        val titledPageId = checkNotNull(repo.getOps(titledId).first().pageId)
+        assertNotNull(repo.getSummary(titledId))
+        assertNotNull(repo.getPageRevision(titledId, titledPageId))
+
+        // Deleting a missing board is a safe no-op.
+        repo(BoardId("b_missing"))
+        assertEquals(listOf(titledId), repo.observeBoardIds().first())
+
+        // SV2: failed delete leaves ops, summary, and revision intact.
+        repo.failNextDelete(IllegalStateException("disk full"))
+        assertFailsWith<IllegalStateException> { repo(titledId) }
+        assertEquals(2, repo.getOps(titledId).size)
+        assertNotNull(repo.getSummary(titledId))
+        assertNotNull(repo.getPageRevision(titledId, titledPageId))
+
+        // Failure is one-shot; retry removes everything atomically.
+        repo(titledId)
+        assertEquals(emptyList(), repo.observeBoardIds().first())
+        assertEquals(emptyList(), repo.observeSummaries().first())
+        assertNull(repo.getSummary(titledId))
+        assertNull(repo.getBoard(titledId))
+        assertEquals(emptyList(), repo.getOps(titledId))
+        assertNull(repo.getPageRevision(titledId, titledPageId))
+    }
+
+    @Test
+    fun `page revision tracks latest seq per page and ignores SetBoardTitle and other pages`() = runTest {
+        val repo = FakeBoardRepository()
+        assertNull(repo.getPageRevision(boardId, page1))
+
+        repo.append(createPageOp(1, page1, 0, system))
+        val revAfterPage1 = repo.getPageRevision(boardId, page1)
+        assertEquals(PageRevision(boardId, page1, 1L), revAfterPage1)
+        assertNull(repo.getPageRevision(boardId, page2))
+
+        // Board-level title op and ops on page2 leave page1's revision unchanged.
+        repo.append(CanvasOp.SetBoardTitle(opId(2), boardId, teacher, "Renamed", timestamp + 1.seconds))
+        repo.append(createPageOp(3, page2, 1, teacher))
+        assertEquals(revAfterPage1, repo.getPageRevision(boardId, page1))
+        assertEquals(PageRevision(boardId, page2, 3L), repo.getPageRevision(boardId, page2))
+
+        // Appending an op on page1 advances page1's revision without changing page2's.
+        repo.append(addOp(4, stroke(ElementId("e_a"), "ink.default")))
+        val revAfterStroke = repo.getPageRevision(boardId, page1)
+        assertTrue(checkNotNull(revAfterStroke).lastSeq > checkNotNull(revAfterPage1).lastSeq)
+        assertEquals(PageRevision(boardId, page2, 3L), repo.getPageRevision(boardId, page2))
+        assertEquals(0, repo.fullReadCount)
     }
 
     private fun createPageOp(n: Int, pageId: PageId, index: Int, author: Author) = CanvasOp.CreatePage(

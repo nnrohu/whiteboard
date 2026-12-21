@@ -1,13 +1,19 @@
 package com.chalkmate.core.testing.api
 
+import com.chalkmate.core.domain.api.BoardDeleter
 import com.chalkmate.core.domain.api.BoardReader
+import com.chalkmate.core.domain.api.BoardSummary
+import com.chalkmate.core.domain.api.BoardSummaryReader
 import com.chalkmate.core.domain.api.InvalidCanvasOpException
 import com.chalkmate.core.domain.api.OpLogReader
 import com.chalkmate.core.domain.api.OpLogWriter
+import com.chalkmate.core.domain.api.PageRevision
+import com.chalkmate.core.domain.api.PageRevisionReader
 import com.chalkmate.core.model.Board
 import com.chalkmate.core.model.BoardId
 import com.chalkmate.core.model.BoardReducer
 import com.chalkmate.core.model.CanvasOp
+import com.chalkmate.core.model.PageId
 import com.chalkmate.core.model.UndoRedoHistory
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -17,29 +23,35 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.onStart
 
 /**
- * In-memory append-only fake implementing [BoardReader], [OpLogReader], and [OpLogWriter] over
- * one reactive op log.
+ * In-memory append-only fake implementing [BoardReader], [OpLogReader], [OpLogWriter],
+ * [BoardSummaryReader], [BoardDeleter], and [PageRevisionReader] over one reactive op log.
  *
- * Appended ops are immediately visible through [observeOps]/[getOps] and projected into
- * [observeBoard]/[getBoard].
+ * Appended ops are immediately visible through [observeOps]/[getOps], projected into
+ * [observeBoard]/[getBoard], summarized via [observeSummaries]/[getSummary], and indexed per page
+ * for [getPageRevision].
  *
  * By default the fake behaves like the Room writer: every batch goes through
  * [UndoRedoHistory.validateAppendAll] (failing with [InvalidCanvasOpException]) and boards are
  * built with [BoardReducer], so a test cannot pass with an op or group the device would reject.
  * Pass a custom [validator] or [projector] only to test behaviour the real rules forbid.
  */
-@Suppress("TooManyFunctions") // Implements 3 domain interfaces (7 overrides) plus test hooks.
+@Suppress("TooManyFunctions") // Implements 6 domain interfaces (11 overrides) plus test hooks.
 class FakeBoardRepository(
     initialOps: List<CanvasOp> = emptyList(),
     private val validator: (existing: List<CanvasOp>, op: CanvasOp) -> Unit = DEFAULT_STRICT_VALIDATOR,
     private val projector: (BoardId, List<CanvasOp>) -> Board? = BoardReducer::reduce,
 ) : BoardReader,
     OpLogReader,
-    OpLogWriter {
+    OpLogWriter,
+    BoardSummaryReader,
+    BoardDeleter,
+    PageRevisionReader {
     private val lock = Any()
-    private val opsByBoard = MutableStateFlow<Map<BoardId, List<CanvasOp>>>(emptyMap())
+    private val opsByBoard = MutableStateFlow<Map<BoardId, List<RecordedOp>>>(emptyMap())
+    private var nextSeq: Long = 1L
     private var pendingWriteFailure: Throwable? = null
     private var pendingAppendFailure: Pair<Int, Throwable>? = null
+    private var pendingDeleteFailure: Throwable? = null
     private var fullReads: Int = 0
     private var observeEmissions: Int = 0
     private var writes: Int = 0
@@ -65,25 +77,52 @@ class FakeBoardRepository(
     override fun observeBoardIds(): Flow<List<BoardId>> = opsByBoard.map { it.keys.toList() }.distinctUntilChanged()
 
     override fun observeBoard(boardId: BoardId): Flow<Board?> = opsByBoard
-        .map { logs -> logs[boardId]?.let { projector(boardId, it) } }
+        .map { logs -> logs[boardId]?.let { entries -> projector(boardId, entries.map { it.op }) } }
         .distinctUntilChanged()
         .onStart { synchronized(lock) { fullReads += 1 } }
         .onEach { synchronized(lock) { observeEmissions += 1 } }
 
     override suspend fun getBoard(boardId: BoardId): Board? {
         synchronized(lock) { fullReads += 1 }
-        return opsByBoard.value[boardId]?.let { projector(boardId, it) }
+        return opsByBoard.value[boardId]?.let { entries -> projector(boardId, entries.map { it.op }) }
     }
 
     override fun observeOps(boardId: BoardId): Flow<List<CanvasOp>> = opsByBoard
-        .map { logs -> logs[boardId].orEmpty() }
+        .map { logs -> logs[boardId]?.map { it.op }.orEmpty() }
         .distinctUntilChanged()
         .onStart { synchronized(lock) { fullReads += 1 } }
         .onEach { synchronized(lock) { observeEmissions += 1 } }
 
     override suspend fun getOps(boardId: BoardId): List<CanvasOp> {
         synchronized(lock) { fullReads += 1 }
-        return opsByBoard.value[boardId].orEmpty()
+        return opsByBoard.value[boardId]?.map { it.op }.orEmpty()
+    }
+
+    override fun observeSummaries(): Flow<List<BoardSummary>> = opsByBoard
+        .map { logs ->
+            logs.entries
+                .mapNotNull { (boardId, recorded) -> toSummary(boardId, recorded) }
+                .sortedWith(SUMMARY_ORDER)
+        }
+        .distinctUntilChanged()
+
+    override suspend fun getSummary(boardId: BoardId): BoardSummary? =
+        opsByBoard.value[boardId]?.let { toSummary(boardId, it) }
+
+    override suspend fun getPageRevision(boardId: BoardId, pageId: PageId): PageRevision? = opsByBoard.value[boardId]
+        ?.lastOrNull { it.op.pageId == pageId }
+        ?.let { PageRevision(boardId = boardId, pageId = pageId, lastSeq = it.seq) }
+
+    override suspend fun invoke(boardId: BoardId) {
+        synchronized(lock) {
+            pendingDeleteFailure?.let { failure ->
+                pendingDeleteFailure = null
+                throw failure
+            }
+            val current = opsByBoard.value
+            if (boardId !in current) return
+            opsByBoard.value = LinkedHashMap(current).apply { remove(boardId) }
+        }
     }
 
     override suspend fun append(op: CanvasOp) {
@@ -105,26 +144,33 @@ class FakeBoardRepository(
             }
             val failAfter = pendingAppendFailure.also { pendingAppendFailure = null }
             val current = opsByBoard.value
-            val updatedBoardOps = validateAndAppend(current[boardId].orEmpty(), ops, validator, failAfter)
-            opsByBoard.value = LinkedHashMap(current).apply { put(boardId, updatedBoardOps) }
+            val existingEntries = current[boardId].orEmpty()
+            validateAndAppend(existingEntries.map { it.op }, ops, validator, failAfter)
+            val appendedEntries = ops.map { RecordedOp(allocateSeq(), it) }
+            opsByBoard.value = LinkedHashMap(current).apply { put(boardId, existingEntries + appendedEntries) }
             writes += 1
         }
     }
 
-    /** Seeds [ops] (across one or more boards) directly without triggering [failNextWriteWith]. */
+    /** Seeds [ops] (across one or more boards) directly without triggering queued failures. */
     fun seedOps(ops: List<CanvasOp>) {
         if (ops.isEmpty()) return
         synchronized(lock) {
-            val next = LinkedHashMap(opsByBoard.value)
+            val current = opsByBoard.value
             ops.groupBy { it.boardId }.forEach { (boardId, boardOps) ->
-                next[boardId] = validateAndAppend(next[boardId].orEmpty(), boardOps, validator)
+                validateAndAppend(current[boardId].orEmpty().map { it.op }, boardOps, validator)
+            }
+            val next = LinkedHashMap<BoardId, MutableList<RecordedOp>>(current.size)
+            current.forEach { (boardId, entries) -> next[boardId] = entries.toMutableList() }
+            ops.forEach { op ->
+                next.getOrPut(op.boardId) { mutableListOf() }.add(RecordedOp(allocateSeq(), op))
             }
             opsByBoard.value = next
         }
     }
 
     /** Returns a snapshot of every appended op across all boards in deterministic order. */
-    fun allOps(): List<CanvasOp> = opsByBoard.value.values.flatten()
+    fun allOps(): List<CanvasOp> = opsByBoard.value.values.flatten().map { it.op }
 
     /** Causes the next non-empty [append] or [appendAll] call to throw [error] atomically. */
     fun failNextWriteWith(error: Throwable) {
@@ -147,6 +193,13 @@ class FakeBoardRepository(
         }
     }
 
+    /** Causes the next [invoke] delete call to throw [error] without removing ops or summaries (`SV2`). */
+    fun failNextDelete(error: Throwable) {
+        synchronized(lock) {
+            pendingDeleteFailure = error
+        }
+    }
+
     /** Resets [fullReadCount], [observeEmissionCount], and [writeCount] to zero. */
     fun resetReadCounts() {
         synchronized(lock) {
@@ -161,12 +214,35 @@ class FakeBoardRepository(
         synchronized(lock) {
             pendingWriteFailure = null
             pendingAppendFailure = null
+            pendingDeleteFailure = null
+            nextSeq = 1L
             fullReads = 0
             observeEmissions = 0
             writes = 0
             opsByBoard.value = emptyMap()
         }
     }
+
+    private fun allocateSeq(): Long = nextSeq++
+}
+
+private data class RecordedOp(val seq: Long, val op: CanvasOp)
+
+private val SUMMARY_ORDER: Comparator<BoardSummary> =
+    compareByDescending<BoardSummary> { it.lastChangedAt }.thenByDescending { it.lastSeq }
+
+private fun toSummary(boardId: BoardId, recorded: List<RecordedOp>): BoardSummary? {
+    if (recorded.isEmpty()) return null
+    val ops = recorded.map { it.op }
+    val board = BoardReducer.reduce(boardId, ops)
+    return BoardSummary(
+        id = boardId,
+        title = board.title,
+        pageCount = board.pages.size,
+        lastChangedAt = ops.last().createdAt,
+        lastSeq = recorded.last().seq,
+        createdAt = ops.first().createdAt,
+    )
 }
 
 private fun validateAndAppend(

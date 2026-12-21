@@ -1,5 +1,6 @@
 package com.chalkmate.core.testing.api
 
+import com.chalkmate.core.domain.api.BoardTitleFormatter
 import com.chalkmate.core.domain.api.DispatcherProvider
 import com.chalkmate.core.domain.api.IdGenerator
 import com.chalkmate.core.model.BoardId
@@ -88,3 +89,21 @@ class FakeDispatcherProvider(
 
     constructor(scheduler: TestCoroutineScheduler) : this(StandardTestDispatcher(scheduler))
 }
+
+/**
+ * Locale- and timezone-independent [BoardTitleFormatter] fake that formats UTC timestamps by
+ * default or delegates to [formatter] for custom assertions (`BH2`, ADR 0009).
+ */
+class FakeBoardTitleFormatter(private val formatter: (Instant) -> String = ::defaultUtcBoardTitle) :
+    BoardTitleFormatter {
+    override fun formatDefaultTitle(createdAt: Instant): String = formatter(createdAt)
+}
+
+private fun defaultUtcBoardTitle(createdAt: Instant): String {
+    val iso = createdAt.toString()
+    val date = iso.substringBefore('T')
+    val time = iso.substringAfter('T').take(UTC_TIME_LENGTH)
+    return "$date $time UTC"
+}
+
+private const val UTC_TIME_LENGTH = 5
