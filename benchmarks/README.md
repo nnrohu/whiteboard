@@ -8,7 +8,7 @@ Jetpack Macrobenchmark tests (`S1-21`, `F1`, stretch `F2`) targeting `:app`'s `b
 ## Suites and harness
 All types are `internal` (no public API):
 - `DrawingBenchmark`: `drawPenStrokes` and `drawHighlighterStrokes` (`FrameTimingMetric`, `CompilationMode.DEFAULT`, 5 iterations, 4 strokes per iteration).
-- `StartupBenchmark`: `coldStartupEmptyBoard` and `coldStartupSeededBoard` (`StartupTimingMetric`, `StartupMode.COLD`, 5 iterations, waits for `'Page 1 of 1, <n> items'` and `ReportDrawnWhen`).
+- `StartupBenchmark`: required `coldStartupEmptyBoard` and `coldStartupSeededBoard` (`StartupTimingMetric`, `StartupMode.COLD`, 10 iterations via `STARTUP_BENCHMARK_ITERATIONS`, waits for `'Page 1 of 1, <n> items'` and `ReportDrawnWhen` wired to `onDryPageDrawn`; `S2-16`, `O5`, `O6`).
 - `BoardBenchmarkHarness`: clears app state + broadcasts `ProfileInstaller` `WRITE_SKIP_FILE` (`resetToCleanBoard`), swipes page strokes (`drawBoardStrokes`), and calls `:app`'s `BenchmarkSeedProvider` (`content://com.advik.whiteboard.benchmark.seed`, method `"seed"`, declared visible via `<queries>` in `AndroidManifest.xml`) to seed 1,000 strokes (1,001 ops) before cold startup.
 
 ## Allowed dependencies

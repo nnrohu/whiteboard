@@ -98,6 +98,13 @@ section.
 - **A8** owns CI. An emulator job for instrumented tests is still an open A8 issue from sprint 1.
 - **A10** updates docs after each merge (module READMEs, glossary).
 
+## Sprint 2 closeout status
+
+- **Merged on `main` (`6775463`):** `S2-01` through `S2-16` and `S2-18` (PRs `#65`–`#82`).
+- **`S2-17`:** TalkBack / accessibility tree check recorded on `SM-M526B` (Android 13 / API 33); physical active-stylus palm check (`#63`) remains deferred until a borrowed stylus tablet is available (does not block closing Sprint 2, per Open Question 1). See [S2-17 results](S2-17-stylus-palm-check-talkback-new.md#results).
+- **`S2-16` open-board benchmark (`SM-M526B`):** Cold-open 1,000-stroke median TTFD improved from `3,015.3 ms` (`S2-05`) to `2,236.5 ms` (`-778.8 ms` / `-25.8%`, PR `#81`), missing the `< 1,000 ms` target by `1,236.5 ms`.
+- **Follow-up issues:** `#83` (`A1` tokens/icons), `#84` (`A9` `BenchmarkSeedProvider` permission), `#85` (`A7` `StartupBenchmark` `Fully drawn` wait + `iter006`).
+
 ## Carried over from sprint 1
 
 - Issue #63 (stylus D1 check, optional projector check) is S2-17. It waits for a borrowed stylus tablet and doesn't block closing the sprint.

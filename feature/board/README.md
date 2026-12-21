@@ -10,11 +10,11 @@ Types other modules may use live in `com.chalkmate.feature.board.api`. Everythin
 
 | Type | What it does |
 | --- | --- |
-| `BoardPageSlotState` | Theme-resolved snapshot and stroke/erase callbacks passed into the `BoardScreen` page slot |
+| `BoardPageSlotState` | Theme-resolved snapshot and callbacks passed into the `BoardScreen` page slot, including default-valued `stylusOnly`, `onFingerIgnored`, and `onDryPageDrawn` (`S2-12`) |
 | `BoardRoute` | Stateful navigation entry binding `BoardViewModel` to the stateless `BoardScreen` |
-| `BoardScreen` | Adaptive, accessible, stateless board screen composable with toolbar, palette, page bar, and 16:9 page slot |
-| `BoardUiState` | Immutable board screen state holding pages, active page/strokes/counts, tool, palette, remembered tool colours, and undo/redo flags |
-| `BoardViewModel` | Hilt-injected `ViewModel` driving `BoardUiState`, serializing board/page/undo/redo events through domain use cases, and persisting session state across rotation and restarts |
+| `BoardScreen` | Adaptive, accessible, stateless board screen composable with toolbar, `Stylus only` switch, palette, page bar with `Delete page` button, polite announcements, corrupt-board error state, and 16:9 page slot (Sprint 2 callbacks default-valued) |
+| `BoardUiState` | Immutable board screen state holding pages, active page/strokes/counts, tool, palette, remembered tool colours, undo/redo flags, and Sprint 2 fields (`canDeletePage`, `isWritingGroup`, `stylusOnly`, `showStylusOnlyHint`, `deletedPageNumber`, `isCorrupt`) |
+| `BoardViewModel` | Hilt-injected `ViewModel` driving `BoardUiState`, serializing board/page/delete/group-undo/redo events through domain use cases, surfacing `CorruptOpLogException` as `isCorrupt`, and persisting session state (including `stylusOnly`) across rotation and restarts (`S2-11`) |
 
 ## Allowed dependencies
 `core:domain`, `core:ui`, `core:designsystem`. Never another feature. See [docs/architecture.md](../../docs/architecture.md#modules); anything else fails the build.
