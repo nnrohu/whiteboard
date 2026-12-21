@@ -22,7 +22,11 @@ class ModuleBuildFileTest {
     @Test
     fun `settings includes the modules`() {
         assertTrue(
-            ":app" in modules && ":benchmarks" in modules && ":e2e" in modules && modules.size > 1,
+            ":app" in modules &&
+                ":baselineprofile" in modules &&
+                ":benchmarks" in modules &&
+                ":e2e" in modules &&
+                modules.size > 1,
             "Missing required modules in settings.gradle.kts: $modules",
         )
     }

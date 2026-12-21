@@ -1,6 +1,5 @@
 plugins {
     alias(libs.plugins.chalkmate.android.test)
-    alias(libs.plugins.chalkmate.baselineprofile)
 }
 
 android {
