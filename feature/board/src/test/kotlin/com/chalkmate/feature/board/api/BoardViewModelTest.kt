@@ -573,6 +573,60 @@ class BoardViewModelTest {
         val canRedo: Boolean,
     )
 
+    @Test
+    fun `a rejected erase drops only that command and the board keeps working`() = runTest {
+        val harness = Harness(testScheduler)
+        val viewModel = harness.createViewModel()
+        advanceUntilIdle()
+        val page1 = assertNotNull(viewModel.uiState.value.currentPage).id
+        val s1 = harness.stroke()
+        viewModel.onStrokesFinished(page1, listOf(s1))
+        advanceUntilIdle()
+        viewModel.onUndo()
+        advanceUntilIdle()
+        assertEquals(0, viewModel.uiState.value.itemCount)
+
+        // The eraser reports s1 after an undo already removed it: the op log rejects this erase.
+        viewModel.onEraseHits(listOf(s1.id))
+        advanceUntilIdle()
+        assertTrue(harness.repository.allOps().none { it is CanvasOp.RemoveElement && !it.isRevert() })
+
+        val s2 = harness.stroke()
+        viewModel.onStrokesFinished(page1, listOf(s2))
+        advanceUntilIdle()
+        val state = viewModel.uiState.value
+        assertEquals(listOf(s2), state.currentStrokes)
+        assertTrue(state.canUndo)
+    }
+
+    @Test
+    fun `a tool picked before startup finishes keeps the remembered colours`() = runTest {
+        val harness = Harness(testScheduler)
+        harness.settings.updateSettings {
+            it.copy(
+                penColor = ColorToken(ChalkmateStrokeTokens.INK_BLUE),
+                highlighterColor = ColorToken(ChalkmateStrokeTokens.HIGHLIGHT_PINK),
+            )
+        }
+        val viewModel = harness.createViewModel()
+
+        // Tapped before initialize() has read the saved settings.
+        viewModel.onSelectTool(DrawingTool.HIGHLIGHTER)
+        advanceUntilIdle()
+
+        val state = viewModel.uiState.value
+        assertTrue(state.isReady)
+        assertEquals(DrawingTool.HIGHLIGHTER, state.selectedTool)
+        assertEquals(ColorToken(ChalkmateStrokeTokens.INK_BLUE), state.penColor)
+        assertEquals(ColorToken(ChalkmateStrokeTokens.HIGHLIGHT_PINK), state.highlighterColor)
+        val persisted = harness.settings.getSettings()
+        assertEquals(DrawingTool.HIGHLIGHTER, persisted.selectedTool)
+        assertEquals(ColorToken(ChalkmateStrokeTokens.INK_BLUE), persisted.penColor)
+        assertEquals(ColorToken(ChalkmateStrokeTokens.HIGHLIGHT_PINK), persisted.highlighterColor)
+    }
+
+    private fun CanvasOp.isRevert(): Boolean = revertsOpId != null
+
     private class Harness(scheduler: TestCoroutineScheduler) {
         val clock = FakeClock()
         val ids = FakeIdGenerator(clock)
