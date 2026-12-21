@@ -2,10 +2,12 @@ package com.chalkmate.contracts
 
 import com.chalkmate.core.domain.api.AddPageUseCase
 import com.chalkmate.core.domain.api.AddStrokeUseCase
+import com.chalkmate.core.domain.api.CreateBoardUseCase
 import com.chalkmate.core.domain.api.DeletePageUseCase
 import com.chalkmate.core.domain.api.EraseStrokesUseCase
 import com.chalkmate.core.domain.api.OpenOrCreateBoardUseCase
 import com.chalkmate.core.domain.api.RedoUseCase
+import com.chalkmate.core.domain.api.RenameBoardUseCase
 import com.chalkmate.core.domain.api.UndoUseCase
 import com.chalkmate.core.model.Author
 import com.chalkmate.core.model.BoardId
@@ -21,7 +23,9 @@ import com.chalkmate.core.model.PageBackground
 import com.chalkmate.core.model.StrokePoint
 import com.chalkmate.core.model.StrokeSplitter
 import com.chalkmate.core.model.SystemReason
+import com.chalkmate.core.testing.api.BoardFixtureLogs
 import com.chalkmate.core.testing.api.FakeBoardRepository
+import com.chalkmate.core.testing.api.FakeBoardTitleFormatter
 import com.chalkmate.core.testing.api.FakeClock
 import com.chalkmate.core.testing.api.FakeDispatcherProvider
 import com.chalkmate.core.testing.api.FakeIdGenerator
@@ -52,7 +56,9 @@ import kotlin.time.Duration.Companion.milliseconds
  * - every S1-08 fixture board in [FixtureBoards.allNamed],
  * - S1-14-shaped strokes built with [StrokeSplitter] and the S1-14 brush constants (pen, highlighter, >10,000 split),
  * - Sprint 2 grouped erase, split stroke, empty and non-empty page delete, and grouped undo/redo,
- * - every Sprint 2 group fixture board in [FixtureBoards.allGroupNamed] including the mixed 1.0/1.1 board.
+ * - every Sprint 2 group fixture board in [FixtureBoards.allGroupNamed] including the mixed 1.0/1.1 board,
+ * - Sprint 3 board-level `set_board_title` writes (`CreateBoardUseCase`, `RenameBoardUseCase`) and
+ *   [BoardFixtureLogs] (`1.2`, ADR 0009).
  */
 class AppCanvasOpsContractTest {
     private val schemaFile = File("canvas-ops.schema.json").takeIf { it.isFile }
@@ -430,21 +436,101 @@ class AppCanvasOpsContractTest {
             }
         }
 
+    @Test
+    fun `new board via CreateBoardUseCase emits ungrouped 1_0 create_page and 1_2 set_board_title`() = runTest {
+        val h = Harness(testScheduler)
+        val board = h.createBoard()
+        val ops = h.repository.allOps()
+        assertEquals(NEW_BOARD_OP_COUNT, ops.size)
+
+        val createPage = assertIs<CanvasOp.CreatePage>(ops[0])
+        val setTitle = assertIs<CanvasOp.SetBoardTitle>(ops[1])
+        assertEquals(Author.System(SystemReason.TEMPLATE), createPage.author)
+        assertEquals(Author.System(SystemReason.TEMPLATE), setTitle.author)
+        assertEquals(board.id, createPage.boardId)
+        assertEquals(board.id, setTitle.boardId)
+        assertEquals(board.title, setTitle.title)
+        assertUngroupedV10(createPage, "create-board-page")
+        assertBoardLevelV12(setTitle, "create-board-title")
+        validateOp(createPage, "create-board-page")
+        validateOp(setTitle, "create-board-title")
+    }
+
+    @Test
+    fun `rename via RenameBoardUseCase validates trimmed and 80-emoji titles and skips unchanged title`() = runTest {
+        val h = Harness(testScheduler)
+        val board = h.createBoard()
+
+        h.advanceClock()
+        val trimmedOp = assertNotNull(h.renameBoard(board.id, "  $RENAMED_TITLE  "))
+        assertEquals(RENAMED_TITLE, trimmedOp.title)
+        assertIs<Author.Teacher>(trimmedOp.author)
+        assertBoardLevelV12(trimmedOp, "rename-trimmed")
+        validateOp(trimmedOp, "rename-trimmed")
+
+        val countAfterRename = h.repository.allOps().size
+        assertNull(h.renameBoard(board.id, "  $RENAMED_TITLE "))
+        assertEquals(countAfterRename, h.repository.allOps().size)
+
+        h.advanceClock()
+        val emojiOp = assertNotNull(h.renameBoard(board.id, EMOJI_TITLE_80_CODE_POINTS))
+        assertEquals(EMOJI_TITLE_80_CODE_POINTS, emojiOp.title)
+        assertEquals(CanvasOp.BOARD_TITLE_MAX_CODE_POINTS, emojiOp.title.codePointCount(0, emojiOp.title.length))
+        assertIs<Author.Teacher>(emojiOp.author)
+        assertBoardLevelV12(emojiOp, "rename-80-emoji")
+        validateOp(emojiOp, "rename-80-emoji")
+    }
+
+    @TestFactory
+    fun `every Sprint 3 multi-board fixture log validates against the schema`(): List<DynamicTest> =
+        BoardFixtureLogs.allMultiBoardNamed().entries.map { (name, ops) ->
+            DynamicTest.dynamicTest(name) {
+                assertTrue(ops.isNotEmpty(), "Multi-board fixture '$name' must not be empty")
+                ops.forEachIndexed { index, op ->
+                    validateOp(op, "$name[$index]")
+                }
+            }
+        }
+
+    @Test
+    fun `fifty-board benchmark fixture logs validate against the schema`() {
+        val boards = BoardFixtureLogs.fiftyBoardsTwentyStrokesEach()
+        assertEquals(BoardFixtureLogs.HOME_BENCHMARK_BOARD_COUNT, boards.size)
+        boards.forEachIndexed { boardIndex, ops ->
+            assertEquals(BoardFixtureLogs.HOME_BENCHMARK_STROKES_PER_BOARD + NEW_BOARD_OP_COUNT, ops.size)
+            ops.forEachIndexed { opIndex, op ->
+                validateOp(op, "benchmark-board[$boardIndex][$opIndex]")
+            }
+        }
+    }
+
     private fun validateOp(op: CanvasOp, label: String, enforceLowestVersion: Boolean = true) {
-        if (op.groupId != null) {
-            assertEquals(
+        when {
+            op is CanvasOp.SetBoardTitle -> assertBoardLevelV12(op, label)
+
+            op.groupId != null -> assertEquals(
                 CanvasOp.SCHEMA_VERSION_1_1,
                 op.schemaVersion,
                 "$label with groupId must use schemaVersion 1.1",
             )
-        } else if (enforceLowestVersion) {
-            assertEquals(
+
+            enforceLowestVersion -> assertEquals(
                 CanvasOp.SCHEMA_VERSION_1_0,
                 op.schemaVersion,
                 "$label without groupId must use schemaVersion 1.0",
             )
+
+            else -> assertTrue(
+                op.schemaVersion != CanvasOp.SCHEMA_VERSION_1_2,
+                "$label page-level op must never use schemaVersion 1.2",
+            )
         }
         val json = CanvasOpJson.encodeOp(op)
+        if (op is CanvasOp.SetBoardTitle) {
+            assertFalse(""""pageId":""" in json, "$label must omit pageId")
+            assertFalse(""""groupId":""" in json, "$label must omit groupId")
+            assertFalse(""""revertsOpId":""" in json, "$label must omit revertsOpId")
+        }
         val errors = schema.validate(json, InputFormat.JSON) { context ->
             // Format keywords (date-time) only annotate by default in 2020-12; we want them enforced.
             context.executionConfig { it.formatAssertionsEnabled(true) }
@@ -459,8 +545,11 @@ class AppCanvasOpsContractTest {
         val teacherIds = FakeTeacherIdProvider(idGenerator = ids)
         val repository = FakeBoardRepository()
         val dispatchers = FakeDispatcherProvider(scheduler)
+        val titleFormatter = FakeBoardTitleFormatter()
 
         val openOrCreate = OpenOrCreateBoardUseCase(repository, repository, ids, clock)
+        val createBoard = CreateBoardUseCase(repository, titleFormatter, ids, clock)
+        val renameBoard = RenameBoardUseCase(repository, repository, teacherIds, ids, clock)
         val addStroke = AddStrokeUseCase(repository, teacherIds, ids, clock)
         val eraseStrokes = EraseStrokesUseCase(repository, teacherIds, ids, clock)
         val addPage = AddPageUseCase(repository, repository, teacherIds, ids, clock)
@@ -488,6 +577,24 @@ class AppCanvasOpsContractTest {
 
     private companion object {
         const val EXPECTED_USE_CASE_OP_COUNT = 10
+        const val NEW_BOARD_OP_COUNT = 2
+        const val RENAMED_TITLE = "Grade 7 Geometry"
+        const val EMOJI_TITLE_80_CODE_POINTS = "\uD83D\uDE00\uD83D\uDE00\uD83D\uDE00\uD83D\uDE00\uD83D\uDE00" +
+            "\uD83D\uDE00\uD83D\uDE00\uD83D\uDE00\uD83D\uDE00\uD83D\uDE00" +
+            "\uD83D\uDE00\uD83D\uDE00\uD83D\uDE00\uD83D\uDE00\uD83D\uDE00" +
+            "\uD83D\uDE00\uD83D\uDE00\uD83D\uDE00\uD83D\uDE00\uD83D\uDE00" +
+            "\uD83D\uDE00\uD83D\uDE00\uD83D\uDE00\uD83D\uDE00\uD83D\uDE00" +
+            "\uD83D\uDE00\uD83D\uDE00\uD83D\uDE00\uD83D\uDE00\uD83D\uDE00" +
+            "\uD83D\uDE00\uD83D\uDE00\uD83D\uDE00\uD83D\uDE00\uD83D\uDE00" +
+            "\uD83D\uDE00\uD83D\uDE00\uD83D\uDE00\uD83D\uDE00\uD83D\uDE00" +
+            "\uD83D\uDE00\uD83D\uDE00\uD83D\uDE00\uD83D\uDE00\uD83D\uDE00" +
+            "\uD83D\uDE00\uD83D\uDE00\uD83D\uDE00\uD83D\uDE00\uD83D\uDE00" +
+            "\uD83D\uDE00\uD83D\uDE00\uD83D\uDE00\uD83D\uDE00\uD83D\uDE00" +
+            "\uD83D\uDE00\uD83D\uDE00\uD83D\uDE00\uD83D\uDE00\uD83D\uDE00" +
+            "\uD83D\uDE00\uD83D\uDE00\uD83D\uDE00\uD83D\uDE00\uD83D\uDE00" +
+            "\uD83D\uDE00\uD83D\uDE00\uD83D\uDE00\uD83D\uDE00\uD83D\uDE00" +
+            "\uD83D\uDE00\uD83D\uDE00\uD83D\uDE00\uD83D\uDE00\uD83D\uDE00" +
+            "\uD83D\uDE00\uD83D\uDE00\uD83D\uDE00\uD83D\uDE00\uD83D\uDE00"
         const val GROUPED_ERASE_STROKE_COUNT = 3
         const val GROUPED_PAGE_DELETE_OP_COUNT = 4
         const val GROUP_TRIPLET_COUNT = 3
@@ -542,6 +649,13 @@ private fun assertSharedGroupId(ops: List<CanvasOp>, label: String): GroupId {
 private fun assertUngroupedV10(op: CanvasOp, label: String) {
     assertNull(op.groupId, "$label must omit groupId")
     assertEquals(CanvasOp.SCHEMA_VERSION_1_0, op.schemaVersion, "$label must use schemaVersion 1.0")
+}
+
+private fun assertBoardLevelV12(op: CanvasOp.SetBoardTitle, label: String) {
+    assertNull(op.pageId, "$label must have null pageId")
+    assertNull(op.groupId, "$label must have null groupId")
+    assertNull(op.revertsOpId, "$label must have null revertsOpId")
+    assertEquals(CanvasOp.SCHEMA_VERSION_1_2, op.schemaVersion, "$label must use schemaVersion 1.2")
 }
 
 private fun isFirstPageOp(op: CanvasOp): Boolean = op is CanvasOp.CreatePage &&
