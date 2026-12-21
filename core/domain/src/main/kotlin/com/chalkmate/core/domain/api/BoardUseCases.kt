@@ -11,7 +11,6 @@ import com.chalkmate.core.model.PageBackground
 import com.chalkmate.core.model.PageId
 import com.chalkmate.core.model.PageSpec
 import com.chalkmate.core.model.SystemReason
-import kotlinx.coroutines.flow.first
 import kotlin.time.Clock
 
 /**
@@ -25,20 +24,24 @@ class OpenOrCreateBoardUseCase(
     private val clock: Clock = Clock.System,
 ) {
     /**
-     * Returns the reconstructed [Board] for [boardId] (or the first stored board when [boardId] is
-     * `null`) without writing ops if it already has pages; otherwise creates page 0 with
-     * [PageBackground.PLAIN] and `Author.System(SystemReason.TEMPLATE)`.
+     * Returns the reconstructed [Board] for [boardId] without writing ops if it already has pages;
+     * otherwise creates page 0 with [PageBackground.PLAIN] and
+     * `Author.System(SystemReason.TEMPLATE)`.
+     *
+     * When [boardId] is `null`, this always allocates a new board ID and creates page 0 rather than
+     * silently picking an arbitrary existing board. Use [ResolveStartDestinationUseCase] to select
+     * the board opened at app start (`N1`) and [CreateBoardUseCase] to create a titled board
+     * (`BH2`).
      */
     suspend operator fun invoke(boardId: BoardId? = null): Board {
-        val existingId = boardId ?: boardReader.observeBoardIds().first().firstOrNull()
-        if (existingId != null) {
-            val existingBoard = boardReader.getBoard(existingId)
+        if (boardId != null) {
+            val existingBoard = boardReader.getBoard(boardId)
             if (existingBoard != null && existingBoard.pages.isNotEmpty()) {
                 return existingBoard
             }
         }
 
-        val targetBoardId = existingId ?: idGenerator.nextBoardId()
+        val targetBoardId = boardId ?: idGenerator.nextBoardId()
         val firstPageOp = CanvasOp.CreatePage(
             opId = idGenerator.nextOpId(),
             boardId = targetBoardId,
