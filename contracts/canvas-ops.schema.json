@@ -117,11 +117,11 @@
       "enum": ["1.0", "1.1"]
     },
     "boardTitle": {
-      "description": "A board title: 1 to 80 Unicode code points, one line, no leading or trailing whitespace (ADR 0009).",
+      "description": "A board title: 1 to 80 Unicode code points, one line, no control characters (U+0000-U+001F, U+007F) or line or paragraph separators, and no leading or trailing whitespace (ADR 0009).",
       "type": "string",
       "minLength": 1,
       "maxLength": 80,
-      "pattern": "^\\S(.*\\S)?$"
+      "pattern": "^[^\\s\\u0000-\\u001F\\u007F](?:[^\\u0000-\\u001F\\u007F\\u2028\\u2029]*[^\\s\\u0000-\\u001F\\u007F])?$"
     },
     "runId": { "type": "string", "pattern": "^run_[A-Za-z0-9]{1,40}$" },
 

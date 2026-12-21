@@ -28,7 +28,8 @@ has a title the teacher can change, and a teacher can delete a board.
 - **Board-level ops:** have no `pageId`, `groupId` or `revertsOpId`, and say "1.2". This version adds
   one board-level op, `set_board_title`, with a required `title`:
   - 1 to 80 Unicode code points, measured in code points rather than UTF-16 units;
-  - one line: no line breaks;
+  - one line, with no control characters (U+0000 to U+001F, U+007F) or line or paragraph
+    separators (U+2028, U+2029);
   - no leading or trailing whitespace. Writers trim before writing.
 - **Readers:** a reader that knows only 1.1 rejects every board-level op, as the schema is strict. In
   the app, `core:model` reads 1.2 in the same release that first writes it.
@@ -75,13 +76,24 @@ has a title the teacher can change, and a teacher can delete a board.
 
   The S3-02 task adds "1.2" to `CanvasOpFixturesTest.MODEL_SCHEMA_VERSIONS`. Until then the three
   `set_board_title` fixtures show as skipped in `core:model`.
+- `core:model` must accept a "1.0" `create_page` and a "1.2" `set_board_title` in one ungrouped
+  `appendAll` batch (the new-board write), and `validateAppendAll` must check page rules only on
+  page-level ops.
 - `core:data` can delete a board's rows, which ADR 0002 ruled out until now. Only the board deleter may
-  call it; A9 reviews that path. Every other write still goes through `OpLogWriter.appendAll`.
+  call it, and A9 reviews that path. Every other write still goes through `OpLogWriter.appendAll`.
+- **The append-only trigger:** today `ChalkmateDatabase` installs a `BEFORE DELETE ON canvas_ops`
+  trigger, `prevent_canvas_ops_delete`, that aborts every delete. The Room migration replaces it with
+  one that still aborts any delete except a whole-board delete in progress. A6 decides the mechanism;
+  one option is a guard row (a `board_deletions` table the deleter writes and clears inside the same
+  transaction) checked in the trigger's `WHEN` clause. The `BEFORE UPDATE` trigger stays as it is.
+  `RoomBoardRepository`'s in-memory op cache for that board is dropped in the same call.
 - `:contracts:test` covers the new rules with fixtures:
-  - valid: `set_board_title` by a teacher and by `system`, and an 80-code-point title;
-  - invalid: a title that is empty, 81 code points long, has a leading space or a line break, or is
-    missing; a `set_board_title` that says "1.1", has a `pageId`, a `groupId` or a `revertsOpId`; a
-    page-level op with no `pageId`, that says "1.2", or that has a board `title`.
+  - valid (4): `set_board_title` by a teacher and by `system`; an 80-code-point title; an 80-emoji
+    title, which is 80 code points but 160 UTF-16 units, so it catches a length check that counts
+    UTF-16 units;
+  - invalid (13): a title that is empty, 81 code points long, has a leading space, a line break or a
+    tab, or is missing; a `set_board_title` that says "1.1", has a `pageId`, a `groupId` or a
+    `revertsOpId`; a page-level op with no `pageId`, that says "1.2", or that has a board `title`.
 - The glossary gets "Board title" and "Board-level op", and the contracts README says 1.2.
 
 ## Options considered

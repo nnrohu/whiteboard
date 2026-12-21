@@ -72,7 +72,8 @@ components and `core:designsystem` tokens, with strings in resources.
       - "Cancel" or back writes nothing.
 - [ ] **Delete:**
       - opens a confirmation dialog: "Delete '<title>'? Its <n> pages are removed from this device.
-        This can't be undone." with "Delete" and "Cancel" (open question 2);
+        This can't be undone." with "Delete" and "Cancel" (open question 2). The page count uses a
+        plurals resource ("Its 1 page is removed" for one page);
       - "Delete" removes the board's whole op log, its saved page images and its saved session state,
         and the board disappears from the list;
       - if it was the last board opened, the app no longer reopens it (see [Navigation](#navigation)).
@@ -176,6 +177,11 @@ These merge before the tasks that need them (plan, section 5: contract first).
    - Fakes in `core:testing` follow (A7).
 3. **Room changes (A6, A9 reviews).**
    - A page id column on op rows, so the "nothing on this page changed" check reads no payloads.
+     The saved page image records what it was drawn from (the page's last op `seq`, theme, page size
+     and colour-token version), so the check compares those values and decodes nothing.
+   - The `prevent_canvas_ops_delete` trigger in `ChalkmateDatabase` aborts every delete today. It is
+     replaced by one that still aborts any delete except a whole-board delete in progress
+     ([ADR 0009](../adr/0009-board-level-ops-and-board-delete.md), Consequences).
    - A board summary table.
    - One migration from schema 1 with a migration test. Existing ops get their page id from their
      payload once, during the migration.
