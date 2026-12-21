@@ -47,7 +47,11 @@ Material 3 components and `core:designsystem` tokens, with strings in resources.
       - one eraser drag is all the `remove_element` ops for the strokes it erased, in one group;
       - one page delete is one group (see [Deleting pages](#deleting-pages)).
 - [ ] The ops of a group share a `groupId` (a ULID, new for each group) and are appended to the op
-      log in one transaction: all of them commit or none do. They are next to each other in the log.
+      log in one `appendAll` call, which already runs in one transaction: all of them commit or none
+      do. They are next to each other in the log.
+- [ ] A `groupId` is used by exactly one run of adjacent ops. An op whose `groupId` already appears
+      earlier in the board's log, outside the group being appended, is rejected when written and when
+      replayed, so sync and the backend can't merge two groups by accident.
 - [ ] An op without a `groupId` is a group of one. Sprint 1 boards, whose ops have no `groupId`,
       open and undo exactly as before, one op per step.
 - [ ] The undo and redo stacks hold groups, not ops:
@@ -98,8 +102,12 @@ Material 3 components and `core:designsystem` tokens, with strings in resources.
       device and puts the time split (reading rows, decoding JSON, replaying, building Ink strokes,
       drawing) in the PR. The fix targets the biggest parts.
 - [ ] The board's op log is read once when the board opens. Writing an op updates the board state
-      and the undo history in memory, without reading or replaying the log again. Test: a counting
-      fake of the op log store sees one read for an open followed by 100 writes.
+      and the undo history in memory, without reading or replaying the log again. Today
+      `RoomBoardRepository` re-reads and re-decodes the whole log in two places, and both change:
+      - on every write, in `appendAll`, to validate the new ops against the history;
+      - on every change Room reports to `observeOps`, which decodes every row again.
+      Test: a counting fake of the op log store sees one full read for an open followed by 100
+      writes.
 - [ ] The op log stays the only source of truth. Any cache added to speed up opening (for example a
       snapshot of the scene and the undo stacks) can be rebuilt from the op log: deleting the cache
       and reopening gives the same board and the same undo history (unit test on fixture boards).
@@ -115,6 +123,9 @@ Material 3 components and `core:designsystem` tokens, with strings in resources.
 - [ ] A "Stylus only" setting, off by default, saved with the session settings, so it survives a
       restart, a rotation and a theme change.
 - [ ] When it is on, only a stylus or a mouse draws or erases on the page, with the selected tool.
+      A stylus's eraser end (`TOOL_TYPE_ERASER`) counts as a stylus: it is never a palm, so it passes
+      through and behaves exactly as it does with the setting off. Switching to the eraser tool
+      automatically when the eraser end is used stays out of scope.
       Touches whose tool type is a finger (or unknown) draw nothing and erase nothing, whether they
       land first or while the stylus is down. Fingers still work everywhere outside the page
       (toolbar, page bar).
@@ -132,8 +143,9 @@ Material 3 components and `core:designsystem` tokens, with strings in resources.
 
 - [ ] A DataStore read error (`IOException`) gives default session settings instead of a crash.
 - [ ] The board screen's remaining hard-coded sizes move to `core:designsystem` tokens.
-- [ ] The benchmark seed provider is not exported to other apps (or is protected by a signature
-      permission) in every build type that ships; A9 reviews.
+- [ ] The benchmark seed provider (`app/src/benchmark/AndroidManifest.xml`) is declared only in the
+      `benchmark` build type today. A test or lint check proves it never ends up in the debug or
+      release manifest, and A9 decides whether it also needs a signature permission.
 
 ### Saving and offline
 
@@ -161,11 +173,17 @@ These merge before the A2 and A6 tasks that need them (plan, section 5: contract
    amendment to ADR 0006. The schema adds an optional `groupId` (ULID) and accepts `schemaVersion`
    "1.0" or "1.1"; an op with a `groupId` must say "1.1". Fixtures in `contracts/` cover a grouped
    erase, a page delete and their undo and redo, plus the rejected cases (partial revert, mixed
-   group). The glossary row for undo and redo is updated. Open question 4 decides which version
-   ungrouped ops carry.
-2. **Domain changes (A0).** `UndoRedoHistory` works on groups. The op log interface gets an atomic
-   append of several ops, if it doesn't have one. `SessionSettings` gets `stylusOnly`. Fakes in
-   `core:testing` follow (A7).
+   group, and a `groupId` reused later in the log). The glossary row for undo and redo is updated.
+   Open question 4 decides which version ungrouped ops carry.
+2. **Domain and model changes (A0).**
+   - `UndoRedoHistory` and `validateAppendAll` work on groups.
+   - Groups are written with the existing `OpLogWriter.appendAll`, already atomic in
+     `RoomBoardRepository`. No new append API is needed.
+   - `CanvasOp` in `core:model` today accepts only "1.0" (`requireSchemaVersion`). It must accept
+     "1.1", carry `groupId`, and enforce that an op has a `groupId` exactly when it says "1.1" (or
+     whatever rule open question 4 settles). `CanvasOpJson` round-trips both versions.
+   - `SessionSettings` gets `stylusOnly`.
+   - Fakes in `core:testing` follow (A7).
 3. **Profile (A6, A7).** The time split from "Opening a board in under 1 second", before any cache
    is designed. If the fix adds a Room table, it ships with a Room migration and a migration test.
 4. **Icons and strings (A1).** "Delete page" and "Stylus only" icons and the on-state token, if the
@@ -178,7 +196,7 @@ These merge before the A2 and A6 tasks that need them (plan, section 5: contract
 - Undoing a page delete after the app has written other ops on top: undo stays linear, as in
   sprint 1.
 - Grouping several strokes into one undo step (for example a word written in several strokes).
-- Stylus buttons, the stylus eraser end, hover, tilt and pressure.
+- Stylus buttons, switching tools from the stylus eraser end, hover, tilt and pressure.
 - Partial erasing and erasing by area.
 - AI, home, multiple boards, Present, sharing, sync and accounts. When AI ops arrive, their effect
   on the teacher's undo stacks needs its own rule (sprint 1 review finding).
@@ -189,14 +207,22 @@ These merge before the A2 and A6 tasks that need them (plan, section 5: contract
 Each has a proposal for the product owner to approve or change.
 
 1. **Reference devices** (board-core question 2, still open). The 1 s target and the stylus check
-   need devices. Proposal: the SM-M526B phone is the reference for the 1 s target this sprint, the
-   API 37 emulator is the CI stand-in, and the stylus check (#63) waits for a stylus device.
+   need devices. Proposal: the SM-M526B phone is the reference for the 1 s target this sprint, and
+   the stylus check (#63) waits for a stylus device. Emulators only run the correctness tests,
+   never the timing check: the sprint 1 matrix (Pixel_Tablet on API 36 and Api24_Tablet on API 24),
+   plus a phone emulator for compact layouts.
 2. **Confirm before deleting a page?** Proposal: no dialog. Undo brings everything back, the delete
    is announced, and a dialog on every delete slows down a teacher in front of a class. If a page
    with many strokes is deleted by mistake, one tap on undo fixes it.
 3. **Where does "Stylus only" go?** There is no settings screen yet. Proposal: a toggle in the
    board toolbar, so a teacher sees at a glance why their finger doesn't draw. The alternative, an
    overflow menu, hides the state.
+   - **Rail (wide windows):** the toggle sits after the tools.
+   - **Compact bars:** these already move the swatches into a popup. The toggle sits after the
+     tools and before the colour button, and the bar scrolls horizontally if it still doesn't fit.
+     Every control keeps its 48 dp target.
+   - **Tests:** the compact screenshot tests show it, and an e2e check reaches it in compact
+     portrait and compact-height landscape.
 4. **Version of ungrouped ops.** Proposal: an op carries the lowest version that describes it, so
    ungrouped ops stay "1.0" and only grouped ops say "1.1". Readers that only know 1.0 then fail
    only on grouped ops. The alternative is every new op saying "1.1".
