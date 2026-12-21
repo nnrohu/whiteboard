@@ -13,6 +13,7 @@ import org.junit.Assert.assertTrue
 
 internal const val TARGET_PACKAGE: String = "com.advik.whiteboard"
 internal const val BENCHMARK_ITERATIONS: Int = 5
+internal const val STARTUP_BENCHMARK_ITERATIONS: Int = 10
 internal const val TOOL_PEN: String = "Pen"
 internal const val TOOL_HIGHLIGHTER: String = "Highlighter"
 internal const val EXPECTED_SEEDED_STROKES: Int = 1_000
