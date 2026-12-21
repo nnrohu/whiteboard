@@ -71,12 +71,35 @@ class BoardInkSurfaceMappingTest {
         assertTrue(darkPalette.isDarkTheme)
     }
 
+    @Test
+    fun `slotState forwards stylusOnly, onFingerIgnored, and onDryPageDrawn`() {
+        var ignoredCount = 0
+        val drawnPages = mutableListOf<PageId?>()
+        val pageId = PageId("p_01MA462BM0A92QP5MEK5NJE573")
+
+        val slotState = sampleSlotState(
+            stylusOnly = true,
+            onFingerIgnored = { ignoredCount += 1 },
+            onDryPageDrawn = { drawnPages += it },
+        )
+
+        assertTrue(slotState.stylusOnly)
+        slotState.onFingerIgnored()
+        slotState.onDryPageDrawn(pageId)
+        slotState.onDryPageDrawn(null)
+        assertEquals(1, ignoredCount)
+        assertEquals(listOf(pageId, null), drawnPages)
+    }
+
     private fun sampleSlotState(
         selectedTool: DrawingTool = DrawingTool.PEN,
         selectedColor: ColorToken = ColorToken("ink.default"),
         pageColor: Color = Color.White,
         isDarkTheme: Boolean = false,
         strokeColors: Map<String, Color> = emptyMap(),
+        stylusOnly: Boolean = false,
+        onFingerIgnored: () -> Unit = {},
+        onDryPageDrawn: (PageId?) -> Unit = {},
     ): BoardPageSlotState = BoardPageSlotState(
         pageId = PageId("p_01MA462BM0A92QP5MEK5NJE573"),
         strokes = emptyList(),
@@ -87,5 +110,8 @@ class BoardInkSurfaceMappingTest {
         selectedColor = selectedColor,
         onStrokesFinished = { _, _ -> },
         onEraseHits = {},
+        stylusOnly = stylusOnly,
+        onFingerIgnored = onFingerIgnored,
+        onDryPageDrawn = onDryPageDrawn,
     )
 }
