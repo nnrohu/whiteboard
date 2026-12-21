@@ -39,8 +39,10 @@ import com.chalkmate.core.ink.internal.EraseGestureListener
 import com.chalkmate.core.ink.internal.EraseSnapshot
 import com.chalkmate.core.ink.internal.PendingStroke
 import com.chalkmate.core.ink.internal.StrokeHandoff
+import com.chalkmate.core.ink.internal.buildPageToCanvasAndroidMatrix
 import com.chalkmate.core.ink.internal.drawCachedDryPage
 import com.chalkmate.core.ink.internal.guardInkAndEraserInput
+import com.chalkmate.core.ink.internal.resolveDrawMatrix
 import com.chalkmate.core.ink.internal.resolveStrokeArgb
 import com.chalkmate.core.model.ColorToken
 import com.chalkmate.core.model.Element
@@ -295,13 +297,14 @@ private fun InkSurfaceLayout(
             .onSizeChanged { canvasSizeState.value = it }
             .drawBehind {
                 val key = DryPageCacheKey(pageId, size.width.roundToInt(), size.height.roundToInt(), palette)
+                val drawMatrix = resolveDrawMatrix(canvasSize, key.widthPx, key.heightPx, pageToCanvasMatrix)
                 val drawn = layerRevision.intValue >= 0 && drawCachedDryPage(
                     holder.pageBitmapCache,
                     holder.renderer,
                     holder.saveLayerPaint,
                     key,
                     visibleStrokes,
-                    pageToCanvasMatrix,
+                    drawMatrix,
                     drawContext.canvas.nativeCanvas,
                 ) { drawRect(color = palette.pageColor) }
                 if (drawn) drawNotifier.onPageDrawn(pageId) { callbacks.onDryPageDrawn.value }
@@ -516,15 +519,6 @@ private fun buildPointerToPageMatrix(canvasSize: IntSize): Matrix = Matrix().app
         scale(
             x = Page.WIDTH.toFloat() / canvasSize.width.toFloat(),
             y = Page.HEIGHT.toFloat() / canvasSize.height.toFloat(),
-        )
-    }
-}
-
-private fun buildPageToCanvasAndroidMatrix(canvasSize: IntSize): AndroidMatrix = AndroidMatrix().apply {
-    if (canvasSize.width > 0 && canvasSize.height > 0) {
-        setScale(
-            canvasSize.width.toFloat() / Page.WIDTH.toFloat(),
-            canvasSize.height.toFloat() / Page.HEIGHT.toFloat(),
         )
     }
 }

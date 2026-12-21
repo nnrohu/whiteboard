@@ -5,9 +5,11 @@ import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.unit.IntSize
 import androidx.ink.rendering.android.canvas.CanvasStrokeRenderer
 import com.chalkmate.core.ink.api.InkSurfacePalette
 import com.chalkmate.core.model.Element
+import com.chalkmate.core.model.Page
 import com.chalkmate.core.model.PageId
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.currentCoroutineContext
@@ -351,5 +353,25 @@ internal fun drawCachedDryPage(
     is DryPageRenderPlan.AsyncRebuild -> {
         if (!plan.showStaleWhileBuilding || !cache.blitActiveTo(nativeCanvas)) fillBackground()
         false
+    }
+}
+
+internal fun resolveDrawMatrix(
+    cachedSize: IntSize,
+    drawWidth: Int,
+    drawHeight: Int,
+    cachedMatrix: AndroidMatrix,
+): AndroidMatrix = if (cachedSize.width == drawWidth && cachedSize.height == drawHeight) {
+    cachedMatrix
+} else {
+    buildPageToCanvasAndroidMatrix(IntSize(drawWidth, drawHeight))
+}
+
+internal fun buildPageToCanvasAndroidMatrix(canvasSize: IntSize): AndroidMatrix = AndroidMatrix().apply {
+    if (canvasSize.width > 0 && canvasSize.height > 0) {
+        setScale(
+            canvasSize.width.toFloat() / Page.WIDTH.toFloat(),
+            canvasSize.height.toFloat() / Page.HEIGHT.toFloat(),
+        )
     }
 }
