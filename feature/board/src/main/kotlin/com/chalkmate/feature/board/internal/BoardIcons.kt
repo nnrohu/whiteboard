@@ -81,6 +81,26 @@ internal object BoardIcons {
         )
     }
 
+    val DeletePage: ImageVector by lazy {
+        filledIcon(
+            name = "BoardDeletePage",
+            pathData = "M6,19C6,20.1 6.9,21 8,21H16C17.1,21 18,20.1 18,19V7H6V19Z" +
+                "M19,4H15.5L14.5,3H9.5L8.5,4H5V6H19V4Z",
+        )
+    }
+
+    val StylusOnly: ImageVector by lazy {
+        strokedIcon(
+            name = "BoardStylusOnly",
+            strokeWidth = 2f,
+            paths = listOf(
+                "M12,3L17.5,11.5L15,16H9L6.5,11.5L12,3Z",
+                "M12,3V10.5",
+                "M8,19H16",
+            ),
+        )
+    }
+
     private fun filledIcon(name: String, pathData: String): ImageVector = ImageVector.Builder(
         name = name,
         defaultWidth = IconSize,

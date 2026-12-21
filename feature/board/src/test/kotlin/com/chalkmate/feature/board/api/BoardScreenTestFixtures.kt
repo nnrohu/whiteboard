@@ -29,6 +29,7 @@ internal object BoardScreenTestFixtures {
     const val FIRST_PAGE_ITEM_COUNT = 1
     const val RICH_PAGE_ITEM_COUNT = 6
 
+    @Suppress("LongParameterList")
     fun sampleUiState(
         currentPageIndex: Int = 1,
         selectedTool: DrawingTool = DrawingTool.PEN,
@@ -38,6 +39,11 @@ internal object BoardScreenTestFixtures {
         canUndo: Boolean = true,
         canRedo: Boolean = false,
         isReady: Boolean = true,
+        stylusOnly: Boolean = false,
+        showStylusOnlyHint: Boolean = false,
+        deletedPageNumber: Int? = null,
+        isCorrupt: Boolean = false,
+        canDeletePage: Boolean = isReady && !isCorrupt,
     ): BoardUiState {
         val ids = FakeIdGenerator(FakeClock(), Random(FIXTURE_PAGE_SEED))
         val ops = FixtureBoards.onePageOfStrokesOps()
@@ -58,9 +64,14 @@ internal object BoardScreenTestFixtures {
             lastInkingTool = lastInkingTool,
             penColor = penColor,
             highlighterColor = highlighterColor,
-            canUndo = canUndo,
-            canRedo = canRedo,
+            canUndo = canUndo && !isCorrupt,
+            canRedo = canRedo && !isCorrupt,
             isReady = isReady,
+            canDeletePage = canDeletePage && pages.size > 1,
+            stylusOnly = stylusOnly,
+            showStylusOnlyHint = showStylusOnlyHint,
+            deletedPageNumber = deletedPageNumber,
+            isCorrupt = isCorrupt,
         )
     }
 
