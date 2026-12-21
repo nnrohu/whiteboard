@@ -1,12 +1,14 @@
 # Boards and fast open
 
-- Status: Draft by A0, waiting for product owner approval
+- Status: Approved by the product owner, 2026-12-21, with every open-question proposal (see
+  [Open questions](#open-questions))
 - Owner: product owner (drafted by A0)
 - Sprint: 3 (weeks 5-6)
 - Builds on: [Board core](board-core.md) and [Board essentials v2](board-essentials-v2.md). Everything
   there still holds unless this spec changes it.
 - CanvasOp contract: `canvas-ops` 1.2, a minor version that adds one op type, `set_board_title`. Deleting a
-  board removes its op log, the first time ops are ever removed. Both need ADR 0009 (see
+  board removes its op log, the first time ops are ever removed. Both are recorded in
+  [ADR 0009](../adr/0009-board-level-ops-and-board-delete.md) (see
   [Before builders start](#before-builders-start), item 1).
 
 ## User goal
@@ -199,31 +201,32 @@ These merge before the tasks that need them (plan, section 5: contract first).
 
 ## Open questions
 
-Each has a proposal for the product owner to approve or change.
+Each had a proposal. On 2026-12-21 the product owner approved the spec and accepted every proposal;
+the decisions are below.
 
-1. **What opens at app start?** Proposal: the board that was open when the app was last left, on its
+1. **What opens at app start?** Decided as proposed: the board that was open when the app was last left, on its
    last page, as today; the home screen only when no board was open (after a delete, or when the app
    was left on home). Teachers usually resume the lesson they left. The alternative, always opening
    home, adds a tap to every start.
-2. **Confirm before deleting a board?** Proposal: yes, a confirmation dialog, with no undo. Unlike a
+2. **Confirm before deleting a board?** Decided as proposed: yes, a confirmation dialog, with no undo. Unlike a
    page delete, a board delete has no undo stack to fall back on, and it removes a lesson's work. A
    trash with restore needs its own design and a sync answer, so it's out of scope.
-3. **Default title.** Proposal: the creation date and time in the device's locale ("21 Dec, 10:42"),
+3. **Default title.** Decided as proposed: the creation date and time in the device's locale ("21 Dec, 10:42"),
    so new boards are told apart without renaming. The alternative is "Untitled board" for every new
    board, which all look the same on the list.
-4. **Thumbnails.** Proposal: not this sprint. The saved page images are a good source for them later,
+4. **Thumbnails.** Decided as proposed: not this sprint. The saved page images are a good source for them later,
    but thumbnails need their own size, privacy (A9, #91) and accessibility rules.
-5. **Which compilation counts for the target?** Proposal: the app with its Baseline Profile
+5. **Which compilation counts for the target?** Decided as proposed: the app with its Baseline Profile
    (`CompilationMode.Partial` with the profile required), because that's close to what Play Store
    installs get. Sprint 2's 1,036 ms and 1,511 ms were measured with no compiled code
    (`run-from-apk`). Uncompiled numbers are still reported, for reference.
-6. **Can a teacher draw before the board has loaded?** Proposal: no, not this sprint. The page looks
+6. **Can a teacher draw before the board has loaded?** Decided as proposed: no, not this sprint. The page looks
    ready as soon as the saved image is on screen. Strokes drawn before loading finishes would have to
    be held and written in order afterwards, and the eraser needs the strokes, so that's a later
    change once "time to interactive" has been measured.
-7. **Home layout.** Proposal: a single-column list on compact widths and a grid of cards (about
+7. **Home layout.** Decided as proposed: a single-column list on compact widths and a grid of cards (about
    240 dp wide) on medium and expanded widths, using Material 3 window size classes.
-8. **Navigation library.** Proposal: Navigation 3, the current Jetpack navigation library for Compose
+8. **Navigation library.** Decided as proposed: Navigation 3, the current Jetpack navigation library for Compose
    (stable 1.2.2). Navigation Compose 2.x is the alternative. The team has no code on either yet, so
    the newer API costs nothing to adopt.
 
