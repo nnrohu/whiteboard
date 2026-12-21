@@ -8,8 +8,8 @@ import androidx.benchmark.macro.MacrobenchmarkScope
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.children
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 
 internal const val TARGET_PACKAGE: String = "com.advik.whiteboard"
 internal const val BENCHMARK_ITERATIONS: Int = 5
@@ -124,12 +124,20 @@ internal fun seedThousandStrokeBoard() {
 internal fun MacrobenchmarkScope.waitForPage(pageNumber: Int, pageCount: Int, itemCount: Int) {
     val suffix = if (itemCount == 1) "item" else "items"
     val expectedDescription = "Page $pageNumber of $pageCount, $itemCount $suffix"
-    assertNotNull(
-        "Expected page area description '$expectedDescription'",
-        onElementOrNull(timeoutMs = UI_TIMEOUT_MS) {
-            contentDescription?.toString() == expectedDescription
-        },
-    )
+    val pageArea = onElementOrNull(timeoutMs = UI_TIMEOUT_MS) {
+        contentDescription?.toString() == expectedDescription
+    }
+    if (pageArea == null) {
+        // Say what is on screen instead, so a flaky miss (#85, iter006) can be diagnosed from the report.
+        val actual = onElementOrNull(timeoutMs = FAST_PROBE_MS) {
+            contentDescription?.toString()?.startsWith("Page ") == true
+        }?.contentDescription
+        fail(
+            "Expected page area description '$expectedDescription' but found " +
+                (actual?.let { "'$it'" } ?: "no page area") +
+                " (foreground package: ${device.currentPackageName})",
+        )
+    }
 }
 
 private fun MacrobenchmarkScope.ensureToolSelected(toolLabel: String) {
@@ -147,7 +155,8 @@ private fun MacrobenchmarkScope.ensureToolSelected(toolLabel: String) {
     )
 }
 
-private fun MacrobenchmarkScope.executeShellCommand(command: String): String =
+/** Runs [command] as the shell user. No shell parses it: arguments are split on spaces, with no quoting. */
+internal fun MacrobenchmarkScope.executeShellCommand(command: String): String =
     ParcelFileDescriptor.AutoCloseInputStream(uiAutomation.executeShellCommand(command))
         .bufferedReader()
         .use { it.readText() }
