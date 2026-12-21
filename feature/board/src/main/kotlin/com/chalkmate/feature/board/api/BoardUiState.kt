@@ -8,9 +8,10 @@ import com.chalkmate.core.model.BoardId
 import com.chalkmate.core.model.ColorToken
 import com.chalkmate.core.model.Element
 import com.chalkmate.core.model.Page
+import com.chalkmate.core.model.PageId
 
 /**
- * Immutable UI state exposed by [BoardViewModel] for the board screen (`S1-17`, `S2-11`).
+ * Immutable UI state exposed by [BoardViewModel] for the board screen (`S1-17`, `S2-11`, `S3-10`).
  */
 @Immutable
 data class BoardUiState(
@@ -31,6 +32,9 @@ data class BoardUiState(
     val showStylusOnlyHint: Boolean = false,
     val deletedPageNumber: Int? = null,
     val isCorrupt: Boolean = false,
+    val pendingPageId: PageId? = null,
+    val pageRevision: Long? = null,
+    val strokesLoaded: Boolean = isReady,
 ) {
     init {
         require(lastInkingTool != DrawingTool.ERASER) {
@@ -54,13 +58,17 @@ data class BoardUiState(
     val currentStrokes: List<Element.Stroke>
         get() = currentPage?.elements?.filterIsInstance<Element.Stroke>().orEmpty()
 
+    /** Active page id, falling back to [pendingPageId] while the op log is still loading (`F5`). */
+    val activePageId: PageId?
+        get() = currentPage?.id ?: pendingPageId
+
     /** Whether moving to the previous page is enabled. */
     val canGoPrevious: Boolean
-        get() = currentPageIndex > 0
+        get() = isReady && !isCorrupt && currentPageIndex > 0
 
     /** Whether moving to the next page is enabled. */
     val canGoNext: Boolean
-        get() = currentPageIndex in 0 until pages.lastIndex
+        get() = isReady && !isCorrupt && currentPageIndex in 0 until pages.lastIndex
 
     /** Inking tool whose palette is displayed (keeps [lastInkingTool] while [DrawingTool.ERASER] is active). */
     val paletteTool: DrawingTool

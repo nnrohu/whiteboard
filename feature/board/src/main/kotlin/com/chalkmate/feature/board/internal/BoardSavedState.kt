@@ -107,11 +107,10 @@ internal fun planHistoryPageTransition(
 }
 
 internal fun resolvePageIdForBoard(board: Board, savedPageId: PageId?, persisted: SessionSettings): PageId {
-    val persistedPage = persisted.lastPageId
-    val sameBoard = persisted.lastBoardId == null || persisted.lastBoardId == board.id
+    val persistedPage = persisted.lastPageFor(board.id)
     return when {
         savedPageId != null && board.pages.any { it.id == savedPageId } -> savedPageId
-        sameBoard && persistedPage != null && board.pages.any { it.id == persistedPage } -> persistedPage
+        persistedPage != null && board.pages.any { it.id == persistedPage } -> persistedPage
         else -> board.pages.first().id
     }
 }
@@ -135,6 +134,8 @@ internal fun projectBoardUiState(
     showStylusOnlyHint: Boolean = false,
     deletedPageNumber: Int? = null,
     isCorrupt: Boolean = false,
+    pendingPageId: PageId? = null,
+    pageRevision: Long? = null,
 ): BoardUiState {
     val pages = snapshot?.board?.pages.orEmpty()
     val resolvedIndex = when {
@@ -142,7 +143,7 @@ internal fun projectBoardUiState(
         selectedPageId == null -> 0
         else -> pages.indexOfFirst { it.id == selectedPageId }.let { index -> if (index >= 0) index else 0 }
     }
-    val canMutate = !isWritingGroup && !isCorrupt
+    val canMutate = isReady && !isWritingGroup && !isCorrupt
     return BoardUiState(
         boardId = snapshot?.board?.id ?: settings.lastBoardId,
         pages = pages,
@@ -155,11 +156,14 @@ internal fun projectBoardUiState(
         canUndo = canMutate && (snapshot?.canUndo ?: false),
         canRedo = canMutate && (snapshot?.canRedo ?: false),
         isReady = isReady,
-        canDeletePage = isReady && canMutate && pages.size > 1,
+        canDeletePage = canMutate && pages.size > 1,
         isWritingGroup = isWritingGroup,
         stylusOnly = settings.stylusOnly,
         showStylusOnlyHint = showStylusOnlyHint,
         deletedPageNumber = deletedPageNumber,
         isCorrupt = isCorrupt,
+        pendingPageId = pendingPageId,
+        pageRevision = pageRevision,
+        strokesLoaded = isReady,
     )
 }

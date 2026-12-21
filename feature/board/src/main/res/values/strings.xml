@@ -5,6 +5,7 @@
     <string name="board_tool_eraser">Eraser</string>
     <string name="board_tool_stylus_only">Stylus only</string>
     <string name="board_stylus_only_hint">Stylus only is on</string>
+    <string name="board_action_all_boards">All boards</string>
     <string name="board_action_undo">Undo</string>
     <string name="board_action_redo">Redo</string>
 

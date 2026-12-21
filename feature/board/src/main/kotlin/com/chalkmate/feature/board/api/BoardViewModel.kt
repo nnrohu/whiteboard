@@ -13,6 +13,8 @@ import com.chalkmate.core.domain.api.InvalidCanvasOpException
 import com.chalkmate.core.domain.api.ObserveBoardHistoryUseCase
 import com.chalkmate.core.domain.api.OpenOrCreateBoardUseCase
 import com.chalkmate.core.domain.api.PageDeleter
+import com.chalkmate.core.domain.api.PageRevision
+import com.chalkmate.core.domain.api.PageRevisionReader
 import com.chalkmate.core.domain.api.RedoUseCase
 import com.chalkmate.core.domain.api.SessionSettings
 import com.chalkmate.core.domain.api.SessionSettingsRepository
@@ -65,6 +67,7 @@ class BoardViewModel(
     private val observeBoardHistory: ObserveBoardHistoryUseCase,
     private val sessionSettingsRepository: SessionSettingsRepository,
     dispatchers: DispatcherProvider,
+    private val pageRevisionReader: PageRevisionReader = NoOpPageRevisionReader,
 ) : ViewModel(CoroutineScope(SupervisorJob() + dispatchers.main)) {
 
     @Inject
@@ -83,6 +86,7 @@ class BoardViewModel(
         observeBoardHistory = dependencies.observeBoardHistory,
         sessionSettingsRepository = dependencies.sessionSettingsRepository,
         dispatchers = dependencies.dispatchers,
+        pageRevisionReader = dependencies.pageRevisionReader,
     )
 
     private val commandMutex = Mutex()
@@ -92,6 +96,8 @@ class BoardViewModel(
 
     private var currentBoardId: BoardId? = BoardSavedState.readSavedBoardId(savedStateHandle)
     private var selectedPageId: PageId? = BoardSavedState.readSavedPageId(savedStateHandle)
+    private var pendingPageId: PageId? = null
+    private var currentPageRevision: Long? = null
     private var pendingCreatedPageId: PageId? = null
     private var pendingDeleteTargetPageId: PageId? = null
     private var isWritingGroup: Boolean = false
@@ -125,9 +131,9 @@ class BoardViewModel(
 
     /** Appends finished wet strokes immediately onto [pageId] reported by the ink surface (`D4`). */
     fun onStrokesFinished(pageId: PageId, strokes: List<Element.Stroke>) {
-        if (strokes.isEmpty() || isCorruptFlow.value) return
+        if (!initialized || strokes.isEmpty() || isCorruptFlow.value) return
         launchCommand {
-            if (isCorruptFlow.value) return@launchCommand
+            if (!initialized || isCorruptFlow.value) return@launchCommand
             val boardId = currentBoardId ?: return@launchCommand
             val previousSnapshot = historySnapshots.value
             if (previousSnapshot?.board?.pages?.none { it.id == pageId } == true) return@launchCommand
@@ -142,10 +148,10 @@ class BoardViewModel(
 
     /** Appends one `remove_element` op per distinct erased id on the active page (`E1`, `G1`). */
     fun onEraseHits(elementIds: List<ElementId>) {
-        if (elementIds.isEmpty() || isCorruptFlow.value) return
+        if (!initialized || elementIds.isEmpty() || isCorruptFlow.value) return
         val capturedPageId = _uiState.value.currentPage?.id ?: return
         launchCommand {
-            if (isCorruptFlow.value) return@launchCommand
+            if (!initialized || isCorruptFlow.value) return@launchCommand
             val boardId = currentBoardId ?: return@launchCommand
             val previousSnapshot = historySnapshots.value
             if (previousSnapshot?.board?.pages?.none { it.id == capturedPageId } == true) return@launchCommand
@@ -160,9 +166,9 @@ class BoardViewModel(
 
     /** Inserts a new plain page after the active page and switches to it (`P2`). */
     fun onAddPage() {
-        if (isCorruptFlow.value) return
+        if (!initialized || isCorruptFlow.value) return
         launchCommand {
-            if (isCorruptFlow.value) return@launchCommand
+            if (!initialized || isCorruptFlow.value) return@launchCommand
             val boardId = currentBoardId ?: return@launchCommand
             val afterPageId = selectedPageId
                 ?: historySnapshots.value?.board?.pages?.lastOrNull()?.id
@@ -230,23 +236,27 @@ class BoardViewModel(
 
     /** Moves to the previous page without writing an op (`P3`, `P4`). */
     fun onPreviousPage() {
+        if (!initialized || isCorruptFlow.value) return
         launchCommand {
+            if (!initialized || isCorruptFlow.value) return@launchCommand
             stepPage(delta = -1)
         }
     }
 
     /** Moves to the next page without writing an op (`P3`, `P4`). */
     fun onNextPage() {
+        if (!initialized || isCorruptFlow.value) return
         launchCommand {
+            if (!initialized || isCorruptFlow.value) return@launchCommand
             stepPage(delta = 1)
         }
     }
 
     /** Reverts the top teacher op group, switching pages as needed (`G1`, `G5`, `G9`, `DP2`, `U7`). */
     fun onUndo() {
-        if (isCorruptFlow.value || isWritingGroup) return
+        if (!initialized || isCorruptFlow.value || isWritingGroup) return
         launchCommand {
-            if (isCorruptFlow.value || isWritingGroup) return@launchCommand
+            if (!initialized || isCorruptFlow.value || isWritingGroup) return@launchCommand
             val snapshot = historySnapshots.value ?: return@launchCommand
             val targetGroup = snapshot.nextUndoGroup ?: return@launchCommand
             applyHistoryStep(snapshot, targetGroup) { boardId -> undo.undoGroup(boardId) }
@@ -255,9 +265,9 @@ class BoardViewModel(
 
     /** Re-applies the top undone op group, switching pages as needed (`G1`, `G5`, `G9`, `DP7`, `U7`). */
     fun onRedo() {
-        if (isCorruptFlow.value || isWritingGroup) return
+        if (!initialized || isCorruptFlow.value || isWritingGroup) return
         launchCommand {
-            if (isCorruptFlow.value || isWritingGroup) return@launchCommand
+            if (!initialized || isCorruptFlow.value || isWritingGroup) return@launchCommand
             val snapshot = historySnapshots.value ?: return@launchCommand
             val targetGroup = snapshot.nextRedoGroup ?: return@launchCommand
             applyHistoryStep(snapshot, targetGroup) { boardId -> redo.redoGroup(boardId) }
@@ -350,6 +360,11 @@ class BoardViewModel(
         currentSettings = resolvedToolSettings
 
         val targetBoardId = savedBoardId ?: persisted.lastBoardId
+        val targetPageId = savedPageId ?: targetBoardId?.let(persisted::lastPageFor)
+        if (targetBoardId != null && targetPageId != null) {
+            publishPendingSavedImageState(targetBoardId, targetPageId, resolvedToolSettings)
+        }
+
         val openedBoard = try {
             openOrCreateBoard(targetBoardId)
         } catch (e: CancellationException) {
@@ -391,6 +406,8 @@ class BoardViewModel(
 
         currentBoardId = initialSnapshot.board.id
         selectedPageId = resolvedPageId
+        pendingPageId = null
+        currentPageRevision = readPageRevisionSafely(initialSnapshot.board.id, resolvedPageId)?.lastSeq
         currentSettings = resolvedSettings
         initialized = true
         BoardSavedState.writeAll(savedStateHandle, resolvedSettings)
@@ -401,7 +418,20 @@ class BoardViewModel(
         }
     }
 
-    private fun onHistoryCollected(snapshot: UndoRedoHistory.Snapshot?) {
+    private suspend fun publishPendingSavedImageState(
+        targetBoardId: BoardId,
+        targetPageId: PageId,
+        baseToolSettings: SessionSettings,
+    ) {
+        currentBoardId = targetBoardId
+        selectedPageId = targetPageId
+        pendingPageId = targetPageId
+        currentPageRevision = readPageRevisionSafely(targetBoardId, targetPageId)?.lastSeq
+        currentSettings = baseToolSettings.copy(lastBoardId = targetBoardId, lastPageId = targetPageId)
+        publishUiState(null)
+    }
+
+    private suspend fun onHistoryCollected(snapshot: UndoRedoHistory.Snapshot?) {
         historySnapshots.value = snapshot
         if (!initialized || snapshot == null) return
 
@@ -416,6 +446,8 @@ class BoardViewModel(
             currentSettings = currentSettings.withLastLocation(snapshot.board.id, fallbackId)
             BoardSavedState.writeAll(savedStateHandle, currentSettings)
         }
+        val activePageId = selectedPageId?.takeIf { id -> snapshot.board.pages.any { it.id == id } }
+        currentPageRevision = activePageId?.let { readPageRevisionSafely(snapshot.board.id, it)?.lastSeq }
         publishUiState(snapshot)
     }
 
@@ -440,11 +472,17 @@ class BoardViewModel(
 
     private fun selectPage(boardId: BoardId, pageId: PageId) {
         selectedPageId = pageId
+        currentPageRevision = null
         val updated = currentSettings.withLastLocation(boardId, pageId)
         currentSettings = updated
         BoardSavedState.writeAll(savedStateHandle, updated)
         publishUiState(historySnapshots.value)
         viewModelScope.launch {
+            val revision = readPageRevisionSafely(boardId, pageId)?.lastSeq
+            if (currentBoardId == boardId && selectedPageId == pageId) {
+                currentPageRevision = revision
+                publishUiState(historySnapshots.value)
+            }
             persistLatestSettings()
         }
     }
@@ -470,6 +508,8 @@ class BoardViewModel(
             currentSettings = currentSettings.copy(lastBoardId = boardId)
         }
         isCorruptFlow.value = true
+        pendingPageId = null
+        currentPageRevision = null
         initialized = true
         publishUiState(historySnapshots.value)
     }
@@ -484,6 +524,8 @@ class BoardViewModel(
             showStylusOnlyHint = showStylusOnlyHint,
             deletedPageNumber = deletedPageNumber,
             isCorrupt = isCorruptFlow.value,
+            pendingPageId = pendingPageId,
+            pageRevision = currentPageRevision,
         )
     }
 
@@ -525,6 +567,15 @@ class BoardViewModel(
         null
     }
 
+    @Suppress("TooGenericExceptionCaught") // Cache revision lookup failure falls back cleanly to stroke rendering.
+    private suspend fun readPageRevisionSafely(boardId: BoardId, pageId: PageId): PageRevision? = try {
+        pageRevisionReader.getPageRevision(boardId, pageId)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        null
+    }
+
     @Suppress("TooGenericExceptionCaught") // Non-cancellation storage failures must not tear down active board session.
     private suspend fun persistLatestSettings() {
         settingsWriteMutex.withLock {
@@ -538,4 +589,8 @@ class BoardViewModel(
             }
         }
     }
+}
+
+private object NoOpPageRevisionReader : PageRevisionReader {
+    override suspend fun getPageRevision(boardId: BoardId, pageId: PageId): PageRevision? = null
 }

@@ -307,6 +307,7 @@ class BoardScreenUiTest {
 
         val res = composeTestRule.activity.resources
         listOf(
+            res.getString(R.string.board_action_all_boards),
             res.getString(R.string.board_tool_pen),
             res.getString(R.string.board_tool_highlighter),
             res.getString(R.string.board_tool_eraser),

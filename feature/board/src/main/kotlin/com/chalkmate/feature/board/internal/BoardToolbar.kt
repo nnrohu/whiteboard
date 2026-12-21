@@ -70,6 +70,8 @@ internal fun BoardToolbar(
     onUndo: () -> Unit,
     onRedo: () -> Unit,
     modifier: Modifier = Modifier,
+    showAllBoardsButton: Boolean = false,
+    onAllBoardsClick: () -> Unit = {},
 ) {
     var isPopupOpen by remember { mutableStateOf(false) }
     LaunchedEffect(inlinePalette) {
@@ -96,6 +98,8 @@ internal fun BoardToolbar(
             onToggleStylusOnly = onToggleStylusOnly,
             onUndo = onUndo,
             onRedo = onRedo,
+            showAllBoardsButton = showAllBoardsButton,
+            onAllBoardsClick = onAllBoardsClick,
         )
     }
 
@@ -176,8 +180,14 @@ private fun ToolbarItemsContent(
     onToggleStylusOnly: () -> Unit,
     onUndo: () -> Unit,
     onRedo: () -> Unit,
+    showAllBoardsButton: Boolean,
+    onAllBoardsClick: () -> Unit,
 ) {
     val isVertical = placement == ToolbarPlacement.START_COLUMN
+    if (showAllBoardsButton) {
+        AllBoardsIconButton(onClick = onAllBoardsClick)
+        ToolbarDivider(isVertical = isVertical)
+    }
     ToolSelectionGroup(
         selectedTool = uiState.selectedTool,
         isVertical = isVertical,

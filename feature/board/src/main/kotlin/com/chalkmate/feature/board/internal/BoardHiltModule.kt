@@ -12,6 +12,7 @@ import com.chalkmate.core.domain.api.OpLogReader
 import com.chalkmate.core.domain.api.OpLogWriter
 import com.chalkmate.core.domain.api.OpenOrCreateBoardUseCase
 import com.chalkmate.core.domain.api.PageDeleter
+import com.chalkmate.core.domain.api.PageRevisionReader
 import com.chalkmate.core.domain.api.RedoUseCase
 import com.chalkmate.core.domain.api.SessionSettingsRepository
 import com.chalkmate.core.domain.api.TeacherIdProvider
@@ -43,6 +44,7 @@ internal class BoardViewModelDependencies(
     val eraseStrokes: EraseStrokesUseCase,
     val addPage: AddPageUseCase,
     val deletePage: PageDeleter,
+    val pageRevisionReader: PageRevisionReader,
     val undo: UndoUseCase,
     val redo: RedoUseCase,
     val observeBoardHistory: ObserveBoardHistoryUseCase,
@@ -67,6 +69,7 @@ internal abstract class BoardHiltModule {
             opLogReader: OpLogReader,
             opLogWriter: OpLogWriter,
             teacherIdProvider: TeacherIdProvider,
+            pageRevisionReader: PageRevisionReader,
             sessionSettingsRepository: SessionSettingsRepository,
             optionalDispatchers: Optional<DispatcherProvider>,
             optionalIdGenerator: Optional<IdGenerator>,
@@ -79,6 +82,7 @@ internal abstract class BoardHiltModule {
                 eraseStrokes = EraseStrokesUseCase(opLogWriter, teacherIdProvider, ids),
                 addPage = AddPageUseCase(boardReader, opLogWriter, teacherIdProvider, ids),
                 deletePage = DeletePageUseCase(boardReader, opLogWriter, teacherIdProvider, ids),
+                pageRevisionReader = pageRevisionReader,
                 undo = UndoUseCase(opLogReader, opLogWriter, ids, dispatchers),
                 redo = RedoUseCase(opLogReader, opLogWriter, ids, dispatchers),
                 observeBoardHistory = ObserveBoardHistoryUseCase(opLogReader, dispatchers),
