@@ -1,6 +1,7 @@
 # 0002: Canvas operations are the single write path
 
-- Status: Accepted
+- Status: Accepted. [ADR 0009](0009-board-level-ops-and-board-delete.md) adds one exception to "ops are
+  never deleted": deleting a whole board removes its op log.
 - Date: 2026-12-18
 - Deciders: product owner, A0, A2, A4, A6
 

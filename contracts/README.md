@@ -5,7 +5,7 @@ and A0 review; a breaking change bumps the major version.
 
 | File | Version | What it describes |
 | --- | --- | --- |
-| [canvas-ops.schema.json](canvas-ops.schema.json) | 1.1 | `CanvasOp`: every change to a board ([ADR 0002](../docs/adr/0002-canvas-ops-as-single-write-path.md)); 1.1 adds the optional `groupId` ([ADR 0008](../docs/adr/0008-op-groups-and-canvas-ops-1-1.md)) |
+| [canvas-ops.schema.json](canvas-ops.schema.json) | 1.2 | `CanvasOp`: every change to a board ([ADR 0002](../docs/adr/0002-canvas-ops-as-single-write-path.md)); 1.1 adds the optional `groupId` ([ADR 0008](../docs/adr/0008-op-groups-and-canvas-ops-1-1.md)); 1.2 adds the board-level `set_board_title` ([ADR 0009](../docs/adr/0009-board-level-ops-and-board-delete.md)) |
 | `agent-tools.schema.json` | not yet | Agent tool calls (`add_element`, `insert_equation`, `create_quiz`, ...). Owned by A4, reviewed by A0. |
 
 ## Rules
@@ -14,8 +14,12 @@ and A0 review; a breaking change bumps the major version.
   fields are rejected (`unevaluatedProperties: false`).
 - Every op carries `schemaVersion`. Minor versions only add optional fields, op types or element
   kinds; anything else is a major version. A writer uses the lowest version that describes the op
-  (1.1 only for an op with a `groupId`), and every reader learns a version before any writer sends it.
-- Rules that span several ops (undo and redo, groups, id reuse) are in ADR 0008. JSON Schema checks
+  (1.1 only for a page-level op with a `groupId`, 1.2 only for board-level ops), and every reader
+  learns a version before any writer sends it.
+- Page-level ops need a `pageId`; board-level ops (1.2) have none and never carry `groupId` or
+  `revertsOpId`.
+- Rules that span several ops (undo and redo, groups, id reuse) are in ADR 0008; board titles and
+  board delete are in ADR 0009. JSON Schema checks
   one op at a time, so those rules are tested in `core:model` and `core:data`, not by the fixtures here.
 - Colours are design tokens (`ink.primary`), positions are page units (a page is 1600 x 900).
 - Images carry an `assetId` and required `alt` text, never inline bytes.

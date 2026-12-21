@@ -1,24 +1,24 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:chalkmate:contracts:canvas-ops:1.1",
+  "$id": "urn:chalkmate:contracts:canvas-ops:1.2",
   "title": "CanvasOp",
   "description": "One change to a Chalkmate board. Every board change (teacher, UI command or AI) is a CanvasOp appended to the board's op log. See docs/adr/0002-canvas-ops-as-single-write-path.md.",
   "type": "object",
-  "required": ["schemaVersion", "opId", "boardId", "pageId", "author", "type", "createdAt"],
+  "required": ["schemaVersion", "opId", "boardId", "author", "type", "createdAt"],
   "properties": {
     "schemaVersion": {
-      "description": "Contract version this op was written against. Major.minor; this schema accepts 1.0 and 1.1. A writer uses the lowest version that describes the op: 1.1 only when the op has a groupId. See docs/adr/0008-op-groups-and-canvas-ops-1-1.md.",
-      "enum": ["1.0", "1.1"]
+      "description": "Contract version this op was written against. Major.minor; this schema accepts 1.0, 1.1 and 1.2. A writer uses the lowest version that describes the op: 1.1 only when a page-level op has a groupId (docs/adr/0008-op-groups-and-canvas-ops-1-1.md), 1.2 only for board-level ops, which must say 1.2 (docs/adr/0009-board-level-ops-and-board-delete.md). Page-level ops never say 1.2.",
+      "enum": ["1.0", "1.1", "1.2"]
     },
     "opId": { "$ref": "#/$defs/ulid" },
     "boardId": { "$ref": "#/$defs/boardId" },
     "pageId": {
-      "description": "Page the op applies to. For create_page, the id of the new page.",
+      "description": "Page the op applies to. For create_page, the id of the new page. Required on page-level ops; board-level ops (since 1.2) have none.",
       "$ref": "#/$defs/pageId"
     },
     "author": { "$ref": "#/$defs/author" },
     "type": {
-      "enum": ["add_element", "update_element", "remove_element", "create_page", "remove_page"]
+      "enum": ["add_element", "update_element", "remove_element", "create_page", "remove_page", "set_board_title"]
     },
     "createdAt": {
       "description": "When the op was created: RFC 3339 in UTC, with a capital T and Z (for example Instant.toString()).",
@@ -41,42 +41,64 @@
     {
       "title": "add_element",
       "properties": {
+        "schemaVersion": { "$ref": "#/$defs/pageOpVersion" },
         "type": { "const": "add_element" },
         "element": { "$ref": "#/$defs/element" }
       },
-      "required": ["type", "element"]
+      "required": ["type", "element", "pageId"]
     },
     {
       "title": "update_element",
       "properties": {
+        "schemaVersion": { "$ref": "#/$defs/pageOpVersion" },
         "type": { "const": "update_element" },
         "elementId": { "$ref": "#/$defs/elementId" },
         "changes": { "$ref": "#/$defs/elementChanges" }
       },
-      "required": ["type", "elementId", "changes"]
+      "required": ["type", "elementId", "changes", "pageId"]
     },
     {
       "title": "remove_element",
       "properties": {
+        "schemaVersion": { "$ref": "#/$defs/pageOpVersion" },
         "type": { "const": "remove_element" },
         "elementId": { "$ref": "#/$defs/elementId" }
       },
-      "required": ["type", "elementId"]
+      "required": ["type", "elementId", "pageId"]
     },
     {
       "title": "create_page",
       "properties": {
+        "schemaVersion": { "$ref": "#/$defs/pageOpVersion" },
         "type": { "const": "create_page" },
         "page": { "$ref": "#/$defs/page" }
       },
-      "required": ["type", "page"]
+      "required": ["type", "page", "pageId"]
     },
     {
       "title": "remove_page",
       "properties": {
+        "schemaVersion": { "$ref": "#/$defs/pageOpVersion" },
         "type": { "const": "remove_page" }
       },
-      "required": ["type"]
+      "required": ["type", "pageId"]
+    },
+    {
+      "title": "set_board_title",
+      "description": "Since 1.2. Board-level: sets the board's title; the latest one in log order wins. Never on the undo or redo stacks, and never in a group. See docs/adr/0009-board-level-ops-and-board-delete.md.",
+      "properties": {
+        "schemaVersion": { "const": "1.2" },
+        "type": { "const": "set_board_title" },
+        "title": { "$ref": "#/$defs/boardTitle" }
+      },
+      "required": ["type", "title"],
+      "not": {
+        "anyOf": [
+          { "required": ["pageId"] },
+          { "required": ["revertsOpId"] },
+          { "required": ["groupId"] }
+        ]
+      }
     }
   ],
   "unevaluatedProperties": false,
@@ -90,6 +112,17 @@
     "boardId": { "type": "string", "pattern": "^b_[A-Za-z0-9]{1,40}$" },
     "pageId": { "type": "string", "pattern": "^p_[A-Za-z0-9]{1,40}$" },
     "elementId": { "type": "string", "pattern": "^e_[A-Za-z0-9]{1,40}$" },
+    "pageOpVersion": {
+      "description": "Versions a page-level op may say: 1.0, or 1.1 with a groupId (ADR 0008). Never 1.2.",
+      "enum": ["1.0", "1.1"]
+    },
+    "boardTitle": {
+      "description": "A board title: 1 to 80 Unicode code points, one line, no leading or trailing whitespace (ADR 0009).",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80,
+      "pattern": "^\\S(.*\\S)?$"
+    },
     "runId": { "type": "string", "pattern": "^run_[A-Za-z0-9]{1,40}$" },
 
     "author": {
