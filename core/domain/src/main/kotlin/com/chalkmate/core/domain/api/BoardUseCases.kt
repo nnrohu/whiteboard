@@ -57,7 +57,10 @@ class OpenOrCreateBoardUseCase(
 
 /**
  * Appends one `add_element` op per finished [Element.Stroke] part on the target page with the
- * persistent local teacher author (`D4`, `D7`, `T1`).
+ * persistent local teacher author (`D4`, `D7`, `T1`, `G1`, `G2`, ADR 0008).
+ *
+ * A single stroke omits `groupId` (`canvas-ops` 1.0); multi-part strokes share one new `groupId`
+ * (`canvas-ops` 1.1) committed in a single [OpLogWriter.appendAll] call.
  */
 class AddStrokeUseCase(
     private val opLogWriter: OpLogWriter,
@@ -77,8 +80,17 @@ class AddStrokeUseCase(
         if (strokes.isEmpty()) return emptyList()
         val author = Author.Teacher(teacherIdProvider.getOrCreateTeacherId())
         val createdAt = clock.now()
+        val groupId = if (strokes.size > 1) idGenerator.nextGroupId() else null
         val ops = strokes.map { stroke ->
-            CanvasOp.AddElement(idGenerator.nextOpId(), boardId, pageId, author, stroke, createdAt)
+            CanvasOp.AddElement(
+                opId = idGenerator.nextOpId(),
+                boardId = boardId,
+                pageId = pageId,
+                author = author,
+                element = stroke,
+                createdAt = createdAt,
+                groupId = groupId,
+            )
         }
         opLogWriter.appendAll(ops)
         return ops
@@ -91,7 +103,10 @@ class AddStrokeUseCase(
 
 /**
  * Appends one `remove_element` op per erased stroke ID on the target page with the persistent local
- * teacher author (`E1`, `T1`).
+ * teacher author (`E1`, `T1`, `G1`, `G2`, ADR 0008).
+ *
+ * A single distinct ID omits `groupId` (`canvas-ops` 1.0); multiple distinct IDs share one new
+ * `groupId` (`canvas-ops` 1.1) committed in a single [OpLogWriter.appendAll] call.
  */
 class EraseStrokesUseCase(
     private val opLogWriter: OpLogWriter,
@@ -108,12 +123,21 @@ class EraseStrokesUseCase(
         pageId: PageId,
         elementIds: List<ElementId>,
     ): List<CanvasOp.RemoveElement> {
-        if (elementIds.isEmpty()) return emptyList()
         val distinctIds = elementIds.distinct()
+        if (distinctIds.isEmpty()) return emptyList()
         val author = Author.Teacher(teacherIdProvider.getOrCreateTeacherId())
         val createdAt = clock.now()
+        val groupId = if (distinctIds.size > 1) idGenerator.nextGroupId() else null
         val ops = distinctIds.map { elementId ->
-            CanvasOp.RemoveElement(idGenerator.nextOpId(), boardId, pageId, author, elementId, createdAt)
+            CanvasOp.RemoveElement(
+                opId = idGenerator.nextOpId(),
+                boardId = boardId,
+                pageId = pageId,
+                author = author,
+                elementId = elementId,
+                createdAt = createdAt,
+                groupId = groupId,
+            )
         }
         opLogWriter.appendAll(ops)
         return ops
@@ -163,5 +187,58 @@ class AddPageUseCase(
         )
         opLogWriter.append(op)
         return op
+    }
+}
+
+/**
+ * Deletes a page together with every element on it as one atomic undoable group via
+ * [OpLogWriter.appendAll] (`DP1`, `DP3`, `DP4`, `DP8`, ADR 0008).
+ *
+ * Elements are removed from the top of the stacking order down, followed by `remove_page`.
+ * Empty pages emit a single ungrouped `remove_page` (`canvas-ops` 1.0); non-empty pages share one
+ * new `groupId` (`canvas-ops` 1.1). System template first pages are deletable when another page
+ * exists (`DP8`). The last remaining page is never deleted (`DP4`).
+ */
+class DeletePageUseCase(
+    private val boardReader: BoardReader,
+    private val opLogWriter: OpLogWriter,
+    private val teacherIdProvider: TeacherIdProvider,
+    private val idGenerator: IdGenerator,
+    private val clock: Clock = Clock.System,
+) : PageDeleter {
+    /**
+     * Deletes [pageId] on [boardId] and returns the committed ops, or an empty list when the board
+     * or page does not exist or [pageId] is the last remaining page (`DP4`).
+     */
+    override suspend operator fun invoke(boardId: BoardId, pageId: PageId): List<CanvasOp> {
+        val board = boardReader.getBoard(boardId)
+        val page = board?.pages?.find { it.id == pageId }
+        if (board == null || page == null || board.pages.size <= 1) return emptyList()
+
+        val author = Author.Teacher(teacherIdProvider.getOrCreateTeacherId())
+        val createdAt = clock.now()
+        val groupId = if (page.elements.isNotEmpty()) idGenerator.nextGroupId() else null
+        val removeElementOps = page.elements.asReversed().map { element ->
+            CanvasOp.RemoveElement(
+                opId = idGenerator.nextOpId(),
+                boardId = boardId,
+                pageId = pageId,
+                author = author,
+                elementId = element.id,
+                createdAt = createdAt,
+                groupId = groupId,
+            )
+        }
+        val removePageOp = CanvasOp.RemovePage(
+            opId = idGenerator.nextOpId(),
+            boardId = boardId,
+            pageId = pageId,
+            author = author,
+            createdAt = createdAt,
+            groupId = groupId,
+        )
+        val ops = removeElementOps + removePageOp
+        opLogWriter.appendAll(ops)
+        return ops
     }
 }
