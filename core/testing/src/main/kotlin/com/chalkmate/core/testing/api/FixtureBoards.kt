@@ -201,6 +201,12 @@ object FixtureBoards {
         "thousand_strokes" to thousandStrokeBoardOps(),
     )
 
+    /** Valid Sprint 2 ADR 0008 group and page-delete fixture logs (index alias for [GroupFixtureLogs]). */
+    fun allGroupNamed(): Map<String, List<CanvasOp>> = GroupFixtureLogs.allValidNamed()
+
+    /** Rejected Sprint 2 ADR 0008 fixture logs (index alias for [GroupFixtureLogs]). */
+    fun allRejectedGroupLogs(): Map<String, RejectedFixtureLog> = GroupFixtureLogs.allRejectedNamed()
+
     /** Serializes [thousandStrokeBoardOps] as strict `canvas-ops` 1.0 JSON for `app/src/benchmark/assets`. */
     fun encodeThousandStrokeBoardJson(): String = CanvasOpJson.encodeOps(thousandStrokeBoardOps())
 

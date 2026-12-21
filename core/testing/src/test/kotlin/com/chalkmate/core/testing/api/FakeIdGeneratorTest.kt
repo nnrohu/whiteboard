@@ -18,6 +18,7 @@ class FakeIdGeneratorTest {
         val genA = FakeIdGenerator(clock)
         val genB = FakeIdGenerator(FakeClock())
         assertEquals(genA.nextOpId(), genB.nextOpId())
+        assertEquals(genA.nextGroupId(), genB.nextGroupId())
         assertEquals(genA.nextBoardId(), genB.nextBoardId())
         assertEquals(genA.nextPageId(), genB.nextPageId())
         assertEquals(genA.nextElementId(), genB.nextElementId())
@@ -27,6 +28,7 @@ class FakeIdGeneratorTest {
         clock.advanceBy(5.milliseconds)
         val opEarlier = genA.nextOpId()
         assertTrue(Ulid.isValid(opEarlier.value))
+        assertTrue(Ulid.isValid(genA.nextGroupId().value))
 
         clock.setNow(Instant.parse("2026-12-19T10:00:00Z"))
         val opLater = genA.nextOpId()

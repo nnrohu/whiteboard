@@ -4,6 +4,7 @@ import com.chalkmate.core.domain.api.DispatcherProvider
 import com.chalkmate.core.domain.api.IdGenerator
 import com.chalkmate.core.model.BoardId
 import com.chalkmate.core.model.ElementId
+import com.chalkmate.core.model.GroupId
 import com.chalkmate.core.model.OpId
 import com.chalkmate.core.model.PageId
 import com.chalkmate.core.model.RunId
@@ -52,6 +53,8 @@ class FakeIdGenerator(clock: Clock = FakeClock(), random: Random = Random(DEFAUL
     private val generator = UlidGenerator(clock, random)
 
     override fun nextOpId(): OpId = synchronized(lock) { generator.nextOpId() }
+
+    override fun nextGroupId(): GroupId = synchronized(lock) { generator.nextGroupId() }
 
     override fun nextBoardId(): BoardId = synchronized(lock) { generator.nextBoardId() }
 
