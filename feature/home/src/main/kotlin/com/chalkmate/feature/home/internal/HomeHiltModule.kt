@@ -1,0 +1,114 @@
+package com.chalkmate.feature.home.internal
+
+import com.chalkmate.core.domain.api.BoardDeleter
+import com.chalkmate.core.domain.api.BoardSummaryReader
+import com.chalkmate.core.domain.api.BoardTitleFormatter
+import com.chalkmate.core.domain.api.CreateBoardUseCase
+import com.chalkmate.core.domain.api.DeleteBoardUseCase
+import com.chalkmate.core.domain.api.DispatcherProvider
+import com.chalkmate.core.domain.api.IdGenerator
+import com.chalkmate.core.domain.api.ObserveBoardSummariesUseCase
+import com.chalkmate.core.domain.api.OpLogWriter
+import com.chalkmate.core.domain.api.RenameBoardUseCase
+import com.chalkmate.core.domain.api.TeacherIdProvider
+import com.chalkmate.core.model.BoardId
+import com.chalkmate.core.model.ElementId
+import com.chalkmate.core.model.GroupId
+import com.chalkmate.core.model.OpId
+import com.chalkmate.core.model.PageId
+import com.chalkmate.core.model.RunId
+import com.chalkmate.core.model.UlidGenerator
+import com.chalkmate.core.model.UserId
+import dagger.BindsOptionalOf
+import dagger.Module
+import dagger.Provides
+import dagger.hilt.InstallIn
+import dagger.hilt.android.components.ViewModelComponent
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import java.security.SecureRandom
+import java.util.Optional
+import kotlin.random.asKotlinRandom
+import kotlin.time.Clock
+
+@Suppress("LongParameterList") // Bundles domain use cases and helpers for Hilt ViewModel wiring.
+internal class HomeViewModelDependencies(
+    val observeBoardSummaries: ObserveBoardSummariesUseCase,
+    val createBoard: CreateBoardUseCase,
+    val renameBoard: RenameBoardUseCase,
+    val deleteBoard: DeleteBoardUseCase,
+    val boardTitleFormatter: BoardTitleFormatter,
+    val clock: Clock,
+    val dispatchers: DispatcherProvider,
+)
+
+@Module
+@InstallIn(ViewModelComponent::class)
+internal abstract class HomeHiltModule {
+    @BindsOptionalOf
+    abstract fun bindOptionalDispatcherProvider(): DispatcherProvider
+
+    @BindsOptionalOf
+    abstract fun bindOptionalIdGenerator(): IdGenerator
+
+    @BindsOptionalOf
+    abstract fun bindOptionalBoardTitleFormatter(): BoardTitleFormatter
+
+    @BindsOptionalOf
+    abstract fun bindOptionalClock(): Clock
+
+    companion object {
+        @Suppress("LongParameterList") // Hilt factory assembling home use cases from bound interfaces.
+        @Provides
+        fun provideHomeViewModelDependencies(
+            boardSummaryReader: BoardSummaryReader,
+            boardDeleter: BoardDeleter,
+            opLogWriter: OpLogWriter,
+            teacherIdProvider: TeacherIdProvider,
+            optionalDispatchers: Optional<DispatcherProvider>,
+            optionalIdGenerator: Optional<IdGenerator>,
+            optionalTitleFormatter: Optional<BoardTitleFormatter>,
+            optionalClock: Optional<Clock>,
+        ): HomeViewModelDependencies {
+            val dispatchers = optionalDispatchers.orElse(DefaultHomeDispatchers)
+            val ids = optionalIdGenerator.orElseGet { DefaultHomeIdGenerator }
+            val titleFormatter = optionalTitleFormatter.orElseGet { DefaultBoardTitleFormatter() }
+            val clock = optionalClock.orElse(Clock.System)
+            return HomeViewModelDependencies(
+                observeBoardSummaries = ObserveBoardSummariesUseCase(boardSummaryReader),
+                createBoard = CreateBoardUseCase(opLogWriter, titleFormatter, ids, clock),
+                renameBoard = RenameBoardUseCase(boardSummaryReader, opLogWriter, teacherIdProvider, ids, clock),
+                deleteBoard = DeleteBoardUseCase(boardDeleter),
+                boardTitleFormatter = titleFormatter,
+                clock = clock,
+                dispatchers = dispatchers,
+            )
+        }
+    }
+}
+
+private object DefaultHomeDispatchers : DispatcherProvider {
+    override val main: CoroutineDispatcher = Dispatchers.Main.immediate
+    override val io: CoroutineDispatcher = Dispatchers.IO
+    override val default: CoroutineDispatcher = Dispatchers.Default
+}
+
+private object DefaultHomeIdGenerator : IdGenerator {
+    private val ulid: UlidGenerator by lazy {
+        UlidGenerator(Clock.System, SecureRandom().asKotlinRandom())
+    }
+
+    override fun nextOpId(): OpId = ulid.nextOpId()
+
+    override fun nextGroupId(): GroupId = ulid.nextGroupId()
+
+    override fun nextBoardId(): BoardId = ulid.nextBoardId()
+
+    override fun nextPageId(): PageId = ulid.nextPageId()
+
+    override fun nextElementId(): ElementId = ulid.nextElementId()
+
+    override fun nextUserId(): UserId = ulid.nextUserId()
+
+    override fun nextRunId(): RunId = ulid.nextRunId()
+}

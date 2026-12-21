@@ -1,0 +1,190 @@
+package com.chalkmate.feature.home.api
+
+import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.isRoot
+import androidx.compose.ui.test.junit4.accessibility.enableAccessibilityChecks
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.tryPerformAccessibilityChecks
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
+import com.chalkmate.core.designsystem.ChalkmateTheme
+import com.chalkmate.feature.home.R
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.pow
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+private val COMPACT_PORTRAIT = DpSize(360.dp, 800.dp)
+private val COMPACT_HEIGHT = DpSize(800.dp, 360.dp)
+private val TABLET_LANDSCAPE = DpSize(1280.dp, 800.dp)
+private const val MIN_TOUCH_TARGET_DP = 48f
+
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [36], qualifiers = "w1280dp-h800dp-land-xhdpi")
+class HomeScreenUiTest {
+    @get:Rule
+    val composeTestRule = createAndroidComposeRule<ComponentActivity>()
+
+    @Test
+    fun `accessibility checks pass across layouts and themes with single focus stop and custom actions`() {
+        composeTestRule.enableAccessibilityChecks()
+        var windowSize by mutableStateOf(COMPACT_PORTRAIT)
+        var darkTheme by mutableStateOf(false)
+        var renameClicks = 0
+        var deleteClicks = 0
+
+        composeTestRule.setContent {
+            ChalkmateTheme(darkTheme = darkTheme) {
+                Box(modifier = Modifier.size(windowSize)) {
+                    HomeScreen(
+                        uiState = HomeScreenTestFixtures.populatedState(),
+                        onOpenRename = { renameClicks++ },
+                        onOpenDelete = { deleteClicks++ },
+                    )
+                }
+            }
+        }
+
+        val res = composeTestRule.activity.resources
+        val expectedSpoken = res.getString(
+            R.string.home_board_item_description,
+            "Algebra — Quadratic Equations",
+            res.getQuantityString(R.plurals.home_page_count, 3, 3),
+            res.getString(R.string.home_edited_today_spoken, "10:42"),
+        )
+        val itemNode = composeTestRule.onNodeWithContentDescription(expectedSpoken)
+        itemNode.assertIsDisplayed()
+
+        val customActions = itemNode.fetchSemanticsNode().config[SemanticsActions.CustomActions]
+        assertEquals(
+            listOf(res.getString(R.string.home_action_rename), res.getString(R.string.home_action_delete)),
+            customActions.map { it.label },
+        )
+        assertTrue(customActions[0].action())
+        assertTrue(customActions[1].action())
+        assertEquals(1, renameClicks)
+        assertEquals(1, deleteClicks)
+
+        val newBoardBounds = composeTestRule.onNodeWithText(res.getString(R.string.home_action_new_board))
+            .getBoundsInRoot()
+        assertTrue((newBoardBounds.bottom - newBoardBounds.top).value >= MIN_TOUCH_TARGET_DP)
+
+        val moreButtons = composeTestRule.onAllNodesWithContentDescription(
+            res.getString(R.string.home_action_more_options),
+        )
+        val firstMoreBounds = moreButtons[0].getBoundsInRoot()
+        assertTrue((firstMoreBounds.right - firstMoreBounds.left).value >= MIN_TOUCH_TARGET_DP)
+        assertTrue((firstMoreBounds.bottom - firstMoreBounds.top).value >= MIN_TOUCH_TARGET_DP)
+
+        listOf(COMPACT_PORTRAIT, COMPACT_HEIGHT, TABLET_LANDSCAPE).forEach { size ->
+            listOf(false, true).forEach { dark ->
+                windowSize = size
+                darkTheme = dark
+                composeTestRule.waitForIdle()
+                composeTestRule.onAllNodes(isRoot()).tryPerformAccessibilityChecks()
+            }
+        }
+    }
+
+    @Test
+    fun `empty state shows title and new board button and dialogs handle plural copy and save state`() {
+        var state by mutableStateOf(HomeScreenTestFixtures.emptyState())
+        var dismissed = 0
+        composeTestRule.setContent {
+            ChalkmateTheme(darkTheme = false) {
+                HomeScreen(
+                    uiState = state,
+                    onDismissRename = { dismissed++ },
+                )
+            }
+        }
+        val res = composeTestRule.activity.resources
+        composeTestRule.onNodeWithText(res.getString(R.string.home_empty_title)).assertIsDisplayed()
+
+        state = HomeScreenTestFixtures.renameDialogState().let { base ->
+            base.copy(renameDialog = base.renameDialog?.copy(draftTitle = "   "))
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText(res.getString(R.string.home_action_save)).assertIsNotEnabled()
+        composeTestRule.onNodeWithText(res.getString(R.string.home_action_cancel)).performClick()
+        assertEquals(1, dismissed)
+
+        state = HomeScreenTestFixtures.deleteDialogState(pageCount = 1)
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText(
+            res.getQuantityString(R.plurals.home_delete_dialog_message, 1, "Algebra — Quadratic Equations", 1),
+        ).assertIsDisplayed()
+
+        state = HomeScreenTestFixtures.deleteDialogState(pageCount = 3)
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText(
+            res.getQuantityString(R.plurals.home_delete_dialog_message, 3, "Algebra — Quadratic Equations", 3),
+        ).assertIsDisplayed()
+    }
+
+    @Test
+    fun `text meets 4_5 to 1 and icons meet 3 to 1 contrast in light and dark themes`() {
+        var darkTheme by mutableStateOf(false)
+        var capturedScheme: ColorScheme? = null
+        composeTestRule.setContent {
+            ChalkmateTheme(darkTheme = darkTheme) {
+                capturedScheme = MaterialTheme.colorScheme
+            }
+        }
+        listOf(false, true).forEach { dark ->
+            darkTheme = dark
+            composeTestRule.waitForIdle()
+            val scheme = requireNotNull(capturedScheme)
+            val theme = if (dark) "dark" else "light"
+            assertTrue(contrastRatio(scheme.onSurface, scheme.surface) >= 4.5, "onSurface/surface ($theme)")
+            assertTrue(
+                contrastRatio(scheme.onSurfaceVariant, scheme.surface) >= 4.5,
+                "onSurfaceVariant/surface ($theme)",
+            )
+            assertTrue(contrastRatio(scheme.onPrimary, scheme.primary) >= 4.5, "onPrimary/primary ($theme)")
+            assertTrue(contrastRatio(scheme.onSurface, scheme.surface) >= 3.0, "icon onSurface/surface ($theme)")
+            assertTrue(contrastRatio(scheme.error, scheme.surface) >= 4.5, "error/surface ($theme)")
+        }
+    }
+
+    private fun contrastRatio(foreground: Color, background: Color): Double {
+        val l1 = relativeLuminance(foreground)
+        val l2 = relativeLuminance(background)
+        return (max(l1, l2) + 0.05) / (min(l1, l2) + 0.05)
+    }
+
+    private fun relativeLuminance(color: Color): Double {
+        fun linearize(channel: Float): Double {
+            val c = channel.toDouble()
+            return if (c <= 0.04045) c / 12.92 else ((c + 0.055) / 1.055).pow(2.4)
+        }
+        return 0.2126 * linearize(color.red) +
+            0.7152 * linearize(color.green) +
+            0.0722 * linearize(color.blue)
+    }
+}
