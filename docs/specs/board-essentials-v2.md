@@ -1,12 +1,14 @@
 # Board essentials v2
 
-- Status: Draft by A0, waiting for product owner approval
+- Status: Approved by the product owner, 2026-12-21, with every open-question proposal (see
+  [Open questions](#open-questions))
 - Owner: product owner (drafted by A0)
 - Sprint: 2 (weeks 3-4)
 - Builds on: [Board core](board-core.md) (sprint 1). Everything there still holds unless this spec
   changes it.
 - CanvasOp contract: `canvas-ops` 1.1, a minor version that adds one optional field, `groupId`
-  (see [Before builders start](#before-builders-start), item 1). Needs ADR 0008.
+  (see [Before builders start](#before-builders-start), item 1), recorded in
+  [ADR 0008](../adr/0008-op-groups-and-canvas-ops-1-1.md).
 
 ## User goal
 
@@ -43,7 +45,8 @@ Material 3 components and `core:designsystem` tokens, with strings in resources.
 ### Gesture-level undo
 
 - [ ] One teacher gesture is one undo step:
-      - one finished stroke is one `add_element` op, as in sprint 1;
+      - one finished stroke is one step: one `add_element` op, or, for a stroke long enough for
+        `StrokeSplitter` to split, all its parts' `add_element` ops in one group;
       - one eraser drag is all the `remove_element` ops for the strokes it erased, in one group;
       - one page delete is one group (see [Deleting pages](#deleting-pages)).
 - [ ] The ops of a group share a `groupId` (a ULID, new for each group) and are appended to the op
@@ -137,7 +140,7 @@ Material 3 components and `core:designsystem` tokens, with strings in resources.
 - [ ] Device test: with the setting on, an injected finger gesture on the page writes no op and a
       stylus gesture writes one `add_element`; with it off, both draw.
 - [ ] Manual check on a physical stylus device: palm resting first, then writing, draws only the
-      stylus line (carries issue #63, blocked on open question 1).
+      stylus line (carries issue #63). It does not block closing sprint 2 (open question 1).
 
 ### Carried over from sprint 1 review
 
@@ -180,8 +183,8 @@ These merge before the A2 and A6 tasks that need them (plan, section 5: contract
    - Groups are written with the existing `OpLogWriter.appendAll`, already atomic in
      `RoomBoardRepository`. No new append API is needed.
    - `CanvasOp` in `core:model` today accepts only "1.0" (`requireSchemaVersion`). It must accept
-     "1.1", carry `groupId`, and enforce that an op has a `groupId` exactly when it says "1.1" (or
-     whatever rule open question 4 settles). `CanvasOpJson` round-trips both versions.
+     "1.0" and "1.1", carry `groupId`, and reject a `groupId` on a "1.0" op. Writers use the lowest
+     version that describes the op (open question 4). `CanvasOpJson` round-trips both versions.
    - `SessionSettings` gets `stylusOnly`.
    - Fakes in `core:testing` follow (A7).
 3. **Profile (A6, A7).** The time split from "Opening a board in under 1 second", before any cache
@@ -204,18 +207,21 @@ These merge before the A2 and A6 tasks that need them (plan, section 5: contract
 
 ## Open questions
 
-Each has a proposal for the product owner to approve or change.
+Each had a proposal. On 2026-12-21 the product owner approved the spec, accepted every proposal
+and asked A0 to settle the details; the decisions are below.
 
-1. **Reference devices** (board-core question 2, still open). The 1 s target and the stylus check
-   need devices. Proposal: the SM-M526B phone is the reference for the 1 s target this sprint, and
-   the stylus check (#63) waits for a stylus device. Emulators only run the correctness tests,
-   never the timing check: the sprint 1 matrix (Pixel_Tablet on API 36 and Api24_Tablet on API 24),
-   plus a phone emulator for compact layouts.
-2. **Confirm before deleting a page?** Proposal: no dialog. Undo brings everything back, the delete
-   is announced, and a dialog on every delete slows down a teacher in front of a class. If a page
+1. **Reference devices** (board-core question 2). Decided as proposed:
+   - The SM-M526B phone is the reference device for the 1 s target this sprint.
+   - Emulators only run the correctness tests, never the timing check: the sprint 1 matrix
+     (Pixel_Tablet on API 36 and Api24_Tablet on API 24), plus a phone emulator for compact layouts.
+   - No stylus tablet is available now. The stylus manual check (#63) runs on a borrowed stylus
+     tablet once the sprint's features are done. Until then the device tests with injected stylus
+     and finger events cover the logic.
+2. **Confirm before deleting a page?** Decided as proposed: no dialog. Undo brings everything back,
+   the delete is announced, and a dialog on every delete slows down a teacher in front of a class. If a page
    with many strokes is deleted by mistake, one tap on undo fixes it.
-3. **Where does "Stylus only" go?** There is no settings screen yet. Proposal: a toggle in the
-   board toolbar, so a teacher sees at a glance why their finger doesn't draw. The alternative, an
+3. **Where does "Stylus only" go?** Decided as proposed. There is no settings screen
+   yet, so it is a toggle in the board toolbar, so a teacher sees at a glance why their finger doesn't draw. The alternative, an
    overflow menu, hides the state.
    - **Rail (wide windows):** the toggle sits after the tools.
    - **Compact bars:** these already move the swatches into a popup. The toggle sits after the
@@ -223,15 +229,16 @@ Each has a proposal for the product owner to approve or change.
      Every control keeps its 48 dp target.
    - **Tests:** the compact screenshot tests show it, and an e2e check reaches it in compact
      portrait and compact-height landscape.
-4. **Version of ungrouped ops.** Proposal: an op carries the lowest version that describes it, so
-   ungrouped ops stay "1.0" and only grouped ops say "1.1". Readers that only know 1.0 then fail
-   only on grouped ops. The alternative is every new op saying "1.1".
-5. **An op row that can't be decoded.** Today one bad row stops the board from opening. Proposal:
-   the board shows an error message instead of crashing, and nothing is written to that board;
-   recovering such a board is a later spec with A9. This doesn't block the sprint and can move out
+4. **Version of ungrouped ops.** Decided as proposed: an op carries the lowest version that
+   describes it, so ungrouped ops stay "1.0" and only grouped ops say "1.1". Readers that only know
+   1.0 then fail only on grouped ops. Readers accept a "1.1" op without a `groupId`, and reject a
+   `groupId` on a "1.0" op ([ADR 0008](../adr/0008-op-groups-and-canvas-ops-1-1.md)).
+5. **An op row that can't be decoded.** Decided as proposed. Today one bad row stops the board
+   from opening. From now on the board shows an error message instead of crashing, and nothing is
+   written to that board; recovering such a board is a later spec with A9. This doesn't block the sprint and can move out
    if time runs short.
-6. **Mouse with "Stylus only" on.** Proposal: a mouse draws, because it can't be a resting palm and
-   teachers on Chromebooks or in desktop mode use one.
+6. **Mouse with "Stylus only" on.** Decided as proposed: a mouse draws, because it can't be a
+   resting palm and teachers on Chromebooks or in desktop mode use one.
 
 ## References
 
