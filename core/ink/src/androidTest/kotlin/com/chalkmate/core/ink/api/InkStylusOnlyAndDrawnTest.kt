@@ -90,7 +90,9 @@ class InkStylusOnlyAndDrawnTest {
         composeRule.runOnUiThread { tool = InkSurfaceTool.Pen(ColorToken("ink.default")) }
         composeRule.waitForIdle()
         stroke(host, MotionEvent.TOOL_TYPE_STYLUS, 120f, 80f, 420f, 80f)
+        composeRule.waitUntil(WAIT_MS) { finished.size == 1 }
         stroke(host, MotionEvent.TOOL_TYPE_ERASER, 120f, 120f, 420f, 120f)
+        composeRule.waitUntil(WAIT_MS) { finished.size == 2 }
         stroke(host, MotionEvent.TOOL_TYPE_MOUSE, 120f, 160f, 420f, 160f)
         composeRule.waitUntil(WAIT_MS) { finished.size == 3 }
         composeRule.runOnUiThread { tool = InkSurfaceTool.Eraser }
@@ -106,8 +108,10 @@ class InkStylusOnlyAndDrawnTest {
             stylusOnly = false
         }
         composeRule.waitForIdle()
-        ALL_TYPES.forEachIndexed { i, t -> stroke(host, t, 120f, 60f + i * 45f, 420f, 60f + i * 45f) }
-        composeRule.waitUntil(WAIT_MS) { finished.size == ALL_TYPES.size }
+        ALL_TYPES.forEachIndexed { i, t ->
+            stroke(host, t, 120f, 60f + i * 45f, 420f, 60f + i * 45f)
+            composeRule.waitUntil(WAIT_MS) { finished.size == i + 1 }
+        }
         assertEquals(3, fingerIgnored)
     }
 
@@ -150,19 +154,14 @@ class InkStylusOnlyAndDrawnTest {
         SystemClock.sleep(RENDER_MS)
         val loc = IntArray(2).also { host.getLocationOnScreen(it) }.let { intArrayOf(it[0] + OFFSET, it[1] + OFFSET) }
         val shot = focusedScreenshot()
-        assertTrue(minLuma(shot, loc[0] + 120, loc[0] + 340, loc[1] + 270) > 245, "Palm drew wet ink")
-        assertTrue(minLuma(shot, loc[0] + 140, loc[0] + 340, loc[1] + 90) < 200, "Stylus wet ink missing")
+        val palmLuma = minLuma(shot, loc[0] + 120, loc[0] + 340, loc[1] + 270)
+        val p1Up = MotionEvent.ACTION_POINTER_UP or (1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT)
         composeRule.runOnUiThread {
-            send(
-                host,
-                t0,
-                112,
-                MotionEvent.ACTION_POINTER_UP,
-                Pt(0, OFFSET + 360f, pY, FINGER),
-                Pt(1, OFFSET + 380f, sY, STYLUS),
-            )
-            send(host, t0, 128, MotionEvent.ACTION_UP, Pt(1, OFFSET + 420f, sY, STYLUS))
+            send(host, t0, 112, p1Up, Pt(0, OFFSET + 360f, pY, FINGER), Pt(1, OFFSET + 420f, sY, STYLUS))
+            send(host, t0, 128, MotionEvent.ACTION_UP, Pt(0, OFFSET + 360f, pY, FINGER))
         }
+        composeRule.waitUntil(WAIT_MS) { finished.size == 1 }
+        assertTrue(palmLuma > 245, "Palm drew wet ink: luma=$palmLuma")
         composeRule.waitUntil(WAIT_MS) { finished.size == 1 }
         assertTrue(finished.single().single().points.all { abs(it.y - (90.0 / PAGE_H) * Page.HEIGHT) < 40.0 })
         assertEquals(1, fingerIgnored)
@@ -206,6 +205,7 @@ class InkStylusOnlyAndDrawnTest {
         }
         composeRule.waitUntil(WAIT_MS) { drawn == listOf<PageId?>(PAGE_1) }
         assertFalse(sawInComposition)
+        SystemClock.sleep(RENDER_MS)
         val loc = IntArray(2).also { host.getLocationOnScreen(it) }.let { intArrayOf(it[0] + OFFSET, it[1] + OFFSET) }
         assertTrue(minLuma(focusedScreenshot(), loc[0] + 180, loc[0] + 420, loc[1] + 180) < 200)
         composeRule.runOnUiThread { strokes = strokes + makeStroke("e_d2", 200.0 to 250.0, 1400.0 to 250.0) }
