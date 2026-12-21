@@ -3,7 +3,9 @@ package com.chalkmate.core.data.settings
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.chalkmate.core.domain.api.DispatcherProvider
 import com.chalkmate.core.domain.api.DrawingTool
@@ -13,25 +15,28 @@ import com.chalkmate.core.model.BoardId
 import com.chalkmate.core.model.ColorToken
 import com.chalkmate.core.model.PageId
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
+import java.io.IOException
 
 /**
  * Preferences DataStore-backed implementation of [SessionSettingsRepository] persisting the last
- * viewed board/page, selected tool, last inking tool, and remembered colour per tool (spec S2, C4).
+ * viewed board/page, selected tool, last inking tool, remembered colour per tool, and `stylusOnly`
+ * mode (spec S2, C4, SO1). Read `IOException`s recover by emitting default settings (R1).
  */
 internal class DataStoreSessionSettingsRepository(
     private val dataStore: DataStore<Preferences>,
     private val dispatchers: DispatcherProvider,
 ) : SessionSettingsRepository {
     override fun observeSettings(): Flow<SessionSettings> =
-        dataStore.data.map(::decodeSettings).distinctUntilChanged().flowOn(dispatchers.io)
+        readPreferences().map(::decodeSettings).distinctUntilChanged().flowOn(dispatchers.io)
 
     override suspend fun getSettings(): SessionSettings = withContext(dispatchers.io) {
-        decodeSettings(dataStore.data.first())
+        decodeSettings(readPreferences().first())
     }
 
     override suspend fun updateSettings(transform: (SessionSettings) -> SessionSettings) {
@@ -39,6 +44,14 @@ internal class DataStoreSessionSettingsRepository(
             dataStore.edit { prefs ->
                 encodeSettings(prefs, transform(decodeSettings(prefs)))
             }
+        }
+    }
+
+    private fun readPreferences(): Flow<Preferences> = dataStore.data.catch { error ->
+        if (error is IOException) {
+            emit(emptyPreferences())
+        } else {
+            throw error
         }
     }
 
@@ -54,6 +67,7 @@ internal class DataStoreSessionSettingsRepository(
             ?: SessionSettings.DEFAULT_PEN_COLOR
         val highlighterColor = prefs[KEY_HIGHLIGHTER_COLOR]?.takeIf(ColorToken::isValid)?.let(::ColorToken)
             ?: SessionSettings.DEFAULT_HIGHLIGHTER_COLOR
+        val stylusOnly = prefs[KEY_STYLUS_ONLY] ?: false
         return SessionSettings(
             lastBoardId = lastBoardId,
             lastPageId = lastPageId,
@@ -61,6 +75,7 @@ internal class DataStoreSessionSettingsRepository(
             lastInkingTool = lastInkingTool,
             penColor = penColor,
             highlighterColor = highlighterColor,
+            stylusOnly = stylusOnly,
         )
     }
 
@@ -81,6 +96,7 @@ internal class DataStoreSessionSettingsRepository(
         prefs[KEY_LAST_INKING_TOOL] = settings.lastInkingTool.name
         prefs[KEY_PEN_COLOR] = settings.penColor.value
         prefs[KEY_HIGHLIGHTER_COLOR] = settings.highlighterColor.value
+        prefs[KEY_STYLUS_ONLY] = settings.stylusOnly
     }
 
     private fun parseToolOrNull(raw: String): DrawingTool? = DrawingTool.entries.firstOrNull { it.name == raw }
@@ -92,5 +108,6 @@ internal class DataStoreSessionSettingsRepository(
         val KEY_LAST_INKING_TOOL = stringPreferencesKey("last_inking_tool")
         val KEY_PEN_COLOR = stringPreferencesKey("pen_color")
         val KEY_HIGHLIGHTER_COLOR = stringPreferencesKey("highlighter_color")
+        val KEY_STYLUS_ONLY = booleanPreferencesKey("stylus_only")
     }
 }

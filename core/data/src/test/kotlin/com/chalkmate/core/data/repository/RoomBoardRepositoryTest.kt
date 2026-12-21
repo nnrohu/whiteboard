@@ -2,6 +2,7 @@ package com.chalkmate.core.data.repository
 
 import com.chalkmate.core.data.room.CanvasOpDao
 import com.chalkmate.core.data.room.CanvasOpEntity
+import com.chalkmate.core.domain.api.CorruptOpLogException
 import com.chalkmate.core.domain.api.InvalidCanvasOpException
 import com.chalkmate.core.model.Author
 import com.chalkmate.core.model.BoardId
@@ -22,6 +23,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.time.Instant
 
@@ -116,6 +118,81 @@ class RoomBoardRepositoryTest {
     }
 
     @Test
+    fun `undecodable row throws CorruptOpLogException on reads and blocks writes without inserting`() = runTest {
+        val repository = repo(testScheduler)
+        val corruptOps = FixtureBoards.severalPagesOps()
+        val corruptBoardId = corruptOps.first().boardId
+        val healthyOps = FixtureBoards.onePageOfStrokesOps()
+        val healthyBoardId = healthyOps.first().boardId
+
+        repository.append(corruptOps.first())
+        repository.appendAll(healthyOps)
+        dao.insertRaw(
+            CanvasOpEntity(
+                opId = "01J9ZQ4X7M2K8B3N5P6R7S8TBD",
+                boardId = corruptBoardId.value,
+                payloadJson = "{not valid json",
+            ),
+        )
+        val baselineRows = dao.rows()
+
+        val getOpsError = assertFailsWith<CorruptOpLogException> { repository.getOps(corruptBoardId) }
+        assertEquals(corruptBoardId, getOpsError.boardId)
+        assertNotNull(getOpsError.cause)
+
+        val getBoardError = assertFailsWith<CorruptOpLogException> { repository.getBoard(corruptBoardId) }
+        assertEquals(corruptBoardId, getBoardError.boardId)
+
+        val observeOpsError = assertFailsWith<CorruptOpLogException> {
+            repository.observeOps(corruptBoardId).first()
+        }
+        assertEquals(corruptBoardId, observeOpsError.boardId)
+
+        val observeBoardError = assertFailsWith<CorruptOpLogException> {
+            repository.observeBoard(corruptBoardId).first()
+        }
+        assertEquals(corruptBoardId, observeBoardError.boardId)
+
+        val appendError = assertFailsWith<CorruptOpLogException> { repository.append(corruptOps[1]) }
+        assertEquals(corruptBoardId, appendError.boardId)
+        assertEquals(baselineRows, dao.rows())
+
+        val appendAllError = assertFailsWith<CorruptOpLogException> { repository.appendAll(corruptOps.drop(1)) }
+        assertEquals(corruptBoardId, appendAllError.boardId)
+        assertEquals(baselineRows, dao.rows())
+
+        // Other boards remain readable.
+        assertEquals(healthyOps, repository.getOps(healthyBoardId))
+    }
+
+    @Test
+    fun `schema-invalid row failing model init throws CorruptOpLogException`() = runTest {
+        val repository = repo(testScheduler)
+        val ops = FixtureBoards.onePageOfStrokesOps()
+        val boardId = ops.first().boardId
+        val invalidVersionJson = """
+            {"type":"remove_page","schemaVersion":"1.0","opId":"01J9ZQ4X7M2K8B3N5P6R7S8TBE",
+            "boardId":"${boardId.value}","pageId":"p_1","author":{"kind":"system"},
+            "createdAt":"2026-12-18T09:00:00Z","groupId":"01J9ZQ4X7M2K8B3N5P6R7S8TBF"}
+        """.trimIndent().replace("\n", "")
+        dao.insertRaw(
+            CanvasOpEntity(
+                opId = "01J9ZQ4X7M2K8B3N5P6R7S8TBE",
+                boardId = boardId.value,
+                payloadJson = invalidVersionJson,
+            ),
+        )
+        val baselineRows = dao.rows()
+
+        val error = assertFailsWith<CorruptOpLogException> { repository.getOps(boardId) }
+        assertEquals(boardId, error.boardId)
+        assertNotNull(error.cause)
+
+        assertFailsWith<CorruptOpLogException> { repository.append(ops.first()) }
+        assertEquals(baselineRows, dao.rows())
+    }
+
+    @Test
     fun `dao surface is strictly append-only with no update or delete methods`() {
         val methods = CanvasOpDao::class.java.declaredMethods.map { it.name }.toSet()
         assertEquals(setOf("insertAll", "getByBoardId", "observeByBoardId", "observeBoardIds"), methods)
@@ -150,6 +227,10 @@ private class FakeCanvasOpDao : CanvasOpDao {
 
     override fun observeBoardIds(): Flow<List<String>> = state.map { rows ->
         rows.groupBy { it.boardId }.entries.sortedBy { (_, boardRows) -> boardRows.minOf { it.seq } }.map { it.key }
+    }
+
+    fun insertRaw(entity: CanvasOpEntity) {
+        state.value += entity.copy(seq = nextSeq++)
     }
 
     fun rows(): List<CanvasOpEntity> = state.value
