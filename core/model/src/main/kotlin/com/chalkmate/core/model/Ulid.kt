@@ -62,6 +62,8 @@ class UlidGenerator(private val clock: Clock = Clock.System, private val random:
 
     fun nextOpId(): OpId = OpId(nextUlid())
 
+    fun nextGroupId(): GroupId = GroupId(nextUlid())
+
     fun nextBoardId(): BoardId = BoardId(BoardId.PREFIX + nextUlid())
 
     fun nextPageId(): PageId = PageId(PageId.PREFIX + nextUlid())

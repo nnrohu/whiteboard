@@ -37,7 +37,7 @@ class CanvasOpFixturesTest {
 
     @TestFactory
     fun `every valid fixture decodes and re-encodes to equivalent JSON`(): List<DynamicTest> =
-        fixtureFiles("valid").filterNot(::isDeferredToS202).map { file ->
+        fixtureFiles("valid").map { file ->
             DynamicTest.dynamicTest(file.name) {
                 val originalText = file.readText()
                 val op = CanvasOpJson.decodeOp(originalText)
@@ -49,14 +49,6 @@ class CanvasOpFixturesTest {
                 assertJsonEquivalent(expectedJson, actualJson, path = file.name)
             }
         }
-
-    // core:model supports canvas-ops 1.0 only until S2-02 adds 1.1 and groupId.
-    // Remove this skip in S2-02 so every valid fixture round-trips through CanvasOpJson.
-    private fun isDeferredToS202(file: File): Boolean {
-        val json = CanvasOpJson.format.parseToJsonElement(file.readText()) as? JsonObject ?: return false
-        val version = (json["schemaVersion"] as? JsonPrimitive)?.takeIf { it.isString }?.content
-        return version == "1.1"
-    }
 
     @TestFactory
     fun `every invalid fixture is rejected on decode`(): List<DynamicTest> = fixtureFiles("invalid").map { file ->
@@ -104,6 +96,69 @@ class CanvasOpFixturesTest {
         assertEquals(board, CanvasOpJson.decodeBoard(CanvasOpJson.encodeBoard(board)))
         assertEquals(listOf(strokeOp), CanvasOpJson.decodeOps(CanvasOpJson.encodeOps(listOf(strokeOp))))
     }
+
+    @Test
+    fun `schemaVersion helper and groupId validation follow canvas-ops 1_1 rules`() {
+        val opId = OpId("01J9ZQ4X7M2K8B3N5P6R7S8T9W")
+        val groupId = GroupId("01J9ZQ4X7M2K8B3N5P6R7S8T9X")
+        val boardId = BoardId("b_1")
+        val pageId = PageId("p_1")
+        val author = Author.Teacher(UserId("u_7"))
+        val createdAt = Instant.parse("2026-12-21T09:00:00Z")
+
+        assertEquals(CanvasOp.SCHEMA_VERSION_1_0, CanvasOp.schemaVersionFor(null))
+        assertEquals(CanvasOp.SCHEMA_VERSION_1_1, CanvasOp.schemaVersionFor(groupId))
+
+        val ungrouped = CanvasOp.RemovePage(opId, boardId, pageId, author, createdAt)
+        assertEquals("1.0", ungrouped.schemaVersion)
+        val ungroupedJson = CanvasOpJson.encodeOp(ungrouped)
+        assertFalse(""""groupId"""" in ungroupedJson)
+        assertEquals(ungrouped, CanvasOpJson.decodeOp(ungroupedJson))
+
+        val grouped = CanvasOp.RemovePage(opId, boardId, pageId, author, createdAt, groupId = groupId)
+        assertEquals("1.1", grouped.schemaVersion)
+        val groupedJson = CanvasOpJson.encodeOp(grouped)
+        assertTrue(""""groupId":"${groupId.value}"""" in groupedJson)
+        assertEquals(grouped, CanvasOpJson.decodeOp(groupedJson))
+
+        val ungroupedV11 = CanvasOp.RemovePage(
+            opId,
+            boardId,
+            pageId,
+            author,
+            createdAt,
+            schemaVersion = CanvasOp.SCHEMA_VERSION_1_1,
+        )
+        val ungroupedV11Json = CanvasOpJson.encodeOp(ungroupedV11)
+        assertTrue(""""schemaVersion":"1.1"""" in ungroupedV11Json)
+        assertFalse(""""groupId"""" in ungroupedV11Json)
+        assertEquals(ungroupedV11, CanvasOpJson.decodeOp(ungroupedV11Json))
+
+        assertFailsWith<IllegalArgumentException> {
+            CanvasOp.RemovePage(
+                opId,
+                boardId,
+                pageId,
+                author,
+                createdAt,
+                groupId = groupId,
+                schemaVersion = CanvasOp.SCHEMA_VERSION_1_0,
+            )
+        }
+        assertFailsWith<IllegalArgumentException> {
+            CanvasOp.RemovePage(opId, boardId, pageId, author, createdAt, schemaVersion = "1.2")
+        }
+        assertFailsWith<IllegalArgumentException> {
+            CanvasOp.RemovePage(opId, boardId, pageId, author, createdAt, schemaVersion = "2.0")
+        }
+        val badDecode12 = CanvasOpJson.decodeOpOrThrowMessage(ungroupedJson.replace("\"1.0\"", "\"1.2\""))
+        assertTrue("1.2" in badDecode12 && "1.0" in badDecode12 && "1.1" in badDecode12)
+        val badDecode20 = CanvasOpJson.decodeOpOrThrowMessage(ungroupedJson.replace("\"1.0\"", "\"2.0\""))
+        assertTrue("2.0" in badDecode20)
+    }
+
+    private fun CanvasOpJson.decodeOpOrThrowMessage(json: String): String =
+        assertFailsWith<IllegalArgumentException> { decodeOp(json) }.message.orEmpty()
 
     private fun assertJsonEquivalent(expected: JsonElement, actual: JsonElement, path: String) {
         when (expected) {
