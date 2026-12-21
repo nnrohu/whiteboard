@@ -5,34 +5,62 @@ import com.chalkmate.core.data.room.CanvasOpEntity
 import com.chalkmate.core.domain.api.CorruptOpLogException
 import com.chalkmate.core.domain.api.InvalidCanvasOpException
 import com.chalkmate.core.model.Author
+import com.chalkmate.core.model.Board
 import com.chalkmate.core.model.BoardId
 import com.chalkmate.core.model.BoardReducer
+import com.chalkmate.core.model.Bounds
+import com.chalkmate.core.model.Brush
+import com.chalkmate.core.model.BrushFamily
 import com.chalkmate.core.model.CanvasOp
+import com.chalkmate.core.model.CanvasOpJson
+import com.chalkmate.core.model.ColorToken
+import com.chalkmate.core.model.Element
+import com.chalkmate.core.model.GroupId
 import com.chalkmate.core.model.OpId
 import com.chalkmate.core.model.PageBackground
 import com.chalkmate.core.model.PageId
 import com.chalkmate.core.model.PageSpec
+import com.chalkmate.core.model.StrokePoint
+import com.chalkmate.core.model.UndoRedoHistory
 import com.chalkmate.core.model.UserId
+import com.chalkmate.core.testing.api.FakeClock
 import com.chalkmate.core.testing.api.FakeDispatcherProvider
+import com.chalkmate.core.testing.api.FakeIdGenerator
 import com.chalkmate.core.testing.api.FixtureBoards
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestCoroutineScheduler
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Test
+import kotlin.random.Random
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Instant
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class RoomBoardRepositoryTest {
     private val dao = FakeCanvasOpDao()
     private val transactions = FakeTransactionRunner(dao)
+    private var decodedRowCount: Int = 0
 
-    private fun repo(testScheduler: kotlinx.coroutines.test.TestCoroutineScheduler) =
-        RoomBoardRepository(dao, transactions, FakeDispatcherProvider(testScheduler))
+    private fun repo(testScheduler: TestCoroutineScheduler) = RoomBoardRepository(
+        dao = dao,
+        transactions = transactions,
+        dispatchers = FakeDispatcherProvider(testScheduler),
+        decodeOp = { json ->
+            decodedRowCount++
+            CanvasOpJson.decodeOp(json)
+        },
+    )
 
     @Test
     fun `empty board returns null and empty flows, then commits ops in append order`() = runTest {
@@ -193,37 +221,252 @@ class RoomBoardRepositoryTest {
     }
 
     @Test
+    fun `one full read and zero re-decodes for open followed by 100 writes including groups`() = runTest {
+        val initialOps = FixtureBoards.onePageOfStrokesOps()
+        val boardId = initialOps.first().boardId
+        val pageId = initialOps.first().pageId
+        val teacher = initialOps.last().author as Author.Teacher
+        seedRawOps(initialOps)
+
+        val repository = repo(testScheduler)
+        val observedOps = mutableListOf<List<CanvasOp>>()
+        val observedBoards = mutableListOf<Board?>()
+        assertNotNull(repository.getBoard(boardId))
+
+        val collectorDispatcher = UnconfinedTestDispatcher(testScheduler)
+        val opsJob = backgroundScope.launch(collectorDispatcher) {
+            repository.observeOps(boardId).collect(observedOps::add)
+        }
+        val boardJob = backgroundScope.launch(collectorDispatcher) {
+            repository.observeBoard(boardId).collect(observedBoards::add)
+        }
+        advanceUntilIdle()
+
+        val clock = FakeClock()
+        val ids = FakeIdGenerator(clock, Random(COUNTING_SEED))
+        val expectedOps = initialOps.toMutableList()
+        repeat(WRITE_ITERATIONS) { index ->
+            val batch = if (index % GROUP_WRITE_INTERVAL == 0) {
+                val groupId = ids.nextGroupId()
+                List(2) {
+                    newAddStrokeOp(ids, clock, boardId, pageId, teacher, groupId)
+                }
+            } else {
+                listOf(newAddStrokeOp(ids, clock, boardId, pageId, teacher, groupId = null))
+            }
+            repository.appendAll(batch)
+            expectedOps += batch
+            advanceUntilIdle()
+        }
+
+        assertEquals(1, dao.getByBoardIdCallCount)
+        assertEquals(initialOps.size, decodedRowCount)
+        assertEquals(expectedOps, repository.getOps(boardId))
+        assertEquals(expectedOps, observedOps.last())
+        assertEquals(BoardReducer.reduce(boardId, expectedOps), observedBoards.last())
+        opsJob.cancel()
+        boardJob.cancel()
+    }
+
+    @Test
+    fun `cold open handoff from getBoard to observeOps performs one full read and zero delta reads`() = runTest {
+        val ops = FixtureBoards.onePageOfStrokesOps()
+        val boardId = ops.first().boardId
+        seedRawOps(ops)
+        val repository = repo(testScheduler)
+
+        val board = repository.getBoard(boardId)
+        val observed = repository.observeOps(boardId).first()
+
+        assertEquals(BoardReducer.reduce(boardId, ops), board)
+        assertEquals(ops, observed)
+        assertEquals(1, dao.getByBoardIdCallCount)
+        assertEquals(0, dao.getAfterCallCount)
+        assertEquals(ops.size, decodedRowCount)
+    }
+
+    @Test
+    fun `clearing cache or reopening produces identical board ops and undo history on every fixture`() = runTest {
+        val fixtures = FixtureBoards.allNamed() + FixtureBoards.allGroupNamed()
+        fixtures.forEach { (name, ops) ->
+            val localDao = FakeCanvasOpDao()
+            val localTx = FakeTransactionRunner(localDao)
+            val boardId = ops.first().boardId
+            val repository = RoomBoardRepository(localDao, localTx, FakeDispatcherProvider(testScheduler))
+            repository.appendAll(ops)
+
+            val cachedOps = repository.getOps(boardId)
+            val cachedBoard = repository.getBoard(boardId)
+            val cachedHistory = UndoRedoHistory.rebuild(boardId, cachedOps)
+
+            repository.clearCache(boardId)
+            assertEquals(cachedOps, repository.getOps(boardId), "ops mismatch after clearCache($name)")
+            assertEquals(cachedBoard, repository.getBoard(boardId), "board mismatch after clearCache($name)")
+            assertEquals(
+                cachedHistory,
+                UndoRedoHistory.rebuild(boardId, repository.getOps(boardId)),
+                "history mismatch after clearCache($name)",
+            )
+
+            localDao.getByBoardIdCallCount = 0
+            val reopened = RoomBoardRepository(localDao, localTx, FakeDispatcherProvider(testScheduler))
+            val reopenedOps = reopened.getOps(boardId)
+            assertEquals(cachedOps, reopenedOps, "ops mismatch after reopen($name)")
+            assertEquals(cachedBoard, reopened.getBoard(boardId), "board mismatch after reopen($name)")
+            assertEquals(
+                cachedHistory,
+                UndoRedoHistory.rebuild(boardId, reopenedOps),
+                "history mismatch after reopen($name)",
+            )
+            assertEquals(1, localDao.getByBoardIdCallCount, "expected single full read on reopen($name)")
+        }
+    }
+
+    @Test
+    fun `store failure after first op of group leaves log and cache unchanged and allows next write`() = runTest {
+        val initialOps = FixtureBoards.onePageOfStrokesOps()
+        val boardId = initialOps.first().boardId
+        val pageId = initialOps.first().pageId
+        val teacher = initialOps.last().author as Author.Teacher
+        val repository = repo(testScheduler)
+        repository.appendAll(initialOps)
+        val expectedBoard = BoardReducer.reduce(boardId, initialOps)
+        assertEquals(expectedBoard, repository.getBoard(boardId))
+        val baselineRows = dao.rows()
+
+        val clock = FakeClock()
+        val ids = FakeIdGenerator(clock, Random(FAILURE_SEED))
+        val groupId = ids.nextGroupId()
+        val failedGroup = listOf(
+            newAddStrokeOp(ids, clock, boardId, pageId, teacher, groupId),
+            newAddStrokeOp(ids, clock, boardId, pageId, teacher, groupId),
+        )
+        dao.failAfterInserts = 1
+
+        assertFailsWith<IllegalStateException> { repository.appendAll(failedGroup) }
+        assertEquals(baselineRows, dao.rows())
+        assertEquals(initialOps, repository.getOps(boardId))
+        assertEquals(expectedBoard, repository.getBoard(boardId))
+        assertEquals(initialOps, repository.observeOps(boardId).first())
+
+        val followUp = newAddStrokeOp(ids, clock, boardId, pageId, teacher, groupId = null)
+        repository.append(followUp)
+        assertEquals(initialOps + followUp, repository.getOps(boardId))
+        assertEquals(BoardReducer.reduce(boardId, initialOps + followUp), repository.getBoard(boardId))
+    }
+
+    @Test
     fun `dao surface is strictly append-only with no update or delete methods`() {
         val methods = CanvasOpDao::class.java.declaredMethods.map { it.name }.toSet()
-        assertEquals(setOf("insertAll", "getByBoardId", "observeByBoardId", "observeBoardIds"), methods)
+        assertEquals(
+            setOf(
+                "insertAll",
+                "getByBoardId",
+                "getByBoardIdAfter",
+                "observeByBoardId",
+                "observeMaxSeq",
+                "observeBoardIds",
+            ),
+            methods,
+        )
+    }
+
+    private fun seedRawOps(ops: List<CanvasOp>) {
+        ops.forEach { op ->
+            dao.insertRaw(
+                CanvasOpEntity(
+                    opId = op.opId.value,
+                    boardId = op.boardId.value,
+                    payloadJson = CanvasOpJson.encodeOp(op),
+                ),
+            )
+        }
+    }
+
+    private fun newAddStrokeOp(
+        ids: FakeIdGenerator,
+        clock: FakeClock,
+        boardId: BoardId,
+        pageId: PageId,
+        teacher: Author.Teacher,
+        groupId: GroupId?,
+    ): CanvasOp.AddElement {
+        val pts = listOf(
+            StrokePoint(STROKE_START, STROKE_START, STROKE_PRESSURE, 0L),
+            StrokePoint(STROKE_END, STROKE_END, STROKE_PRESSURE, STROKE_DT_MS),
+        )
+        val stroke = Element.Stroke(
+            id = ids.nextElementId(),
+            bounds = Bounds(STROKE_START, STROKE_START, STROKE_SPAN, STROKE_SPAN),
+            brush = Brush(BrushFamily.PEN, PEN_WIDTH, ColorToken("ink.default")),
+            points = pts,
+        )
+        val createdAt = clock.now().also { clock.advanceBy(1.milliseconds) }
+        return CanvasOp.AddElement(ids.nextOpId(), boardId, pageId, teacher, stroke, createdAt, groupId = groupId)
     }
 
     private fun opId(suffix: String): OpId = OpId("01J9ZQ4X7M2K8B3N5P6R7S8TA$suffix")
+
+    private companion object {
+        const val WRITE_ITERATIONS = 100
+        const val GROUP_WRITE_INTERVAL = 10
+        const val COUNTING_SEED = 701L
+        const val FAILURE_SEED = 702L
+        const val STROKE_START = 10.0
+        const val STROKE_END = 30.0
+        const val STROKE_SPAN = 20.0
+        const val STROKE_PRESSURE = 0.5
+        const val STROKE_DT_MS = 8L
+        const val PEN_WIDTH = 4.0
+    }
 }
 
 private class FakeCanvasOpDao : CanvasOpDao {
     private var nextSeq = 1L
     var requireTransaction: () -> Unit = {}
+    var getByBoardIdCallCount: Int = 0
+    var getAfterCallCount: Int = 0
+    var failAfterInserts: Int? = null
     private val state = MutableStateFlow<List<CanvasOpEntity>>(emptyList())
 
-    override suspend fun insertAll(entities: List<CanvasOpEntity>) {
+    override suspend fun insertAll(entities: List<CanvasOpEntity>): List<Long> {
         requireTransaction()
         val updated = state.value.toMutableList()
         val seenOpIds = updated.mapTo(HashSet()) { it.opId }
-        entities.forEach { entity ->
+        val assignedSeqs = ArrayList<Long>(entities.size)
+        val failAt = failAfterInserts
+        entities.forEachIndexed { index, entity ->
             if (!seenOpIds.add(entity.opId)) {
                 throw IllegalStateException("UNIQUE constraint failed: canvas_ops.op_id=${entity.opId}")
             }
-            updated += entity.copy(seq = nextSeq++)
+            val seq = nextSeq++
+            updated += entity.copy(seq = seq)
+            assignedSeqs += seq
+            if (failAt != null && index + 1 == failAt) {
+                state.value = updated
+                failAfterInserts = null
+                throw IllegalStateException("Simulated store failure after $failAt op(s)")
+            }
         }
         state.value = updated
+        return assignedSeqs
     }
 
-    override suspend fun getByBoardId(boardId: String): List<CanvasOpEntity> =
-        state.value.filter { it.boardId == boardId }.sortedBy { it.seq }
+    override suspend fun getByBoardId(boardId: String): List<CanvasOpEntity> {
+        getByBoardIdCallCount++
+        return state.value.filter { it.boardId == boardId }.sortedBy { it.seq }
+    }
+
+    override suspend fun getByBoardIdAfter(boardId: String, afterSeq: Long): List<CanvasOpEntity> {
+        getAfterCallCount++
+        return state.value.filter { it.boardId == boardId && it.seq > afterSeq }.sortedBy { it.seq }
+    }
 
     override fun observeByBoardId(boardId: String): Flow<List<CanvasOpEntity>> =
         state.map { rows -> rows.filter { it.boardId == boardId }.sortedBy { it.seq } }
+
+    override fun observeMaxSeq(boardId: String): Flow<Long> =
+        state.map { rows -> rows.filter { it.boardId == boardId }.maxOfOrNull { it.seq } ?: 0L }
 
     override fun observeBoardIds(): Flow<List<String>> = state.map { rows ->
         rows.groupBy { it.boardId }.entries.sortedBy { (_, boardRows) -> boardRows.minOf { it.seq } }.map { it.key }
