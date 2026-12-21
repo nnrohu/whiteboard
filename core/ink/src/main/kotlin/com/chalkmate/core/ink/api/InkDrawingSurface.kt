@@ -2,6 +2,7 @@ package com.chalkmate.core.ink.api
 
 import android.os.SystemClock
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
@@ -22,10 +23,12 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.MeasurePolicy
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntSize
 import androidx.ink.authoring.compose.InProgressStrokes
 import androidx.ink.rendering.android.canvas.CanvasStrokeRenderer
+import com.chalkmate.core.ink.internal.DryPageDrawNotifier
 import com.chalkmate.core.ink.internal.DryStrokeCache
 import com.chalkmate.core.ink.internal.EraseGestureListener
 import com.chalkmate.core.ink.internal.EraseSnapshot
@@ -97,7 +100,15 @@ sealed interface InkSurfaceTool {
  *
  * Finished strokes stay drawn from a local copy, and erased strokes stay hidden, until [strokes]
  * reflects the change, or for at most [HANDOFF_TIMEOUT_MS].
+ *
+ * When [stylusOnly] is `true`, only `TOOL_TYPE_STYLUS`, `TOOL_TYPE_ERASER`, and `TOOL_TYPE_MOUSE`
+ * pointers may start wet ink or erase on the page; finger and unknown touches are consumed before
+ * `InProgressStrokes` sees them and reported via [onFingerIgnored] on their initial down event.
+ *
+ * [onDryPageDrawn] fires once per page load or page change after `drawDryPage` finishes drawing
+ * every dry stroke on [pageId] (including empty pages), posted after the draw traversal completes.
  */
+@Suppress("LongParameterList")
 @Composable
 fun InkDrawingSurface(
     strokes: List<Element.Stroke>,
@@ -109,11 +120,21 @@ fun InkDrawingSurface(
     pageId: PageId = DEFAULT_PAGE_ID,
     idProvider: () -> ElementId = DefaultElementIdProvider,
     maskPath: Path? = null,
+    stylusOnly: Boolean = false,
+    onFingerIgnored: () -> Unit = {},
+    onDryPageDrawn: (PageId?) -> Unit = {},
 ) {
     val holder = remember { InkSurfaceStateHolder() }
+    val hostView = LocalView.current
+    val drawNotifier = remember(hostView) {
+        DryPageDrawNotifier(post = hostView::post, cancel = hostView::removeCallbacks)
+    }
+    DisposableEffect(drawNotifier) {
+        onDispose { drawNotifier.dispose() }
+    }
     val canvasSizeState = remember { mutableStateOf(IntSize.Zero) }
     val handoff = holder.handoff
-    EvictSettledHandoffs(strokes = strokes, pageId = pageId, holder = holder)
+    EvictSettledHandoffs(strokes = strokes, pageId = pageId, holder = holder, drawNotifier = drawNotifier)
     ExpireStaleHandoffs(handoff = handoff)
 
     val visibleStrokes = handoff.visibleStrokes(strokes, pageId)
@@ -126,13 +147,18 @@ fun InkDrawingSurface(
         palette = palette,
         idProvider = idProvider,
         erasableStrokes = erasableStrokes,
+        stylusOnly = stylusOnly,
         onStrokesFinished = onStrokesFinished,
         onEraseHits = onEraseHits,
+        onFingerIgnored = onFingerIgnored,
+        onDryPageDrawn = onDryPageDrawn,
     )
 
     InkSurfaceLayout(
         holder = holder,
+        drawNotifier = drawNotifier,
         callbacks = latestCallbacks,
+        pageId = pageId,
         visibleStrokes = visibleStrokes,
         wetBrush = wetBrush,
         palette = palette,
@@ -151,8 +177,11 @@ private fun rememberUpdatedInkCallbacks(
     palette: InkSurfacePalette,
     idProvider: () -> ElementId,
     erasableStrokes: List<Element.Stroke>,
+    stylusOnly: Boolean,
     onStrokesFinished: (PageId, List<Element.Stroke>) -> Unit,
     onEraseHits: (List<ElementId>) -> Unit,
+    onFingerIgnored: () -> Unit,
+    onDryPageDrawn: (PageId?) -> Unit,
 ): InkSurfaceCallbacks {
     val latestTool = rememberUpdatedState(tool)
     val latestWetBrush = rememberUpdatedState(wetBrush)
@@ -160,8 +189,11 @@ private fun rememberUpdatedInkCallbacks(
     val latestPalette = rememberUpdatedState(palette)
     val latestIdProvider = rememberUpdatedState(idProvider)
     val latestErasableStrokes = rememberUpdatedState(erasableStrokes)
+    val latestStylusOnly = rememberUpdatedState(stylusOnly)
     val latestOnStrokesFinished = rememberUpdatedState(onStrokesFinished)
     val latestOnEraseHits = rememberUpdatedState(onEraseHits)
+    val latestOnFingerIgnored = rememberUpdatedState(onFingerIgnored)
+    val latestOnDryPageDrawn = rememberUpdatedState(onDryPageDrawn)
     return remember {
         InkSurfaceCallbacks(
             tool = latestTool,
@@ -170,12 +202,16 @@ private fun rememberUpdatedInkCallbacks(
             palette = latestPalette,
             idProvider = latestIdProvider,
             erasableStrokes = latestErasableStrokes,
+            stylusOnly = latestStylusOnly,
             onStrokesFinished = latestOnStrokesFinished,
             onEraseHits = latestOnEraseHits,
+            onFingerIgnored = latestOnFingerIgnored,
+            onDryPageDrawn = latestOnDryPageDrawn,
         )
     }
 }
 
+@Suppress("LongParameterList")
 private class InkSurfaceCallbacks(
     val tool: State<InkSurfaceTool>,
     val wetBrush: State<InkBrush?>,
@@ -183,15 +219,27 @@ private class InkSurfaceCallbacks(
     val palette: State<InkSurfacePalette>,
     val idProvider: State<() -> ElementId>,
     val erasableStrokes: State<List<Element.Stroke>>,
+    val stylusOnly: State<Boolean>,
     val onStrokesFinished: State<(PageId, List<Element.Stroke>) -> Unit>,
     val onEraseHits: State<(List<ElementId>) -> Unit>,
-)
+    val onFingerIgnored: State<() -> Unit>,
+    val onDryPageDrawn: State<(PageId?) -> Unit>,
+) {
+    fun eraseSnapshot(epoch: Int): EraseSnapshot = EraseSnapshot(
+        pageId = pageId.value,
+        epoch = epoch,
+        strokes = erasableStrokes.value,
+        palette = palette.value,
+    )
+}
 
 @Suppress("LongParameterList")
 @Composable
 private fun InkSurfaceLayout(
     holder: InkSurfaceStateHolder,
+    drawNotifier: DryPageDrawNotifier,
     callbacks: InkSurfaceCallbacks,
+    pageId: PageId,
     visibleStrokes: List<Element.Stroke>,
     wetBrush: InkBrush?,
     palette: InkSurfacePalette,
@@ -219,7 +267,7 @@ private fun InkSurfaceLayout(
             .clipToBounds()
             .onSizeChanged { canvasSizeState.value = it }
             .drawBehind {
-                drawDryPage(
+                val drawn = drawDryPage(
                     palette,
                     visibleStrokes,
                     pageToCanvasMatrix,
@@ -227,18 +275,14 @@ private fun InkSurfaceLayout(
                     holder.renderer,
                     holder.saveLayerPaint,
                 )
+                if (drawn) drawNotifier.onPageDrawn(pageId) { callbacks.onDryPageDrawn.value }
             }
             .pointerInput(Unit) {
                 guardInkAndEraserInput(
                     toolProvider = { callbacks.tool.value },
-                    eraseSnapshotProvider = {
-                        EraseSnapshot(
-                            pageId = callbacks.pageId.value,
-                            epoch = holder.eraseEpoch,
-                            strokes = callbacks.erasableStrokes.value,
-                            palette = callbacks.palette.value,
-                        )
-                    },
+                    stylusOnlyProvider = { callbacks.stylusOnly.value },
+                    onFingerIgnored = { callbacks.onFingerIgnored.value() },
+                    eraseSnapshotProvider = { callbacks.eraseSnapshot(holder.eraseEpoch) },
                     strokeCache = holder.strokeCache,
                     eraseListener = eraseListener,
                 )
@@ -267,9 +311,15 @@ private val FullBoundsMeasurePolicy = MeasurePolicy { measurables, constraints -
 
 /** Syncs active page (cancelling any in-flight erase on switch) and evicts confirmed handoffs. */
 @Composable
-private fun EvictSettledHandoffs(strokes: List<Element.Stroke>, pageId: PageId, holder: InkSurfaceStateHolder) {
+private fun EvictSettledHandoffs(
+    strokes: List<Element.Stroke>,
+    pageId: PageId,
+    holder: InkSurfaceStateHolder,
+    drawNotifier: DryPageDrawNotifier,
+) {
     SideEffect {
         holder.syncPageId(pageId)
+        drawNotifier.updatePage(pageId)
         holder.handoff.evictSettled(strokes, pageId)
     }
 }
