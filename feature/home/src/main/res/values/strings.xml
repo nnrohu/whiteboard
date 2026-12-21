@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="home_title">Boards</string>
+    <string name="home_action_new_board">New board</string>
+    <string name="home_action_more_options">More options</string>
+    <string name="home_action_rename">Rename</string>
+    <string name="home_action_delete">Delete</string>
+    <string name="home_action_save">Save</string>
+    <string name="home_action_cancel">Cancel</string>
+    <string name="home_empty_title">No boards yet</string>
+    <string name="home_edited_today">Edited today, %1$s</string>
+    <string name="home_edited_date">Edited %1$s</string>
+    <string name="home_edited_today_spoken">edited today, %1$s</string>
+    <string name="home_edited_date_spoken">edited %1$s</string>
+    <string name="home_board_item_description">%1$s, %2$s, %3$s</string>
+    <string name="home_rename_dialog_title">Rename board</string>
+    <string name="home_rename_field_label">Board title</string>
+    <string name="home_rename_counter">%1$d / %2$d</string>
+    <string name="home_delete_dialog_title">Delete board</string>
+    <string name="home_error_generic">Couldn\'t save that change. Try again.</string>
+    <string name="home_action_dismiss">Dismiss</string>
+
+    <plurals name="home_page_count">
+        <item quantity="one">%d page</item>
+        <item quantity="other">%d pages</item>
+    </plurals>
+
+    <plurals name="home_delete_dialog_message">
+        <item quantity="one">Delete \'%1$s\'? Its %2$d page is removed from this device. This can\'t be undone.</item>
+        <item quantity="other">Delete \'%1$s\'? Its %2$d pages are removed from this device. This can\'t be undone.</item>
+    </plurals>
+</resources>
