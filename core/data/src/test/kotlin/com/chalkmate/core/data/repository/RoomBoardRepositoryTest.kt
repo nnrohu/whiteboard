@@ -224,7 +224,7 @@ class RoomBoardRepositoryTest {
     fun `one full read and zero re-decodes for open followed by 100 writes including groups`() = runTest {
         val initialOps = FixtureBoards.onePageOfStrokesOps()
         val boardId = initialOps.first().boardId
-        val pageId = initialOps.first().pageId
+        val pageId = checkNotNull(initialOps.first().pageId)
         val teacher = initialOps.last().author as Author.Teacher
         seedRawOps(initialOps)
 
@@ -326,7 +326,7 @@ class RoomBoardRepositoryTest {
     fun `store failure after first op of group leaves log and cache unchanged and allows next write`() = runTest {
         val initialOps = FixtureBoards.onePageOfStrokesOps()
         val boardId = initialOps.first().boardId
-        val pageId = initialOps.first().pageId
+        val pageId = checkNotNull(initialOps.first().pageId)
         val teacher = initialOps.last().author as Author.Teacher
         val repository = repo(testScheduler)
         repository.appendAll(initialOps)
@@ -430,7 +430,7 @@ class RoomBoardRepositoryTest {
     private fun buildLargeBoardOps(totalOps: Int): List<CanvasOp> {
         val seedOps = FixtureBoards.onePageOfStrokesOps()
         val boardId = seedOps.first().boardId
-        val pageId = seedOps.first().pageId
+        val pageId = checkNotNull(seedOps.first().pageId)
         val teacher = seedOps.last().author as Author.Teacher
         val clock = FakeClock()
         val ids = FakeIdGenerator(clock, Random(PARALLEL_DECODE_SEED))

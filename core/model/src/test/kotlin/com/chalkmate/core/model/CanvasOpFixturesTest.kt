@@ -23,7 +23,7 @@ import kotlin.time.Instant
 class CanvasOpFixturesTest {
     private companion object {
         /** canvas-ops versions core:model reads. Add a version in the PR that teaches the model to read it. */
-        val MODEL_SCHEMA_VERSIONS: Set<String> = setOf("1.0", "1.1")
+        val MODEL_SCHEMA_VERSIONS: Set<String> = setOf("1.0", "1.1", "1.2")
     }
 
     private val repoRoot: File = generateSequence(File("").absoluteFile) { it.parentFile }
@@ -51,7 +51,7 @@ class CanvasOpFixturesTest {
                 // Contract first: a schema version lands in contracts/ before core:model reads it. Such
                 // fixtures show as skipped, not passed, until the model task adds the version here.
                 assumeTrue(version in MODEL_SCHEMA_VERSIONS) {
-                    "canvas-ops $version is not read by core:model yet (S3-02); ${file.name} skipped"
+                    "canvas-ops $version is not read by core:model yet; ${file.name} skipped"
                 }
                 val op = CanvasOpJson.decodeOp(originalText)
                 val reencodedText = CanvasOpJson.encodeOp(op)

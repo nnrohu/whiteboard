@@ -92,6 +92,8 @@ internal fun computeInverseSpec(session: BoardReducer.Session, op: CanvasOp): In
         }
         InverseSpec.UpdateElement(op.pageId, op.elementId, invertElementChanges(existing, op.changes))
     }
+
+    is CanvasOp.SetBoardTitle -> error("Board-level op ${op.opId.value} has no inverse (ADR 0009)")
 }
 
 internal fun invertElementChanges(before: Element, changes: ElementChanges): ElementChanges {

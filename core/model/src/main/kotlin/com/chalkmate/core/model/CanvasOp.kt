@@ -49,7 +49,7 @@ data class ElementChanges(
     }
 }
 
-/** Single append-only whiteboard operation matching `contracts/canvas-ops.schema.json` (1.0 and 1.1). */
+/** Single append-only whiteboard operation matching `contracts/canvas-ops.schema.json` (1.0, 1.1, and 1.2). */
 @OptIn(ExperimentalSerializationApi::class)
 @Serializable
 @JsonClassDiscriminator("type")
@@ -57,7 +57,7 @@ sealed interface CanvasOp {
     val schemaVersion: String
     val opId: OpId
     val boardId: BoardId
-    val pageId: PageId
+    val pageId: PageId?
     val author: Author
     val createdAt: Instant
     val revertsOpId: OpId?
@@ -162,19 +162,71 @@ sealed interface CanvasOp {
         }
     }
 
+    /** Board-level op setting the board's title (`canvas-ops` 1.2, ADR 0009). */
+    @Serializable
+    @SerialName("set_board_title")
+    data class SetBoardTitle(
+        override val opId: OpId,
+        override val boardId: BoardId,
+        override val author: Author,
+        val title: String,
+        @Serializable(with = UtcInstantSerializer::class)
+        override val createdAt: Instant,
+        @Required @EncodeDefault override val schemaVersion: String = SCHEMA_VERSION_1_2,
+    ) : CanvasOp {
+        override val pageId: PageId? get() = null
+        override val revertsOpId: OpId? get() = null
+        override val groupId: GroupId? get() = null
+
+        init {
+            require(schemaVersion == SCHEMA_VERSION_1_2) {
+                "set_board_title requires schemaVersion '$SCHEMA_VERSION_1_2', got '$schemaVersion'"
+            }
+            requireValidBoardTitle(title)
+        }
+    }
+
     companion object {
         const val SCHEMA_VERSION_1_0: String = "1.0"
         const val SCHEMA_VERSION_1_1: String = "1.1"
+        const val SCHEMA_VERSION_1_2: String = "1.2"
         const val SCHEMA_VERSION: String = SCHEMA_VERSION_1_0
-        private val SUPPORTED_SCHEMA_VERSIONS: Set<String> = setOf(SCHEMA_VERSION_1_0, SCHEMA_VERSION_1_1)
+        const val BOARD_TITLE_MAX_CODE_POINTS: Int = 80
+        private val PAGE_OP_SCHEMA_VERSIONS: Set<String> = setOf(SCHEMA_VERSION_1_0, SCHEMA_VERSION_1_1)
+        private const val MAX_ASCII_CONTROL: Char = '\u001F'
+        private const val DELETE_CONTROL: Char = '\u007F'
+        private const val LINE_SEPARATOR: Char = '\u2028'
+        private const val PARAGRAPH_SEPARATOR: Char = '\u2029'
 
-        /** Lowest `canvas-ops` version that describes an op with the given [groupId] (ADR 0008). */
+        /** Lowest `canvas-ops` version that describes a page-level op with the given [groupId] (ADR 0008). */
         fun schemaVersionFor(groupId: GroupId?): String =
             if (groupId != null) SCHEMA_VERSION_1_1 else SCHEMA_VERSION_1_0
 
+        /** Validates a board title according to `contracts/canvas-ops.schema.json` 1.2 (ADR 0009). */
+        fun requireValidBoardTitle(title: String) {
+            val codePoints = title.codePointCount(0, title.length)
+            require(codePoints in 1..BOARD_TITLE_MAX_CODE_POINTS) {
+                "Board title length must be 1..$BOARD_TITLE_MAX_CODE_POINTS code points, got $codePoints"
+            }
+            require(
+                title.none {
+                    it in '\u0000'..MAX_ASCII_CONTROL ||
+                        it == DELETE_CONTROL ||
+                        it == LINE_SEPARATOR ||
+                        it == PARAGRAPH_SEPARATOR
+                },
+            ) {
+                "Board title must be one line with no control characters or line/paragraph separators"
+            }
+            require(!title.first().isWhitespace() && !title.last().isWhitespace()) {
+                "Board title must not have leading or trailing whitespace"
+            }
+        }
+
         private fun requireSchemaVersion(version: String, groupId: GroupId?) {
-            require(version in SUPPORTED_SCHEMA_VERSIONS) {
-                "Unsupported schemaVersion '$version' (expected one of ${SUPPORTED_SCHEMA_VERSIONS.joinToString()})"
+            require(version in PAGE_OP_SCHEMA_VERSIONS) {
+                "Unsupported schemaVersion '$version' for page-level op " +
+                    "(expected one of ${PAGE_OP_SCHEMA_VERSIONS.joinToString()})"
             }
             require(groupId == null || version == SCHEMA_VERSION_1_1) {
                 "schemaVersion '$version' cannot carry groupId '${groupId?.value}' (expected '$SCHEMA_VERSION_1_1')"
