@@ -24,17 +24,12 @@ class BenchmarkSeedProvider : ContentProvider() {
 
     override fun call(method: String, arg: String?, extras: Bundle?): Bundle = when (method) {
         METHOD_SEED -> seedBoard()
+        METHOD_SEED_BOARDS -> seedManyBoards()
         else -> throw IllegalArgumentException("Unsupported benchmark seed method: $method")
     }
 
     private fun seedBoard(): Bundle {
-        val appContext = requireNotNull(context?.applicationContext) {
-            "BenchmarkSeedProvider has no applicationContext."
-        }
-        val entryPoint = EntryPointAccessors.fromApplication(
-            appContext,
-            BenchmarkSeedEntryPoint::class.java,
-        )
+        val (appContext, entryPoint) = resolveEntryPoint()
         val seeder = BenchmarkBoardSeeder(
             appContext = appContext,
             opLogReader = entryPoint.opLogReader(),
@@ -50,6 +45,35 @@ class BenchmarkSeedProvider : ContentProvider() {
             putInt(KEY_STROKE_COUNT, result.strokeCount)
             putBoolean(KEY_SEEDED, result.seeded)
         }
+    }
+
+    private fun seedManyBoards(): Bundle {
+        val (_, entryPoint) = resolveEntryPoint()
+        val seeder = BenchmarkManyBoardsSeeder(
+            opLogReader = entryPoint.opLogReader(),
+            opLogWriter = entryPoint.opLogWriter(),
+            sessionSettingsRepository = entryPoint.sessionSettingsRepository(),
+            dispatchers = entryPoint.dispatcherProvider(),
+        )
+        val result = runBlocking { seeder.seedBoards() }
+        return Bundle().apply {
+            putInt(KEY_BOARD_COUNT, result.boardCount)
+            putInt(KEY_OP_COUNT, result.opCount)
+            putInt(KEY_STROKE_COUNT, result.strokeCount)
+            putInt(KEY_SEEDED_BOARDS, result.seededBoards)
+            putBoolean(KEY_SEEDED, result.seeded)
+        }
+    }
+
+    private fun resolveEntryPoint(): Pair<android.content.Context, BenchmarkSeedEntryPoint> {
+        val appContext = requireNotNull(context?.applicationContext) {
+            "BenchmarkSeedProvider has no applicationContext."
+        }
+        val entryPoint = EntryPointAccessors.fromApplication(
+            appContext,
+            BenchmarkSeedEntryPoint::class.java,
+        )
+        return appContext to entryPoint
     }
 
     override fun query(
@@ -83,10 +107,13 @@ class BenchmarkSeedProvider : ContentProvider() {
 
     companion object {
         const val METHOD_SEED: String = "seed"
+        const val METHOD_SEED_BOARDS: String = "seed_boards"
         const val KEY_BOARD_ID: String = "boardId"
+        const val KEY_BOARD_COUNT: String = "boardCount"
         const val KEY_PAGE_ID: String = "pageId"
         const val KEY_OP_COUNT: String = "opCount"
         const val KEY_STROKE_COUNT: String = "strokeCount"
+        const val KEY_SEEDED_BOARDS: String = "seededBoards"
         const val KEY_SEEDED: String = "seeded"
     }
 }
