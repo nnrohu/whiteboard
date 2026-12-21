@@ -3,6 +3,7 @@ package com.chalkmate.feature.board.internal
 import com.chalkmate.core.domain.api.AddPageUseCase
 import com.chalkmate.core.domain.api.AddStrokeUseCase
 import com.chalkmate.core.domain.api.BoardReader
+import com.chalkmate.core.domain.api.DeletePageUseCase
 import com.chalkmate.core.domain.api.DispatcherProvider
 import com.chalkmate.core.domain.api.EraseStrokesUseCase
 import com.chalkmate.core.domain.api.IdGenerator
@@ -10,12 +11,14 @@ import com.chalkmate.core.domain.api.ObserveBoardHistoryUseCase
 import com.chalkmate.core.domain.api.OpLogReader
 import com.chalkmate.core.domain.api.OpLogWriter
 import com.chalkmate.core.domain.api.OpenOrCreateBoardUseCase
+import com.chalkmate.core.domain.api.PageDeleter
 import com.chalkmate.core.domain.api.RedoUseCase
 import com.chalkmate.core.domain.api.SessionSettingsRepository
 import com.chalkmate.core.domain.api.TeacherIdProvider
 import com.chalkmate.core.domain.api.UndoUseCase
 import com.chalkmate.core.model.BoardId
 import com.chalkmate.core.model.ElementId
+import com.chalkmate.core.model.GroupId
 import com.chalkmate.core.model.OpId
 import com.chalkmate.core.model.PageId
 import com.chalkmate.core.model.RunId
@@ -39,6 +42,7 @@ internal class BoardViewModelDependencies(
     val addStroke: AddStrokeUseCase,
     val eraseStrokes: EraseStrokesUseCase,
     val addPage: AddPageUseCase,
+    val deletePage: PageDeleter,
     val undo: UndoUseCase,
     val redo: RedoUseCase,
     val observeBoardHistory: ObserveBoardHistoryUseCase,
@@ -74,6 +78,7 @@ internal abstract class BoardHiltModule {
                 addStroke = AddStrokeUseCase(opLogWriter, teacherIdProvider, ids),
                 eraseStrokes = EraseStrokesUseCase(opLogWriter, teacherIdProvider, ids),
                 addPage = AddPageUseCase(boardReader, opLogWriter, teacherIdProvider, ids),
+                deletePage = DeletePageUseCase(boardReader, opLogWriter, teacherIdProvider, ids),
                 undo = UndoUseCase(opLogReader, opLogWriter, ids, dispatchers),
                 redo = RedoUseCase(opLogReader, opLogWriter, ids, dispatchers),
                 observeBoardHistory = ObserveBoardHistoryUseCase(opLogReader, dispatchers),
@@ -96,6 +101,8 @@ private object DefaultBoardIdGenerator : IdGenerator {
     }
 
     override fun nextOpId(): OpId = ulid.nextOpId()
+
+    override fun nextGroupId(): GroupId = ulid.nextGroupId()
 
     override fun nextBoardId(): BoardId = ulid.nextBoardId()
 

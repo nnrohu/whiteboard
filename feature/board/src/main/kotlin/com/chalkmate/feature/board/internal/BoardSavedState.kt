@@ -19,6 +19,7 @@ internal object BoardSavedState {
     private const val KEY_LAST_INKING_TOOL = "last_inking_tool"
     private const val KEY_PEN_COLOR = "pen_color"
     private const val KEY_HIGHLIGHTER_COLOR = "highlighter_color"
+    private const val KEY_STYLUS_ONLY = "stylus_only"
 
     fun readSavedBoardId(handle: SavedStateHandle): BoardId? =
         handle.get<String>(KEY_BOARD_ID)?.takeIf(BoardId::isValid)?.let(::BoardId)
@@ -51,11 +52,13 @@ internal object BoardSavedState {
             ?.takeIf(ColorToken::isValid)
             ?.let(::ColorToken)
             ?: fallback.highlighterColor
+        val stylusOnly = handle.get<Boolean>(KEY_STYLUS_ONLY) ?: fallback.stylusOnly
         return fallback.copy(
             selectedTool = selectedTool,
             lastInkingTool = lastInkingTool,
             penColor = penColor,
             highlighterColor = highlighterColor,
+            stylusOnly = stylusOnly,
         )
     }
 
@@ -68,6 +71,7 @@ internal object BoardSavedState {
         handle[KEY_LAST_INKING_TOOL] = settings.lastInkingTool.name
         handle[KEY_PEN_COLOR] = settings.penColor.value
         handle[KEY_HIGHLIGHTER_COLOR] = settings.highlighterColor.value
+        handle[KEY_STYLUS_ONLY] = settings.stylusOnly
     }
 
     private fun parseToolOrNull(raw: String): DrawingTool? = DrawingTool.entries.firstOrNull { it.name == raw }
@@ -82,24 +86,24 @@ internal sealed interface HistoryPageTransition {
 }
 
 internal fun planHistoryPageTransition(
-    targetOp: CanvasOp,
+    targetGroup: UndoRedoHistory.PendingGroup,
     pages: List<Page>,
     currentPageId: PageId?,
-): HistoryPageTransition = when (targetOp) {
-    is CanvasOp.CreatePage -> pageBeforeRemovedPage(pages, targetOp.pageId)
-        ?.takeIf { it != currentPageId }
-        ?.let(HistoryPageTransition::SwitchBeforeMutation)
-        ?: HistoryPageTransition.Stay
+): HistoryPageTransition = when {
+    targetGroup.ops.any { it.revertedOp is CanvasOp.RemovePage } ->
+        HistoryPageTransition.ShowAfterMutation(targetGroup.pageId)
 
-    is CanvasOp.RemovePage -> HistoryPageTransition.ShowAfterMutation(targetOp.pageId)
+    targetGroup.ops.any { it.revertedOp is CanvasOp.CreatePage } ->
+        pageBeforeRemovedPage(pages, targetGroup.pageId)
+            ?.takeIf { it != currentPageId }
+            ?.let(HistoryPageTransition::SwitchBeforeMutation)
+            ?: HistoryPageTransition.Stay
 
-    is CanvasOp.AddElement,
-    is CanvasOp.RemoveElement,
-    is CanvasOp.UpdateElement,
-    -> targetOp.pageId
-        .takeIf { it != currentPageId && pages.any { page -> page.id == it } }
-        ?.let(HistoryPageTransition::SwitchBeforeMutation)
-        ?: HistoryPageTransition.Stay
+    else ->
+        targetGroup.pageId
+            .takeIf { it != currentPageId && pages.any { page -> page.id == it } }
+            ?.let(HistoryPageTransition::SwitchBeforeMutation)
+            ?: HistoryPageTransition.Stay
 }
 
 internal fun resolvePageIdForBoard(board: Board, savedPageId: PageId?, persisted: SessionSettings): PageId {
@@ -121,11 +125,16 @@ internal fun pageBeforeRemovedPage(pages: List<Page>, removedPageId: PageId): Pa
     }
 }
 
+@Suppress("LongParameterList") // Projects immutable BoardUiState from VM snapshot and transient flags.
 internal fun projectBoardUiState(
     snapshot: UndoRedoHistory.Snapshot?,
     selectedPageId: PageId?,
     settings: SessionSettings,
     isReady: Boolean,
+    isWritingGroup: Boolean = false,
+    showStylusOnlyHint: Boolean = false,
+    deletedPageNumber: Int? = null,
+    isCorrupt: Boolean = false,
 ): BoardUiState {
     val pages = snapshot?.board?.pages.orEmpty()
     val resolvedIndex = when {
@@ -133,6 +142,7 @@ internal fun projectBoardUiState(
         selectedPageId == null -> 0
         else -> pages.indexOfFirst { it.id == selectedPageId }.let { index -> if (index >= 0) index else 0 }
     }
+    val canMutate = !isWritingGroup && !isCorrupt
     return BoardUiState(
         boardId = snapshot?.board?.id ?: settings.lastBoardId,
         pages = pages,
@@ -142,8 +152,14 @@ internal fun projectBoardUiState(
         lastInkingTool = settings.lastInkingTool,
         penColor = settings.penColor,
         highlighterColor = settings.highlighterColor,
-        canUndo = snapshot?.canUndo ?: false,
-        canRedo = snapshot?.canRedo ?: false,
+        canUndo = canMutate && (snapshot?.canUndo ?: false),
+        canRedo = canMutate && (snapshot?.canRedo ?: false),
         isReady = isReady,
+        canDeletePage = isReady && canMutate && pages.size > 1,
+        isWritingGroup = isWritingGroup,
+        stylusOnly = settings.stylusOnly,
+        showStylusOnlyHint = showStylusOnlyHint,
+        deletedPageNumber = deletedPageNumber,
+        isCorrupt = isCorrupt,
     )
 }

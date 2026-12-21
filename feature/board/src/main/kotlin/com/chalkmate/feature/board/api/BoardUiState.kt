@@ -10,7 +10,7 @@ import com.chalkmate.core.model.Element
 import com.chalkmate.core.model.Page
 
 /**
- * Immutable UI state exposed by [BoardViewModel] for the board screen (`S1-17`).
+ * Immutable UI state exposed by [BoardViewModel] for the board screen (`S1-17`, `S2-11`).
  */
 @Immutable
 data class BoardUiState(
@@ -25,6 +25,12 @@ data class BoardUiState(
     val canUndo: Boolean = false,
     val canRedo: Boolean = false,
     val isReady: Boolean = false,
+    val canDeletePage: Boolean = false,
+    val isWritingGroup: Boolean = false,
+    val stylusOnly: Boolean = false,
+    val showStylusOnlyHint: Boolean = false,
+    val deletedPageNumber: Int? = null,
+    val isCorrupt: Boolean = false,
 ) {
     init {
         require(lastInkingTool != DrawingTool.ERASER) {
