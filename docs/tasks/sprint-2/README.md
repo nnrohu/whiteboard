@@ -100,10 +100,22 @@ section.
 
 ## Sprint 2 closeout status
 
-- **Merged on `main` (`6775463`):** `S2-01` through `S2-16` and `S2-18` (PRs `#65`–`#82`).
-- **`S2-17`:** TalkBack / accessibility tree check recorded on `SM-M526B` (Android 13 / API 33); physical active-stylus palm check (`#63`) remains deferred until a borrowed stylus tablet is available (does not block closing Sprint 2, per Open Question 1). See [S2-17 results](S2-17-stylus-palm-check-talkback-new.md#results).
-- **`S2-16` open-board benchmark (`SM-M526B`):** Cold-open 1,000-stroke median TTFD improved from `3,015.3 ms` (`S2-05`) to `2,236.5 ms` (`-778.8 ms` / `-25.8%`, PR `#81`), missing the `< 1,000 ms` target by `1,236.5 ms`.
-- **Follow-up issues:** `#83` (`A1` tokens/icons), `#84` (`A9` `BenchmarkSeedProvider` permission), `#85` (`A7` `StartupBenchmark` `Fully drawn` wait + `iter006`).
+- **Merged on `main` (`1ee5d1a`):** `S2-01` to `S2-18` (PRs `#65`–`#82`), the docs and TalkBack record (`#86`), and two follow-up performance PRs: parallel op log decoding (`#87`, `S2-08`) and parallel stroke building plus the on-disk page cache (`#88`, `S2-18`). `S2-05` was a profile report with no code; its numbers are in [S2-18](S2-18-ink-off-thread-stroke-build-and-dry-cache.md#why-added-s2-05-profile).
+- **`S2-17`:** TalkBack and accessibility tree check recorded on `SM-M526B` (Android 13 / API 33). The physical active-stylus palm check (`#63`) waits for a borrowed stylus tablet and does not block closing Sprint 2 (open question 1). See [S2-17 results](S2-17-stylus-palm-check-talkback-new.md#results).
+- **`S2-16` open-board time, 1,000 strokes, `SM-M526B`** (time to fully drawn, `< 1,000 ms` target, `O6`):
+
+  | Build | First open (no page image on disk) | Reopen (page image on disk) | Source |
+  | --- | --- | --- | --- |
+  | Before Sprint 2 (`S2-05`) | 3,015.3 ms median, n=5 | n/a | Macrobenchmark traces, PR #57 |
+  | `S2-08` + `S2-18` | 2,236.5 ms median, n=10 | n/a | `Fully drawn` log lines, PR #81 |
+  | `#87` + `#88` | **821 ms, n=1** | **685 ms median, n=9** (649–781 ms) | `Fully drawn` log lines, [PR #88 comment](https://github.com/nnrohu/whiteboard/pull/88) |
+
+  Both cases are under 1 s in these runs. The target counts as met once `#85` records `timeToFullDisplayMs` natively in Macrobenchmark, over 10 cold starts each for the first-open and reopen cases. Until then the numbers above come from the platform's `Fully drawn` log lines, and the first-open case has one sample.
+- **Follow-up issues:**
+  - `#85` (`A7`): `StartupBenchmark` waits for `Fully drawn`, and adds a no-page-cache variant. This is the open part of `O5`.
+  - `#83` (`A1`): shared tokens and icons.
+  - `#84` (`A9`): `BenchmarkSeedProvider` permission.
+  - **To open (`A9`):** review the on-disk page cache from `#88` (board pictures at rest in `cacheDir/dry_pages/`).
 
 ## Carried over from sprint 1
 
