@@ -20,11 +20,12 @@ as in sprint 1.
 | 3. Core logic and storage | [S2-09](S2-09-stylus-only-setting-settings-read.md): data: stylus-only setting, settings read errors and undecodable rows | A6 Data and sync | S2-03 |
 | 4. Use cases, surface and state | [S2-10](S2-10-use-cases-write-groups-delete.md): domain: use cases write groups and delete pages | A0 Architect | S2-03, S2-06 |
 | 4. Use cases, surface and state | [S2-11](S2-11-viewmodel-delete-page-group-undo.md): board: ViewModel for delete page, group undo and stylus only | A2 Canvas and ink | S2-09, S2-10 |
+| 4. Use cases, surface and state | [S2-18](S2-18-ink-off-thread-stroke-build-and-dry-cache.md): ink: off-thread stroke build and dry-layer cache | A2 Canvas and ink | S2-05, S2-07 |
 | 5. Screen, wiring and verification | [S2-12](S2-12-screen-controls-announcements-tokens.md): board: screen controls, announcements and tokens | A2 Canvas and ink | S2-07, S2-11 |
 | 5. Screen, wiring and verification | [S2-13](S2-13-wire-stylus-only-fully-drawn.md): app: wire stylus only, fully drawn and the benchmark build | A0 Architect | S2-07, S2-12 |
 | 5. Screen, wiring and verification | [S2-14](S2-14-validate-grouped-ops-app-writes.md): contracts: validate grouped ops the app writes | A0 Architect | S2-10 |
 | 5. Screen, wiring and verification | [S2-15](S2-15-end-to-end-group-undo.md): tests: end-to-end group undo, page delete and stylus only | A7 QA | S2-13 |
-| 5. Screen, wiring and verification | [S2-16](S2-16-board-open-under-1-second.md): benchmarks: board open under 1 second | A7 QA | S2-08, S2-13 |
+| 5. Screen, wiring and verification | [S2-16](S2-16-board-open-under-1-second.md): benchmarks: board open under 1 second | A7 QA | S2-08, S2-13, S2-18 |
 | 5. Screen, wiring and verification | [S2-17](S2-17-stylus-palm-check-talkback-new.md): manual: stylus palm check and TalkBack for the new controls | A7 QA | S2-15 |
 
 ## Spec coverage
@@ -60,8 +61,8 @@ section.
 | O2 | [Op log read once per open; writes and observeOps no longer re-read or re-decode the log](../../specs/board-essentials-v2.md#opening-a-board-in-under-1-second) | [S2-04](S2-04-fakes-fixture-logs-groups-page.md), [S2-08](S2-08-read-op-log-once-keep.md), [S2-10](S2-10-use-cases-write-groups-delete.md) |
 | O3 | [Any cache can be rebuilt from the op log; deleting it gives the same board and history](../../specs/board-essentials-v2.md#opening-a-board-in-under-1-second) | [S2-08](S2-08-read-op-log-once-keep.md) |
 | O4 | [Fully drawn reported only after Ink has drawn the current page's strokes](../../specs/board-essentials-v2.md#opening-a-board-in-under-1-second) | [S2-07](S2-07-stylus-only-pointer-filter-drawn.md), [S2-12](S2-12-screen-controls-announcements-tokens.md), [S2-13](S2-13-wire-stylus-only-fully-drawn.md) |
-| O5 | [Open-board Macrobenchmark on the 1,000-stroke fixture reports time to full display](../../specs/board-essentials-v2.md#opening-a-board-in-under-1-second) | [S2-16](S2-16-board-open-under-1-second.md) |
-| O6 | [Target: under 1 s, median of 10 cold starts, on the SM-M526B; a miss is reported with the profile](../../specs/board-essentials-v2.md#opening-a-board-in-under-1-second) | [S2-16](S2-16-board-open-under-1-second.md) |
+| O5 | [Open-board Macrobenchmark on the 1,000-stroke fixture reports time to full display](../../specs/board-essentials-v2.md#opening-a-board-in-under-1-second) | [S2-16](S2-16-board-open-under-1-second.md), [S2-18](S2-18-ink-off-thread-stroke-build-and-dry-cache.md) |
+| O6 | [Target: under 1 s, median of 10 cold starts, on the SM-M526B; a miss is reported with the profile](../../specs/board-essentials-v2.md#opening-a-board-in-under-1-second) | [S2-16](S2-16-board-open-under-1-second.md), [S2-18](S2-18-ink-off-thread-stroke-build-and-dry-cache.md) |
 | SO1 | [Setting off by default, saved with the session settings, survives restart, rotation, theme change](../../specs/board-essentials-v2.md#stylus-only) | [S2-03](S2-03-interfaces-stylus-only-page-delete.md), [S2-09](S2-09-stylus-only-setting-settings-read.md), [S2-11](S2-11-viewmodel-delete-page-group-undo.md), [S2-15](S2-15-end-to-end-group-undo.md) |
 | SO2 | [When on, only stylus (including the eraser end) or mouse draws or erases; fingers do nothing on the page](../../specs/board-essentials-v2.md#stylus-only) | [S2-07](S2-07-stylus-only-pointer-filter-drawn.md) |
 | SO3 | [When off, behaviour is exactly as in sprint 1](../../specs/board-essentials-v2.md#stylus-only) | [S2-07](S2-07-stylus-only-pointer-filter-drawn.md) |

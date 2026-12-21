@@ -12,7 +12,7 @@ A7 QA
 - Design: [docs/design/](../../design/README.md), reference only; the spec wins
 
 ## Depends on
-[S2-08](S2-08-read-op-log-once-keep.md), [S2-13](S2-13-wire-stylus-only-fully-drawn.md)
+[S2-08](S2-08-read-op-log-once-keep.md), [S2-13](S2-13-wire-stylus-only-fully-drawn.md), [S2-18](S2-18-ink-off-thread-stroke-build-and-dry-cache.md)
 
 ## Paths
 - `benchmarks/`
@@ -26,7 +26,7 @@ A7 QA
 None
 
 ## Acceptance criteria
-- [ ] Results on the SM-M526B in the PR, before and after S2-08, with the S2-05 profile
+- [ ] Results on the SM-M526B in the PR, before and after S2-08 and S2-18, with the S2-05 profile
 - [ ] A miss is reported in the sprint review, not hidden
 
 ## Definition of done
