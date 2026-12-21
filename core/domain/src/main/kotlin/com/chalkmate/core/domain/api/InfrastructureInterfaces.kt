@@ -2,6 +2,7 @@ package com.chalkmate.core.domain.api
 
 import com.chalkmate.core.model.BoardId
 import com.chalkmate.core.model.ElementId
+import com.chalkmate.core.model.GroupId
 import com.chalkmate.core.model.OpId
 import com.chalkmate.core.model.PageId
 import com.chalkmate.core.model.RunId
@@ -17,6 +18,14 @@ import kotlinx.coroutines.CoroutineDispatcher
 interface IdGenerator {
     /** Returns a new sortable ULID [OpId]. */
     fun nextOpId(): OpId
+
+    /**
+     * Returns a new sortable ULID [GroupId] shared by ops of one multi-op gesture (`G2`, ADR 0008).
+     *
+     * Defaults to wrapping [nextOpId] so existing implementations keep compiling; implementations
+     * backed by `UlidGenerator` should override this to call `nextGroupId()` directly.
+     */
+    fun nextGroupId(): GroupId = GroupId(nextOpId().value)
 
     /** Returns a new [BoardId] (`b_<ulid>`). */
     fun nextBoardId(): BoardId

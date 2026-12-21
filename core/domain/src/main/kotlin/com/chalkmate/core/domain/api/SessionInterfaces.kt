@@ -25,8 +25,8 @@ enum class DrawingTool {
 }
 
 /**
- * Persisted UI session state: active board/page, selected tool, last active inking tool, and
- * remembered [ColorToken] per inking tool.
+ * Persisted UI session state: active board/page, selected tool, last active inking tool,
+ * remembered [ColorToken] per inking tool, and whether input is restricted to stylus/mouse (`SO1`).
  */
 data class SessionSettings(
     val lastBoardId: BoardId? = null,
@@ -35,6 +35,8 @@ data class SessionSettings(
     val lastInkingTool: DrawingTool = DrawingTool.PEN,
     val penColor: ColorToken = DEFAULT_PEN_COLOR,
     val highlighterColor: ColorToken = DEFAULT_HIGHLIGHTER_COLOR,
+    /** When `true`, finger and unknown-tool touches on the page are ignored (`SO1`, `SO2`). */
+    val stylusOnly: Boolean = false,
 ) {
     init {
         require(lastInkingTool != DrawingTool.ERASER) {
@@ -77,6 +79,9 @@ data class SessionSettings(
     /** Records the most recently viewed [boardId] and [pageId]. */
     fun withLastLocation(boardId: BoardId, pageId: PageId): SessionSettings =
         copy(lastBoardId = boardId, lastPageId = pageId)
+
+    /** Enables or disables stylus-and-mouse-only input on the drawing page (`SO1`). */
+    fun withStylusOnly(enabled: Boolean): SessionSettings = copy(stylusOnly = enabled)
 
     companion object {
         val DEFAULT_PEN_COLOR: ColorToken = ColorToken("ink.default")
