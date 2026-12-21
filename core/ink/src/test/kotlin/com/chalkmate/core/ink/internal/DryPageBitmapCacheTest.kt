@@ -148,6 +148,26 @@ class DryPageBitmapCacheTest {
         assertFalse(hasSamePrefix(largePage, largePage.dropLast(1)))
     }
 
+    @Test
+    fun `parallel build chunk ranges stay sequential below threshold and partition deterministically above it`() {
+        assertEquals(listOf(0 until 63), computeBuildChunkRanges(strokeCount = 63, availableProcessors = 8))
+
+        val ranges8 = computeBuildChunkRanges(strokeCount = 1_000, availableProcessors = 8)
+        assertEquals(8, ranges8.size)
+        assertEquals((0 until 1_000).toList(), ranges8.flatten())
+
+        val rangesUneven = computeBuildChunkRanges(strokeCount = PARALLEL_BUILD_THRESHOLD + 3, availableProcessors = 16)
+        assertEquals(MAX_BUILD_CHUNKS, rangesUneven.size)
+        assertEquals((0 until PARALLEL_BUILD_THRESHOLD + 3).toList(), rangesUneven.flatten())
+        assertTrue(rangesUneven.all { !it.isEmpty() })
+
+        // Single-core devices still split into 2 chunks at/above threshold as bounded by coerceIn(2, MAX_BUILD_CHUNKS).
+        val rangesSingleCore = computeBuildChunkRanges(strokeCount = PARALLEL_BUILD_THRESHOLD, availableProcessors = 1)
+        assertEquals(2, rangesSingleCore.size)
+        assertEquals((0 until PARALLEL_BUILD_THRESHOLD).toList(), rangesSingleCore.flatten())
+        assertTrue(computeBuildChunkRanges(strokeCount = 0, availableProcessors = 8).isEmpty())
+    }
+
     private fun stroke(id: String): Element.Stroke = Element.Stroke(
         id = ElementId(id),
         bounds = Bounds(0.0, 0.0, 10.0, 10.0),
