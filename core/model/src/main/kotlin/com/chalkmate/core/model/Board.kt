@@ -3,9 +3,9 @@ package com.chalkmate.core.model
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
-/** A teacher's whiteboard document consisting of an ordered list of [Page]s. */
+/** A teacher's whiteboard document consisting of an ordered list of [Page]s and optional [title]. */
 @Serializable
-data class Board(val id: BoardId, val pages: List<Page> = emptyList()) {
+data class Board(val id: BoardId, val pages: List<Page> = emptyList(), val title: String? = null) {
     init {
         require(pages.distinctBy { it.id }.size == pages.size) { "Duplicate page ids on board $id" }
     }

@@ -15,6 +15,7 @@ object BoardReducer {
      */
     class Session(val boardId: BoardId) {
         private val seenOpIds = hashSetOf<OpId>()
+        private var title: String? = null
         private val pageOrder = mutableListOf<PageId>()
         private val activePageMeta = hashMapOf<PageId, Pair<PageBackground, String?>>()
         private val elementsByPage = hashMapOf<PageId, LinkedHashMap<ElementId, Element?>>()
@@ -33,6 +34,7 @@ object BoardReducer {
                 is CanvasOp.AddElement -> applyAddElement(op)
                 is CanvasOp.RemoveElement -> applyRemoveElement(op)
                 is CanvasOp.UpdateElement -> applyUpdateElement(op)
+                is CanvasOp.SetBoardTitle -> title = op.title
             }
             seenOpIds.add(op.opId)
         }
@@ -63,10 +65,11 @@ object BoardReducer {
         fun snapshot(): Board = Board(
             id = boardId,
             pages = pageOrder.map { pageId ->
-                val (background, title) = activePageMeta.getValue(pageId)
+                val (background, pageTitle) = activePageMeta.getValue(pageId)
                 val activeElements = elementsByPage.getValue(pageId).values.filterNotNull()
-                Page(id = pageId, background = background, title = title, elements = activeElements)
+                Page(id = pageId, background = background, title = pageTitle, elements = activeElements)
             },
+            title = title,
         )
 
         private fun applyCreatePage(op: CanvasOp.CreatePage) {

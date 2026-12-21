@@ -60,7 +60,10 @@ object UndoRedoHistory {
         val groupId: GroupId? get() = ops.first().revertedOp.groupId
         val size: Int get() = ops.size
         val boardId: BoardId get() = ops.first().revertedOp.boardId
-        val pageId: PageId get() = ops.first().revertedOp.pageId
+        val pageId: PageId
+            get() = requireNotNull(ops.first().revertedOp.pageId) {
+                "PendingGroup op ${ops.first().revertedOp.opId.value} is missing pageId"
+            }
         val author: Author get() = ops.first().revertedOp.author
         val topOp: PendingOp get() = ops.last()
 
@@ -121,6 +124,17 @@ object UndoRedoHistory {
          */
         fun apply(op: CanvasOp) {
             require(op.boardId == boardId) { "Expected op for board ${boardId.value}, got ${op.boardId.value}" }
+            when (op) {
+                is CanvasOp.SetBoardTitle -> {
+                    flushPendingGroup()
+                    boardSession.apply(op)
+                }
+
+                else -> applyPageOp(op)
+            }
+        }
+
+        private fun applyPageOp(op: CanvasOp) {
             val groupId = op.groupId
             if (groupId == null) {
                 flushPendingGroup()
@@ -221,7 +235,9 @@ object UndoRedoHistory {
             boardSession = boardSession,
             seenPageIds = seenPageIds,
             seenElementIds = seenElementIds,
-            pageId = group.first().pageId,
+            pageId = requireNotNull(group.first().pageId) {
+                "Board-level op ${group.first().opId.value} cannot enter page group staging"
+            },
             requireFreshIds = requireFreshIds,
             computeInverses = computeInverses,
         ).stage(group)
@@ -245,8 +261,14 @@ private fun requireSameGroupHeader(first: CanvasOp, op: CanvasOp) {
     require(op.boardId == first.boardId) {
         "Group $gid spans multiple boards (${first.boardId.value}, ${op.boardId.value}) (ADR 0008)"
     }
-    require(op.pageId == first.pageId) {
-        "Group $gid spans multiple pages (${first.pageId.value}, ${op.pageId.value}) (ADR 0008, G8)"
+    val firstPageId = requireNotNull(first.pageId) {
+        "Board-level op ${first.opId.value} cannot start a group (ADR 0009)"
+    }
+    val opPageId = requireNotNull(op.pageId) {
+        "Board-level op ${op.opId.value} cannot join group $gid (ADR 0009)"
+    }
+    require(opPageId == firstPageId) {
+        "Group $gid spans multiple pages (${firstPageId.value}, ${opPageId.value}) (ADR 0008, G8)"
     }
     require(op.author == first.author) {
         "Group $gid mixes authors (${first.author}, ${op.author}) (ADR 0008)"
@@ -346,6 +368,7 @@ private class GroupStager(
                 is CanvasOp.AddElement -> stageAddElement(op)
                 is CanvasOp.RemoveElement -> stageRemoveElement(op)
                 is CanvasOp.UpdateElement -> stageUpdateElement(op)
+                is CanvasOp.SetBoardTitle -> error("Board-level op ${op.opId.value} cannot enter page group staging")
             }
             if (computeInverses) inverses.add(requireNotNull(inverse))
         }
