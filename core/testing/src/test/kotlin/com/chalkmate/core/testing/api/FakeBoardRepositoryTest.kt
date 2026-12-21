@@ -12,12 +12,14 @@ import com.chalkmate.core.model.ColorToken
 import com.chalkmate.core.model.Element
 import com.chalkmate.core.model.ElementChanges
 import com.chalkmate.core.model.ElementId
+import com.chalkmate.core.model.GroupId
 import com.chalkmate.core.model.OpId
 import com.chalkmate.core.model.PageBackground
 import com.chalkmate.core.model.PageId
 import com.chalkmate.core.model.PageSpec
 import com.chalkmate.core.model.StrokePoint
 import com.chalkmate.core.model.SystemReason
+import com.chalkmate.core.model.UndoRedoHistory
 import com.chalkmate.core.model.UserId
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
@@ -141,6 +143,73 @@ class FakeBoardRepositoryTest {
         val validErase = CanvasOp.RemoveElement(opId(3), boardId, page1, teacher, strokeA.id, timestamp)
         assertFailsWith<InvalidCanvasOpException> { repo.appendAll(listOf(validErase, rejected.first())) }
         assertEquals(2, repo.getOps(boardId).size)
+    }
+
+    @Test
+    fun `failNextAppendAfter rolls back entire group atomically after staging first op`() = runTest {
+        var validatedCount = 0
+        val repo = FakeBoardRepository(
+            validator = { existing, op ->
+                validatedCount += 1
+                if (existing.isNotEmpty()) {
+                    UndoRedoHistory.validateAppend(op.boardId, existing, op)
+                }
+            },
+        )
+        val createPage1 = createPageOp(1, page1, 0, system)
+        repo.append(createPage1)
+        val sA = stroke(ElementId("e_a"), "ink.default")
+        val sB = stroke(ElementId("e_b"), "ink.blue")
+        val sC = stroke(ElementId("e_c"), "ink.red")
+        val groupId = GroupId("01J9ZQ4X7M2K8B3N5P6R7S8T9G")
+        val batch = listOf(
+            addOp(2, sA).copy(groupId = groupId, schemaVersion = CanvasOp.SCHEMA_VERSION_1_1),
+            addOp(3, sB).copy(groupId = groupId, schemaVersion = CanvasOp.SCHEMA_VERSION_1_1),
+            addOp(4, sC).copy(groupId = groupId, schemaVersion = CanvasOp.SCHEMA_VERSION_1_1),
+        )
+
+        validatedCount = 0
+        repo.failNextAppendAfter(opsProcessed = 1, error = IllegalStateException("process killed"))
+        assertFailsWith<IllegalStateException> { repo.appendAll(batch) }
+        assertEquals(1, validatedCount)
+        assertEquals(listOf(createPage1), repo.getOps(boardId))
+
+        // Failure is one-shot; retrying commits the entire group.
+        repo.appendAll(batch)
+        assertEquals(4, repo.getOps(boardId).size)
+    }
+
+    @Test
+    fun `counts full reads separately from writes and supports reset`() = runTest {
+        val repo = FakeBoardRepository()
+        val createPage1 = createPageOp(1, page1, 0, system)
+        repo.seedOps(listOf(createPage1))
+        assertEquals(0, repo.fullReadCount)
+        assertEquals(0, repo.writeCount)
+
+        // One open read followed by 100 writes keeps fullReadCount at 1.
+        assertEquals(listOf(createPage1), repo.getOps(boardId))
+        repeat(100) { index ->
+            val id = ElementId("e_$index")
+            val opId = OpId("01J9ZQ4X7M2K8B3N5P6R7S${index.toString().padStart(4, '0')}")
+            repo.append(
+                CanvasOp.AddElement(opId, boardId, page1, teacher, stroke(id, "ink.default"), timestamp),
+            )
+        }
+        assertEquals(1, repo.fullReadCount)
+        assertEquals(100, repo.writeCount)
+
+        repo.getBoard(boardId)
+        assertEquals(2, repo.fullReadCount)
+
+        repo.observeOps(boardId).first()
+        assertEquals(3, repo.fullReadCount)
+        assertEquals(1, repo.observeEmissionCount)
+
+        repo.resetReadCounts()
+        assertEquals(0, repo.fullReadCount)
+        assertEquals(0, repo.observeEmissionCount)
+        assertEquals(0, repo.writeCount)
     }
 
     @Test

@@ -43,4 +43,23 @@ class FakeSessionSettingsRepositoryTest {
         assertEquals(SessionSettings(), repo.observeSettings().first())
         assertEquals(0, repo.updateCount)
     }
+
+    @Test
+    fun `persists stylusOnly across updates, observers, failure rollback, and reset`() = runTest {
+        val repo = FakeSessionSettingsRepository()
+        assertEquals(false, repo.getSettings().stylusOnly)
+
+        repo.updateSettings { it.withStylusOnly(true) }
+        assertEquals(true, repo.getSettings().stylusOnly)
+        assertEquals(true, repo.observeSettings().first().stylusOnly)
+
+        repo.failNextUpdateWith(IllegalStateException("io error"))
+        assertFailsWith<IllegalStateException> {
+            repo.updateSettings { it.withStylusOnly(false) }
+        }
+        assertEquals(true, repo.getSettings().stylusOnly)
+
+        repo.reset()
+        assertEquals(false, repo.observeSettings().first().stylusOnly)
+    }
 }
