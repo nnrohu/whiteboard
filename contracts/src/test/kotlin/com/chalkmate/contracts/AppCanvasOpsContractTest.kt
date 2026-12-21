@@ -2,17 +2,20 @@ package com.chalkmate.contracts
 
 import com.chalkmate.core.domain.api.AddPageUseCase
 import com.chalkmate.core.domain.api.AddStrokeUseCase
+import com.chalkmate.core.domain.api.DeletePageUseCase
 import com.chalkmate.core.domain.api.EraseStrokesUseCase
 import com.chalkmate.core.domain.api.OpenOrCreateBoardUseCase
 import com.chalkmate.core.domain.api.RedoUseCase
 import com.chalkmate.core.domain.api.UndoUseCase
 import com.chalkmate.core.model.Author
+import com.chalkmate.core.model.BoardId
 import com.chalkmate.core.model.Brush
 import com.chalkmate.core.model.BrushFamily
 import com.chalkmate.core.model.CanvasOp
 import com.chalkmate.core.model.CanvasOpJson
 import com.chalkmate.core.model.ColorToken
 import com.chalkmate.core.model.Element
+import com.chalkmate.core.model.GroupId
 import com.chalkmate.core.model.Page
 import com.chalkmate.core.model.PageBackground
 import com.chalkmate.core.model.StrokePoint
@@ -38,15 +41,18 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 
 /**
  * Contract tests validating every [CanvasOp] the app writes against `contracts/canvas-ops.schema.json`
- * (`S1-11`, `docs/specs/board-core.md` S6):
+ * (`S1-11`, `docs/specs/board-core.md` S6; `S2-14`, `docs/specs/board-essentials-v2.md` G10, ADR 0008):
  * - all seven S1-16 use-case op shapes (first page, stroke, erase, undo, redo, add page, inverse `remove_page`),
  * - every S1-08 fixture board in [FixtureBoards.allNamed],
- * - S1-14-shaped strokes built with [StrokeSplitter] and the S1-14 brush constants (pen, highlighter, >10,000 split).
+ * - S1-14-shaped strokes built with [StrokeSplitter] and the S1-14 brush constants (pen, highlighter, >10,000 split),
+ * - Sprint 2 grouped erase, split stroke, empty and non-empty page delete, and grouped undo/redo,
+ * - every Sprint 2 group fixture board in [FixtureBoards.allGroupNamed] including the mixed 1.0/1.1 board.
  */
 class AppCanvasOpsContractTest {
     private val schemaFile = File("canvas-ops.schema.json").takeIf { it.isFile }
@@ -209,9 +215,165 @@ class AppCanvasOpsContractTest {
         h.advanceClock()
         val splitOps = h.addStroke(board.id, page0, splitParts)
         assertEquals(splitParts.size, splitOps.size)
+        val splitGroupId = assertSharedGroupId(splitOps, "s1-14-split")
         splitOps.forEachIndexed { index, op ->
             validateOp(op, "s1-14-split-part[$index]")
         }
+
+        h.advanceClock()
+        val undoOps = h.undoGroup(board.id)
+        assertEquals(splitOps.size, undoOps.size)
+        assertEquals(splitOps.asReversed().map { it.opId }, undoOps.map { it.revertsOpId })
+        val undoRemoves = undoOps.map { assertIs<CanvasOp.RemoveElement>(it) }
+        assertEquals(splitOps.asReversed().map { it.element.id }, undoRemoves.map { it.elementId })
+        val undoGroupId = assertSharedGroupId(undoOps, "s1-14-split-undo")
+        undoOps.forEachIndexed { index, op ->
+            validateOp(op, "s1-14-split-undo[$index]")
+        }
+
+        h.advanceClock()
+        val redoOps = h.redoGroup(board.id)
+        assertEquals(splitOps.size, redoOps.size)
+        assertEquals(undoOps.asReversed().map { it.opId }, redoOps.map { it.revertsOpId })
+        val redoAdds = redoOps.map { assertIs<CanvasOp.AddElement>(it) }
+        assertEquals(splitOps.map { it.element.id }, redoAdds.map { it.element.id })
+        val redoGroupId = assertSharedGroupId(redoOps, "s1-14-split-redo")
+        redoOps.forEachIndexed { index, op ->
+            validateOp(op, "s1-14-split-redo[$index]")
+        }
+
+        assertEquals(GROUP_TRIPLET_COUNT, setOf(splitGroupId, undoGroupId, redoGroupId).size)
+    }
+
+    @Test
+    fun `grouped erase and single erase with undo and redo validate against the schema`() = runTest {
+        val h = Harness(testScheduler)
+        val board = h.openOrCreate()
+        val page0 = board.pages.single().id
+        val strokes = List(GROUPED_ERASE_STROKE_COUNT) {
+            h.advanceClock()
+            h.addStroke(board.id, page0, h.penStroke()).element
+        }
+
+        h.advanceClock()
+        val eraseOps = h.eraseStrokes(board.id, page0, strokes.map { it.id })
+        assertEquals(GROUPED_ERASE_STROKE_COUNT, eraseOps.size)
+        assertEquals(strokes.map { it.id }, eraseOps.map { it.elementId })
+        val eraseGroupId = assertSharedGroupId(eraseOps, "grouped-erase")
+        eraseOps.forEachIndexed { index, op -> validateOp(op, "grouped-erase[$index]") }
+
+        h.advanceClock()
+        val undoOps = h.undoGroup(board.id)
+        assertEquals(GROUPED_ERASE_STROKE_COUNT, undoOps.size)
+        assertEquals(eraseOps.asReversed().map { it.opId }, undoOps.map { it.revertsOpId })
+        val undoAdds = undoOps.map { assertIs<CanvasOp.AddElement>(it) }
+        assertEquals(strokes.asReversed().map { it.id }, undoAdds.map { it.element.id })
+        val undoGroupId = assertSharedGroupId(undoOps, "grouped-erase-undo")
+        undoOps.forEachIndexed { index, op -> validateOp(op, "grouped-erase-undo[$index]") }
+
+        h.advanceClock()
+        val redoOps = h.redoGroup(board.id)
+        assertEquals(GROUPED_ERASE_STROKE_COUNT, redoOps.size)
+        assertEquals(undoOps.asReversed().map { it.opId }, redoOps.map { it.revertsOpId })
+        val redoRemoves = redoOps.map { assertIs<CanvasOp.RemoveElement>(it) }
+        assertEquals(strokes.map { it.id }, redoRemoves.map { it.elementId })
+        val redoGroupId = assertSharedGroupId(redoOps, "grouped-erase-redo")
+        redoOps.forEachIndexed { index, op -> validateOp(op, "grouped-erase-redo[$index]") }
+        assertEquals(GROUP_TRIPLET_COUNT, setOf(eraseGroupId, undoGroupId, redoGroupId).size)
+
+        h.advanceClock()
+        val singleStrokeOp = h.addStroke(board.id, page0, h.penStroke())
+        assertUngroupedV10(singleStrokeOp, "single-stroke")
+        validateOp(singleStrokeOp, "single-stroke")
+
+        h.advanceClock()
+        val singleErase = h.eraseStrokes(board.id, page0, singleStrokeOp.element.id)
+        assertUngroupedV10(singleErase, "single-erase")
+        validateOp(singleErase, "single-erase")
+
+        h.advanceClock()
+        val singleUndo = assertIs<CanvasOp.AddElement>(h.undoGroup(board.id).single())
+        assertEquals(singleErase.opId, singleUndo.revertsOpId)
+        assertUngroupedV10(singleUndo, "single-erase-undo")
+        validateOp(singleUndo, "single-erase-undo")
+
+        h.advanceClock()
+        val singleRedo = assertIs<CanvasOp.RemoveElement>(h.redoGroup(board.id).single())
+        assertEquals(singleUndo.opId, singleRedo.revertsOpId)
+        assertUngroupedV10(singleRedo, "single-erase-redo")
+        validateOp(singleRedo, "single-erase-redo")
+    }
+
+    @Test
+    fun `empty page delete with undo and redo validates against the schema`() = runTest {
+        val h = Harness(testScheduler)
+        val board = h.openOrCreate()
+        val page0 = board.pages.single().id
+        h.advanceClock()
+        val addedPage = h.addPage(board.id, afterPageId = page0)
+
+        h.advanceClock()
+        val deleteOp = assertIs<CanvasOp.RemovePage>(h.deletePage(board.id, addedPage.pageId).single())
+        assertEquals(addedPage.pageId, deleteOp.pageId)
+        assertUngroupedV10(deleteOp, "empty-page-delete")
+        validateOp(deleteOp, "empty-page-delete")
+
+        h.advanceClock()
+        val undoOp = assertIs<CanvasOp.CreatePage>(h.undoGroup(board.id).single())
+        assertEquals(deleteOp.opId, undoOp.revertsOpId)
+        assertEquals(addedPage.pageId, undoOp.pageId)
+        assertUngroupedV10(undoOp, "empty-page-delete-undo")
+        validateOp(undoOp, "empty-page-delete-undo")
+
+        h.advanceClock()
+        val redoOp = assertIs<CanvasOp.RemovePage>(h.redoGroup(board.id).single())
+        assertEquals(undoOp.opId, redoOp.revertsOpId)
+        assertEquals(addedPage.pageId, redoOp.pageId)
+        assertUngroupedV10(redoOp, "empty-page-delete-redo")
+        validateOp(redoOp, "empty-page-delete-redo")
+    }
+
+    @Test
+    fun `non-empty page delete with undo and redo validates against the schema`() = runTest {
+        val h = Harness(testScheduler)
+        val board = h.openOrCreate()
+        val page0 = board.pages.single().id
+        h.advanceClock()
+        val addedPage = h.addPage(board.id, afterPageId = page0, background = PageBackground.GRID)
+        val strokes = List(GROUPED_ERASE_STROKE_COUNT) {
+            h.advanceClock()
+            h.addStroke(board.id, addedPage.pageId, h.penStroke()).element
+        }
+
+        h.advanceClock()
+        val deleteOps = h.deletePage(board.id, addedPage.pageId)
+        assertEquals(GROUPED_PAGE_DELETE_OP_COUNT, deleteOps.size)
+        val deleteRemoves = deleteOps.dropLast(1).map { assertIs<CanvasOp.RemoveElement>(it) }
+        assertEquals(strokes.asReversed().map { it.id }, deleteRemoves.map { it.elementId })
+        assertEquals(addedPage.pageId, assertIs<CanvasOp.RemovePage>(deleteOps.last()).pageId)
+        val deleteGroupId = assertSharedGroupId(deleteOps, "delete-page")
+        deleteOps.forEachIndexed { index, op -> validateOp(op, "delete-page[$index]") }
+
+        h.advanceClock()
+        val undoOps = h.undoGroup(board.id)
+        assertEquals(GROUPED_PAGE_DELETE_OP_COUNT, undoOps.size)
+        assertEquals(deleteOps.asReversed().map { it.opId }, undoOps.map { it.revertsOpId })
+        assertEquals(addedPage.pageId, assertIs<CanvasOp.CreatePage>(undoOps.first()).pageId)
+        val undoAdds = undoOps.drop(1).map { assertIs<CanvasOp.AddElement>(it) }
+        assertEquals(strokes.map { it.id }, undoAdds.map { it.element.id })
+        val undoGroupId = assertSharedGroupId(undoOps, "delete-page-undo")
+        undoOps.forEachIndexed { index, op -> validateOp(op, "delete-page-undo[$index]") }
+
+        h.advanceClock()
+        val redoOps = h.redoGroup(board.id)
+        assertEquals(GROUPED_PAGE_DELETE_OP_COUNT, redoOps.size)
+        assertEquals(undoOps.asReversed().map { it.opId }, redoOps.map { it.revertsOpId })
+        val redoRemoves = redoOps.dropLast(1).map { assertIs<CanvasOp.RemoveElement>(it) }
+        assertEquals(strokes.asReversed().map { it.id }, redoRemoves.map { it.elementId })
+        assertEquals(addedPage.pageId, assertIs<CanvasOp.RemovePage>(redoOps.last()).pageId)
+        val redoGroupId = assertSharedGroupId(redoOps, "delete-page-redo")
+        redoOps.forEachIndexed { index, op -> validateOp(op, "delete-page-redo[$index]") }
+        assertEquals(GROUP_TRIPLET_COUNT, setOf(deleteGroupId, undoGroupId, redoGroupId).size)
     }
 
     @Test
@@ -233,7 +395,55 @@ class AppCanvasOpsContractTest {
             }
         }
 
-    private fun validateOp(op: CanvasOp, label: String) {
+    @Test
+    fun `fixture boards map includes all expected Sprint 2 group boards and mixed versions`() {
+        val groupBoards = FixtureBoards.allGroupNamed()
+        assertEquals(
+            setOf("grouped_erase", "split_stroke", "page_delete", MIXED_VERSION_BOARD_KEY),
+            groupBoards.keys,
+        )
+        val mixed = assertNotNull(groupBoards[MIXED_VERSION_BOARD_KEY])
+        assertTrue(
+            mixed.any { it.schemaVersion == CanvasOp.SCHEMA_VERSION_1_0 && it.groupId == null },
+            "Mixed fixture board must include 1.0 ungrouped ops",
+        )
+        assertTrue(
+            mixed.any { it.schemaVersion == CanvasOp.SCHEMA_VERSION_1_1 && it.groupId == null },
+            "Mixed fixture board must include a reader-valid 1.1 ungrouped op",
+        )
+        assertTrue(
+            mixed.any { it.schemaVersion == CanvasOp.SCHEMA_VERSION_1_1 && it.groupId != null },
+            "Mixed fixture board must include 1.1 grouped ops",
+        )
+    }
+
+    @TestFactory
+    fun `every Sprint 2 group fixture board op validates against the schema`(): List<DynamicTest> =
+        FixtureBoards.allGroupNamed().entries.map { (name, ops) ->
+            DynamicTest.dynamicTest(name) {
+                assertTrue(ops.isNotEmpty(), "Group fixture board '$name' must not be empty")
+                // mixed_version_board intentionally includes a reader-valid 1.1 op without groupId (ADR 0008).
+                val enforceLowestVersion = name != MIXED_VERSION_BOARD_KEY
+                ops.forEachIndexed { index, op ->
+                    validateOp(op, "$name[$index]", enforceLowestVersion = enforceLowestVersion)
+                }
+            }
+        }
+
+    private fun validateOp(op: CanvasOp, label: String, enforceLowestVersion: Boolean = true) {
+        if (op.groupId != null) {
+            assertEquals(
+                CanvasOp.SCHEMA_VERSION_1_1,
+                op.schemaVersion,
+                "$label with groupId must use schemaVersion 1.1",
+            )
+        } else if (enforceLowestVersion) {
+            assertEquals(
+                CanvasOp.SCHEMA_VERSION_1_0,
+                op.schemaVersion,
+                "$label without groupId must use schemaVersion 1.0",
+            )
+        }
         val json = CanvasOpJson.encodeOp(op)
         val errors = schema.validate(json, InputFormat.JSON) { context ->
             // Format keywords (date-time) only annotate by default in 2020-12; we want them enforced.
@@ -242,11 +452,6 @@ class AppCanvasOpsContractTest {
         assertTrue(errors.isEmpty(), "$label (${op::class.simpleName}) failed schema validation: $errors\n$json")
         assertEquals(op, CanvasOpJson.decodeOp(json), "$label failed CanvasOpJson round-trip")
     }
-
-    private fun isFirstPageOp(op: CanvasOp): Boolean = op is CanvasOp.CreatePage &&
-        op.author == Author.System(SystemReason.TEMPLATE) &&
-        op.page.index == 0 &&
-        op.revertsOpId == null
 
     private class Harness(scheduler: TestCoroutineScheduler) {
         val clock = FakeClock()
@@ -259,8 +464,13 @@ class AppCanvasOpsContractTest {
         val addStroke = AddStrokeUseCase(repository, teacherIds, ids, clock)
         val eraseStrokes = EraseStrokesUseCase(repository, teacherIds, ids, clock)
         val addPage = AddPageUseCase(repository, repository, teacherIds, ids, clock)
+        val deletePage = DeletePageUseCase(repository, repository, teacherIds, ids, clock)
         val undo = UndoUseCase(repository, repository, ids, dispatchers, clock)
         val redo = RedoUseCase(repository, repository, ids, dispatchers, clock)
+
+        suspend fun undoGroup(boardId: BoardId): List<CanvasOp> = undo.undoGroup(boardId)
+
+        suspend fun redoGroup(boardId: BoardId): List<CanvasOp> = redo.redoGroup(boardId)
 
         fun advanceClock() {
             clock.advanceBy(CLOCK_STEP_MS.milliseconds)
@@ -278,6 +488,10 @@ class AppCanvasOpsContractTest {
 
     private companion object {
         const val EXPECTED_USE_CASE_OP_COUNT = 10
+        const val GROUPED_ERASE_STROKE_COUNT = 3
+        const val GROUPED_PAGE_DELETE_OP_COUNT = 4
+        const val GROUP_TRIPLET_COUNT = 3
+        const val MIXED_VERSION_BOARD_KEY = "mixed_version_board"
         const val CLOCK_STEP_MS = 125L
 
         const val PEN_SIZE_PAGE_UNITS = 4.0
@@ -314,3 +528,23 @@ class AppCanvasOpsContractTest {
         const val LONG_INTERVAL_MS = 2L
     }
 }
+
+private fun assertSharedGroupId(ops: List<CanvasOp>, label: String): GroupId {
+    assertTrue(ops.size > 1, "$label must contain multiple ops to share a groupId")
+    val groupId = assertNotNull(ops.first().groupId, "$label ops must carry a non-null groupId")
+    ops.forEachIndexed { index, op ->
+        assertEquals(groupId, op.groupId, "$label[$index] must share groupId ${groupId.value}")
+        assertEquals(CanvasOp.SCHEMA_VERSION_1_1, op.schemaVersion, "$label[$index] must use schemaVersion 1.1")
+    }
+    return groupId
+}
+
+private fun assertUngroupedV10(op: CanvasOp, label: String) {
+    assertNull(op.groupId, "$label must omit groupId")
+    assertEquals(CanvasOp.SCHEMA_VERSION_1_0, op.schemaVersion, "$label must use schemaVersion 1.0")
+}
+
+private fun isFirstPageOp(op: CanvasOp): Boolean = op is CanvasOp.CreatePage &&
+    op.author == Author.System(SystemReason.TEMPLATE) &&
+    op.page.index == 0 &&
+    op.revertsOpId == null
