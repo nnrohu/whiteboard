@@ -15,6 +15,7 @@ Types other modules may use live in `com.chalkmate.core.ink.api`. Everything els
 | `InkStrokeMapper` | Bidirectional `androidx.ink.strokes.Stroke` <-> `Element.Stroke` mapper preserving pressure, rebasing time to `0`, and splitting at 10,000 points |
 | `EraserHitTester` | Whole-stroke eraser hit testing on the active page via Ink `PartitionedMesh.intersects` |
 | `InkDrawingSurface`, `InkSurfaceTool`, `InkSurfacePalette` | Page-clipped wet/dry Ink surface with theme-aware highlighter compositing, pointer/cancel guard (`StrokePointerGuard` input lock while `strokesLoaded` is `false`, `Q6`), `stylusOnly` filtering (`TOOL_TYPE_STYLUS`/`ERASER`/`MOUSE` only) with `onFingerIgnored`, `onDryPageDrawn` drawn-frame signal (`S2-07`, `F5`), off-thread stroke building (`strokeBuildDispatcher`), and revision-keyed saved-image-first rendering (`boardId`, `pageRevision`, `strokesLoaded`, `paletteVersion`, `S3-09`) |
+| `InkPdfExporter`, `PdfExportResult` | Offline multi-page A4 landscape `PdfDocument` exporter reusing page background rendering and `CanvasStrokeRenderer` highlighter compositing on light paper (`PDF1`, `PDF3`, Q5) |
 
 
 ## Dry page caching (internal)
