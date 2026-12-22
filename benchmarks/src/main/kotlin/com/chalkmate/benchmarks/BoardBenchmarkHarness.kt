@@ -47,15 +47,17 @@ private val SEED_PROVIDER_URI: Uri = Uri.Builder()
     .authority(SEED_AUTHORITY)
     .build()
 
-internal fun MacrobenchmarkScope.resetToCleanBoard() {
+internal fun MacrobenchmarkScope.resetToCleanBoard(skipProfileInstall: Boolean = true) {
     killProcess()
     executeShellCommand("pm clear $TARGET_PACKAGE")
-    executeShellCommand(PROFILE_SKIP_COMMAND)
+    if (skipProfileInstall) {
+        executeShellCommand(PROFILE_SKIP_COMMAND)
+    }
     killProcess()
 }
 
-internal fun MacrobenchmarkScope.primeEmptyBoard() {
-    resetToCleanBoard()
+internal fun MacrobenchmarkScope.primeEmptyBoard(skipProfileInstall: Boolean = true) {
+    resetToCleanBoard(skipProfileInstall = skipProfileInstall)
     startActivityAndWait()
     waitForPage(pageNumber = 1, pageCount = 1, itemCount = 0)
     device.waitForIdle()
