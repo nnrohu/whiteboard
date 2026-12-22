@@ -150,6 +150,34 @@ class DryPageBitmapCacheTest {
     }
 
     @Test
+    fun `persist gate defers encoding until page is reported drawn and resets across page switches`() {
+        val gate = DryPagePersistGate<String>()
+        val events = mutableListOf<String>()
+
+        // Newly rendered page queues encode instead of starting before onDryPageDrawn (S4-10, F3).
+        assertEquals(null, gate.onReady(page1, "rev_1"))
+        assertEquals(null, gate.onReady(page1, "rev_2")) // newer revision replaces stale pending item
+        events += "onDryPageDrawn:$page1"
+        gate.markPageDrawn(page1)?.let { events += "encode:$it" }
+        assertEquals(listOf("onDryPageDrawn:$page1", "encode:rev_2"), events)
+
+        // Subsequent edits on the already-shown page flush immediately off-thread.
+        assertEquals("rev_3", gate.onReady(page1, "rev_3"))
+
+        // Switching pages resets the gate so the next page waits for its own onDryPageDrawn.
+        gate.onPageChanged(page2)
+        assertEquals(null, gate.onReady(page2, "p2_rev_1"))
+        assertEquals(null, gate.markPageDrawn(page1))
+        assertEquals("p2_rev_1", gate.markPageDrawn(page2))
+
+        // Dispose/clear drops pending items cleanly.
+        gate.onPageChanged(page1)
+        assertEquals(null, gate.onReady(page1, "dropped"))
+        gate.clear()
+        assertEquals(null, gate.markPageDrawn(page1))
+    }
+
+    @Test
     fun `parallel build chunk ranges stay sequential below threshold and partition deterministically above it`() {
         assertEquals(listOf(0 until 63), computeBuildChunkRanges(strokeCount = 63, availableProcessors = 8))
 

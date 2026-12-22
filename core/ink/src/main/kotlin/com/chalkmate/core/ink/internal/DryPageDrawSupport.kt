@@ -152,6 +152,20 @@ internal fun resolveDrawMatrix(
     buildPageToCanvasAndroidMatrix(IntSize(drawWidth, drawHeight))
 }
 
+internal fun notifyDryPageDrawn(
+    drawNotifier: DryPageDrawNotifier,
+    pageBitmapCache: DryPageBitmapCache,
+    pageId: PageId,
+    onDrawnState: androidx.compose.runtime.State<(PageId?) -> Unit>,
+) {
+    drawNotifier.onPageDrawn(pageId) {
+        { drawnPageId ->
+            onDrawnState.value(drawnPageId)
+            pageBitmapCache.markPageReportedDrawn(pageId)
+        }
+    }
+}
+
 internal fun buildPageToCanvasAndroidMatrix(canvasSize: IntSize): AndroidMatrix = AndroidMatrix().apply {
     if (canvasSize.width > 0 && canvasSize.height > 0) {
         setScale(
