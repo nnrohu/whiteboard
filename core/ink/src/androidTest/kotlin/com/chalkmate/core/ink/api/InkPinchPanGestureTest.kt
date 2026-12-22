@@ -41,7 +41,7 @@ class InkPinchPanGestureTest {
 
         composeRule.setContent {
             hostView = LocalView.current
-            mountSurface(
+            MountSurface(
                 viewport = viewport,
                 onViewportChange = { viewport = it },
                 onStrokesFinished = { _, parts -> finished += parts },
@@ -82,7 +82,7 @@ class InkPinchPanGestureTest {
 
         composeRule.setContent {
             hostView = LocalView.current
-            mountSurface(
+            MountSurface(
                 viewport = viewport,
                 onViewportChange = { viewport = it },
                 onStrokesFinished = { _, parts -> finished += parts },
@@ -123,7 +123,7 @@ class InkPinchPanGestureTest {
 
         composeRule.setContent {
             hostView = LocalView.current
-            mountSurface(
+            MountSurface(
                 viewport = viewport,
                 stylusOnly = true,
                 onViewportChange = { viewport = it },
@@ -156,7 +156,7 @@ class InkPinchPanGestureTest {
 
         composeRule.setContent {
             hostView = LocalView.current
-            mountSurface(viewport = viewport, onViewportChange = { viewport = it })
+            MountSurface(viewport = viewport, onViewportChange = { viewport = it })
         }
         composeRule.waitForIdle()
 
@@ -182,7 +182,7 @@ class InkPinchPanGestureTest {
     }
 
     @androidx.compose.runtime.Composable
-    private fun mountSurface(
+    private fun MountSurface(
         viewport: Viewport,
         stylusOnly: Boolean = false,
         onViewportChange: (Viewport) -> Unit = {},
