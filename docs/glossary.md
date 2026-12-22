@@ -13,6 +13,7 @@ here in the same PR.
 | **Stroke** | Freehand ink: a list of points (position, pressure, time) drawn with a brush. | `Stroke` |
 | **Bounds** | An element's axis-aligned box on the page, in page units: `x`, `y`, `w`, `h`. | `Bounds` |
 | **Page units** | The page's own coordinate space, independent of screen size and zoom. A page is 1600 x 900 units at 16:9. | |
+| **Viewport** | What part of the page is on screen: a zoom level (1 = the page fits the window, up to 4) and the page position at the top-left of the screen. View state only: never an op, never undone, never saved with the board ([ADR 0010](adr/0010-viewport-is-view-state.md)). | `Viewport` |
 | **Design token** | A named style value such as `ink.default`, resolved to a real colour by the current theme (light or dark). Elements store tokens, never raw colours. | `core:designsystem` |
 | **Scene graph** | The in-memory tree Board → Page → Element that the canvas renders. | `core:model` |
 

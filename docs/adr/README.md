@@ -15,6 +15,7 @@ always list what was considered and why it lost.
 | [0007](0007-board-ink-route-and-highlighter-compositing.md) | Board drawing surface route and highlighter compositing | Accepted |
 | [0008](0008-op-groups-and-canvas-ops-1-1.md) | Op groups, group-level undo and canvas-ops 1.1 | Accepted |
 | [0009](0009-board-level-ops-and-board-delete.md) | Board-level ops, canvas-ops 1.2 and deleting a board | Accepted |
+| [0010](0010-viewport-is-view-state.md) | The viewport (zoom and pan) is view state | Accepted |
 
 ## Process
 
