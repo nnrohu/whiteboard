@@ -21,6 +21,7 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -158,7 +159,10 @@ class MainActivityUiConfigurationTest {
         onDesc(BoardR.string.board_action_redo).assertIsEnabled()
         val pink = r.getString(BoardR.string.board_color_highlight_pink)
         when (palette) {
-            PaletteForm.POPUP -> onDesc(BoardR.string.board_palette_button_description, pink).assertIsDisplayed()
+            PaletteForm.POPUP -> onDesc(BoardR.string.board_palette_button_description, pink)
+                .performScrollTo()
+                .assertIsDisplayed()
+
             PaletteForm.EITHER -> assertColorSelected(BoardR.string.board_color_highlight_pink)
         }
     }
@@ -182,7 +186,7 @@ class MainActivityUiConfigurationTest {
             onDesc(colorName).assertIsSelected()
         } else {
             val name = composeTestRule.activity.resources.getString(colorName)
-            onDesc(BoardR.string.board_palette_button_description, name).assertIsDisplayed()
+            onDesc(BoardR.string.board_palette_button_description, name).performScrollTo().assertIsDisplayed()
         }
     }
 
