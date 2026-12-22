@@ -4,7 +4,7 @@
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 ![minSdk 24](https://img.shields.io/badge/minSdk-24-3DDC84.svg)
 ![targetSdk 37](https://img.shields.io/badge/targetSdk-37-3DDC84.svg)
-![Kotlin 2.4.21](https://img.shields.io/badge/Kotlin-2.4.21-7F52FF.svg)
+![Kotlin 2.5.0](https://img.shields.io/badge/Kotlin-2.5.0-7F52FF.svg)
 
 An offline-first Android whiteboard for teachers, built with Kotlin, Jetpack Compose, Jetpack Ink, and Clean Architecture — designed to host an AI teaching assistant that plans lessons and draws on the board through a single auditable operation log.
 
@@ -26,7 +26,7 @@ An offline-first Android whiteboard for teachers, built with Kotlin, Jetpack Com
 ## Prerequisites
 
 - **JDK 17+** to run Gradle (CI uses **Temurin JDK 21**).
-- **Android Studio 2025.3** (the repository pins AGP `9.2.1`, Kotlin `2.4.21`, and Compose BOM `2026.09.00` for compatibility; see [docs/architecture.md](docs/architecture.md#open-decisions)).
+- **Android Studio 2026.2** (the repository pins AGP `9.5.3`, Kotlin `2.5.0`, and Compose BOM `2026.12.00` for compatibility; see [docs/architecture.md](docs/architecture.md#open-decisions)).
 - **Android SDK API 37** (`compileSdk` / `targetSdk` 37, `minSdk` 24).
 
 ## Quick start
