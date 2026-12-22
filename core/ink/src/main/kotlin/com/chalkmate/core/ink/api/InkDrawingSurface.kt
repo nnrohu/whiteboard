@@ -172,14 +172,22 @@ fun InkDrawingSurface(
     val layerRevision = remember { mutableIntStateOf(0) }
     val gestureViewportState = remember { mutableStateOf<Viewport?>(null) }
     val isGestureActiveState = remember { mutableStateOf(false) }
-    val effectiveViewport = gestureViewportState.value ?: viewport
+    val lastCommittedViewport = remember { mutableStateOf(viewport) }
+    SideEffect {
+        if (lastCommittedViewport.value != viewport) {
+            lastCommittedViewport.value = viewport
+            if (!isGestureActiveState.value) {
+                gestureViewportState.value = null
+            }
+        }
+    }
     EvictSettledHandoffs(strokes = strokes, pageId = pageId, holder = holder, drawNotifier = drawNotifier)
     ExpireStaleHandoffs(handoff = holder.handoff)
     val visibleStrokes = holder.handoff.visibleStrokes(strokes, pageId)
     val erasableStrokes = holder.handoff.erasableStrokes(strokes)
     val wetBrush = remember(tool, palette) { createWetBrushForTool(tool, palette) }
     val latestCallbacks = rememberUpdatedInkCallbacks(
-        tool, wetBrush, pageId, palette, idProvider, erasableStrokes, stylusOnly, strokesLoaded, effectiveViewport,
+        tool, wetBrush, pageId, palette, idProvider, erasableStrokes, stylusOnly, strokesLoaded, viewport,
         onStrokesFinished, onEraseHits, onFingerIgnored, onDryPageDrawn, onViewportChange,
     )
     val canvasSize = canvasSizeState.value
@@ -189,20 +197,19 @@ fun InkDrawingSurface(
             dryPageImageKey(boardId, pageId, it, canvasSize.width, canvasSize.height, palette, paletteVersion)
         }
     }?.takeUnless { visibleStrokes !== strokes }
-    if (effectiveViewport.isFit) {
+    if (viewport.isFit) {
         SyncDryPageLayer(
             holder.pageBitmapCache, pageId, canvasSize, palette, pageToCanvasMatrix, diskImageKey,
             visibleStrokes, strokesLoaded, pageRevision == null, strokeBuildDispatcher, layerRevision,
         )
-    } else {
-        SyncZoomedDryPageLayer(
-            holder.zoomedPageCache, pageId, canvasSize, palette, effectiveViewport,
-            visibleStrokes, strokesLoaded, strokeBuildDispatcher, layerRevision, isGestureActiveState.value,
-        )
     }
+    SyncZoomedDryPageLayer(
+        holder.zoomedPageCache, pageId, canvasSize, palette, viewport, gestureViewportState, isGestureActiveState,
+        visibleStrokes, strokesLoaded, strokeBuildDispatcher, layerRevision,
+    )
     InkSurfaceLayout(
         holder, drawNotifier, latestCallbacks, pageId, visibleStrokes, wetBrush, palette, maskPath,
-        canvasSizeState, pageToCanvasMatrix, layerRevision, strokesLoaded, diskImageKey, effectiveViewport,
+        canvasSizeState, pageToCanvasMatrix, layerRevision, strokesLoaded, diskImageKey, viewport,
         gestureViewportState, isGestureActiveState, modifier,
     )
 }
@@ -332,7 +339,12 @@ private fun InkSurfaceLayout(
     }
     val eraseListener: EraseGestureListener = remember(holder, callbacks) { SurfaceEraseListener(holder, callbacks) }
     val gestureCallbacks = remember(callbacks, gestureViewportState, isGestureActiveState) {
-        SurfaceViewportGestureCallbacks(gestureViewportState, isGestureActiveState) { callbacks.onViewportChange.value }
+        SurfaceViewportGestureCallbacks(
+            gestureViewportState,
+            isGestureActiveState,
+            { callbacks.viewport.value },
+            { callbacks.onViewportChange.value },
+        )
     }
     val canvasSize = canvasSizeState.value
     val pointerToPageMatrix = remember(canvasSize, viewport) { buildPointerToPageMatrix(canvasSize, viewport) }
@@ -341,20 +353,22 @@ private fun InkSurfaceLayout(
             .clipToBounds()
             .onSizeChanged { canvasSizeState.value = it }
             .drawBehind {
+                val drawVp = gestureViewportState.value ?: viewport
                 if (layerRevision.intValue >= 0 && drawActivePageFrame(
                         holder, pageId, size.width.roundToInt(), size.height.roundToInt(), palette, visibleStrokes,
-                        canvasSize, pageToCanvasMatrix, strokesLoaded, diskImageKey, viewport,
+                        canvasSize, pageToCanvasMatrix, strokesLoaded, diskImageKey, drawVp,
                         drawContext.canvas.nativeCanvas,
                     ) { drawRect(color = palette.pageColor) }
                 ) {
-                    notifyDryPageDrawn(drawNotifier, holder.pageBitmapCache, pageId, callbacks.onDryPageDrawn, viewport)
+                    notifyDryPageDrawn(drawNotifier, holder.pageBitmapCache, pageId, callbacks.onDryPageDrawn, drawVp)
                 }
             }
             .pointerInput(Unit) {
                 guardInkAndEraserInput(
                     { callbacks.tool.value }, { callbacks.stylusOnly.value }, { callbacks.onFingerIgnored.value() },
                     { callbacks.eraseSnapshot(holder.eraseEpoch) }, holder.strokeCache, eraseListener,
-                    { callbacks.strokesLoaded.value }, { callbacks.viewport.value }, gestureCallbacks,
+                    { callbacks.strokesLoaded.value }, { gestureViewportState.value ?: callbacks.viewport.value },
+                    gestureCallbacks,
                 )
             },
         content = {

@@ -18,6 +18,14 @@ internal interface CanvasOpDao {
     @Query("SELECT * FROM canvas_ops WHERE board_id = :boardId AND page_id = :pageId ORDER BY seq ASC")
     suspend fun getByBoardAndPageId(boardId: String, pageId: String): List<CanvasOpEntity>
 
+    @Query(
+        "SELECT * FROM canvas_ops " +
+            "WHERE board_id = :boardId " +
+            "AND (page_id IS NULL OR page_id != :pageId OR seq > :maxSeq) " +
+            "ORDER BY seq ASC",
+    )
+    suspend fun getByBoardExcludingPageUpTo(boardId: String, pageId: String, maxSeq: Long): List<CanvasOpEntity>
+
     @Query("SELECT * FROM canvas_ops WHERE board_id = :boardId AND seq > :afterSeq ORDER BY seq ASC")
     suspend fun getByBoardIdAfter(boardId: String, afterSeq: Long): List<CanvasOpEntity>
 

@@ -468,6 +468,7 @@ class RoomBoardRepositoryTest {
                 "insertAll",
                 "getByBoardId",
                 "getByBoardAndPageId",
+                "getByBoardExcludingPageUpTo",
                 "getByBoardIdAfter",
                 "observeByBoardId",
                 "observeMaxSeq",

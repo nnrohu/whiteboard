@@ -53,9 +53,35 @@ Baseline Profile regenerated on `SM-M526B`: `baseline-prof.txt` `26,269 → 26,6
    - Main thread spent `1,303.2 ms / 66 frames` (`~19.75 ms/frame`) in `Recomposer:recompose` / `Compose:recompose` because each pinch `ACTION_MOVE` emits `Viewport` through `BoardViewModel.uiState`, recomposing `BoardScreen` and `InkDrawingSurface` on every frame.
    - **Recommended fix:** keep active gesture `Viewport` in snapshot state inside `InkDrawingSurface` (read in draw phase / matrix transform) and commit to `BoardViewModel` on gesture end (or throttle chrome percentage updates).
 
+### Follow-up optimization results (`SM-M526B`, Android 13 / API 33)
+
+Applied three fixes on branch `perf/s4-15-startup-and-zoom-fixes`:
+1. **`core:data` startup decode deduplication (`PreloadedPageOpsStore` + `CanvasOpDao.getByBoardExcludingPageUpTo`):** reuses rows decoded during `RoomPageOpReader.getPageOps` in `RoomBoardRepository`'s initial load (0 extra row decodes on single-page boards; merges non-preloaded rows and concurrent appends in `seq` order on multi-page boards; clears on delete/evict).
+2. **`core:data` deferred orphan cleanup:** `OrphanDerivedDataCleaner.scheduleCleanupOnce()` waits `5_000 ms` before querying `canvas_ops`, removing `40–61 ms` of cold-start `SQLiteConnection` contention.
+3. **`core:ink` draw-phase gesture viewport:** stopped reading `gestureViewportState.value` and `isGestureActiveState.value` in composition inside `InkDrawingSurface`, moved zoomed sharp-rebuild syncing to `snapshotFlow`, and deferred `onViewportChange` until `onGestureEnd()`.
+4. **`baselineprofile`:** fixed `"Move right"` -> `"Move page right"`, persisted 8 strokes before reopening, and regenerated profiles (`baseline-prof.txt` `26,673 -> 26,842` rules, `startup-prof.txt` `21,867 -> 21,921` rules).
+
+| Benchmark | Mode / Metric | Baseline (`7ba4f7a`) | Pass 1 (code fixes) | Pass 2 (+ defer + profile, 37.9°C) | Target | Status |
+| --- | --- | ---: | ---: | ---: | --- | --- |
+| `coldStartupEmptyBoard` | `Partial(Require)` TTFD | `536.18 ms` | `513.47 ms` | `520.07 ms` | `< 1,000 ms` | PASS |
+| `coldStartupHomeFiftyBoards` | `Partial(Require)` TTFD | `422.08 ms` | `372.53 ms` | `378.65 ms` | `< 1,000 ms` | PASS |
+| `coldStartupSeededBoard` (cached PNG) | `Partial(Require)` TTFD | `553.05 ms` | `524.69 ms` | `534.86 ms` | `< 1,000 ms` | PASS |
+| `coldStartupSeededBoardNoPageCache` | `Partial(Require)` TTID | `367.76 ms` | `257.54 ms` | `250.02 ms` | reported | `-118 ms` |
+| `coldStartupSeededBoardNoPageCache` | `Partial(Require)` TTFD | `1,599.95 ms` | `1,226.15 ms` | `1,325.96 ms` | `< 1,000 ms` | **IMPROVED** (still > 1 s) |
+| `coldStartupSeededBoardNoPageCache` | `None` TTFD | `1,445.67 ms` | `1,097.00 ms` | `1,407.82 ms` | `< 1,000 ms` | **IMPROVED** (`Profile` beats `None` by `82 ms` in Pass 2) |
+| `coldStartupSeededBoardTimeToInteractive` | `Partial(Require)` TTFD | `1,615.46 ms` | `1,276.03 ms` | `1,315.84 ms` | reported | `-300 to -339 ms` |
+| `pinchZoomAndPanThousandStrokes` | `frameDurationCpuMs` P50 / P90 / P95 / P99 | `22.41 / 28.45 / 32.77 / 38.43 ms` | `6.44 / 8.44 / 17.42 / 49.94 ms` | `6.28 / 7.38 / 7.93 / 22.09 ms` | — | **~3.6× faster** |
+| `pinchZoomAndPanThousandStrokes` | `frameOverrunMs` P50 / P90 / P95 / P99 | `+17.60 / +28.11 / +30.81 / +34.61 ms` | `-7.80 / -4.62 / +13.23 / +38.80 ms` | `-7.91 / -5.67 / -4.69 / +7.62 ms` | `P90 <= 0 ms` | **PASS** |
+
+Perfetto verification after Pass 1/Pass 2:
+- `ZoomPanBenchmark_iter002`: `Recomposer:recompose` dropped from `1,303.2 ms` across 66 frames to `106.0 ms` across 6 frames (the 3 gesture-end commits only; zero recomposition during active pinch/pan frames).
+- `StartupBenchmark_coldStartupSeededBoardNoPageCacheProfile`: `DefaultDispatch` CPU dropped from `4,439.6 ms` to `3,003.2 ms` in Pass 1 (`arch_disk_io` contention dropped from `60.7 ms` to `0 ms` in Pass 2). Pass 2 ran with battery at `37.9°C` after back-to-back profile generation and benchmarking (lifting even unmodified `NoPageCacheNone` `DefaultDispatch Running` from `2,595 ms` to `3,763 ms`), while `Partial(Require)` beat `None` by `82 ms` (`1,325.96 ms` vs `1,407.82 ms`).
+- Remaining uncached-open gap (`~226–326 ms` above `1,000 ms`): decoding + building native Jetpack Ink meshes + rasterizing 1,000 uncached strokes from scratch on cold start, plus cold shader compilation (~`40 ms` after `pm clear`) and residual `kotlinx.serialization.json.internal.StreamingJsonDecoder` JIT (`~148 ms` baseline + `~53 ms` optimized).
+
 ## Still open
 
 - [S4-17-results.md](S4-17-results.md): emulator matrix runs (`Pixel_Tablet`, `Api24_Tablet`, phone emulator) not yet executed.
 - [S4-18-results.md](S4-18-results.md): manual TalkBack walkthroughs (`C1`, `X6`).
-- Follow-up optimization PRs for the two `S4-15` misses above.
+- Optional follow-up: cool-device re-run of `coldStartupSeededBoardNoPageCache*` and further uncached 1,000-stroke decode/mesh optimization if `< 1,000 ms` without cached PNG is required.
+- Pre-existing unrelated test issue found while verifying `core:ink`: `InkDrawingSurfaceTest.strokeTheCallerNeverCommitsStopsShowingAfterTheHandoffTimeout` fails on unmodified `HEAD` (`7ba4f7a`) because Compose test `v2.createAndroidComposeRule` runs `LaunchedEffect` `delay()` on virtual time while the test calls `SystemClock.sleep(...)`.
 - Open issues carried forward: `#63` (stylus tablet check), `#83` (A1 icons/tokens incl. zoom/move vectors), `#84` (A9 `BenchmarkSeedProvider`), `#91` (A9 `cacheDir/dry_pages/`).

@@ -392,6 +392,98 @@ class RoomBoardSummariesAndDeleteTest {
     }
 
     @Test
+    fun `PreloadedPageOpsStore avoids re-decoding single-page cold open`() = runTest {
+        val store = PreloadedPageOpsStore()
+        val decodedPayloads = mutableListOf<String>()
+        val opDao = FakeCanvasOpDao()
+        val summaryDao = FakeBoardSummaryDao(opDao)
+        val tx = FakeTransactionRunner(opDao, summaryDao)
+        val dispatchers = FakeDispatcherProvider(testScheduler)
+        val decodeOp: (String) -> CanvasOp = { json ->
+            decodedPayloads += json
+            CanvasOpJson.decodeOp(json)
+        }
+        val repo = RoomBoardRepository(opDao, summaryDao, tx, dispatchers, decodeOp, preloadedStore = store)
+        val pageReader = RoomPageOpReader(opDao, dispatchers, decodeOp, preloadedStore = store)
+
+        val singleOps = FixtureBoards.onePageOfStrokesOps()
+        val singleBoardId = singleOps.first().boardId
+        val singlePageId = singleOps.filterIsInstance<CanvasOp.CreatePage>().single().pageId
+        repo.appendAll(singleOps)
+        val expectedSingle = checkNotNull(repo.getBoard(singleBoardId))
+        repo.clearCache(singleBoardId)
+        decodedPayloads.clear()
+
+        pageReader.getPageOps(singleBoardId, singlePageId)
+        assertEquals(singleOps.size, decodedPayloads.size)
+        decodedPayloads.clear()
+        val reopenedSingle = checkNotNull(repo.getBoard(singleBoardId))
+        assertEquals(0, decodedPayloads.size)
+        assertEquals(expectedSingle, reopenedSingle)
+    }
+
+    @Test
+    fun `PreloadedPageOpsStore merges multi-page ops concurrent appends and clears on delete`() = runTest {
+        val store = PreloadedPageOpsStore()
+        val decodedPayloads = mutableListOf<String>()
+        val opDao = FakeCanvasOpDao()
+        val summaryDao = FakeBoardSummaryDao(opDao)
+        val deleteDao = FakeBoardDeleteDao(opDao, summaryDao)
+        val tx = FakeTransactionRunner(opDao, summaryDao, deleteDao)
+        val dispatchers = FakeDispatcherProvider(testScheduler)
+        val decodeOp: (String) -> CanvasOp = { json ->
+            decodedPayloads += json
+            CanvasOpJson.decodeOp(json)
+        }
+        val repo = RoomBoardRepository(opDao, summaryDao, tx, dispatchers, decodeOp, preloadedStore = store)
+        val pageReader = RoomPageOpReader(opDao, dispatchers, decodeOp, preloadedStore = store)
+        val deleter = RoomBoardDeleter(
+            deleteDao,
+            tx,
+            repo,
+            fileDryPageCacheCleaner(tempDir),
+            FakeSessionSettingsRepository(),
+            dispatchers,
+        )
+
+        val ids = FakeIdGenerator(FakeClock())
+        val clock = FakeClock()
+        val author = Author.Teacher(ids.nextUserId())
+        val multiBoardId = ids.nextBoardId()
+        val p1 = ids.nextPageId()
+        val p2 = ids.nextPageId()
+        val initialOps = listOf(
+            createPage(ids, multiBoardId, p1, 0, Author.System(SystemReason.TEMPLATE), clock.now()),
+            setTitle(ids, multiBoardId, author, "Optics", clock.now()),
+            createPage(ids, multiBoardId, p2, 1, author, clock.now()),
+            CanvasOp.AddElement(ids.nextOpId(), multiBoardId, p2, author, newStroke(ids), clock.now()),
+        )
+        repo.appendAll(initialOps)
+        repo.clearCache(multiBoardId)
+        decodedPayloads.clear()
+
+        pageReader.getPageOps(multiBoardId, p2)
+        assertEquals(2, decodedPayloads.size)
+        val lateOpOnP2 = CanvasOp.AddElement(ids.nextOpId(), multiBoardId, p2, author, newStroke(ids), clock.now())
+        val lateOpOnP1 = CanvasOp.AddElement(ids.nextOpId(), multiBoardId, p1, author, newStroke(ids), clock.now())
+        tx.runInTransaction {
+            opDao.insertAll(
+                listOf(lateOpOnP2, lateOpOnP1).map { op ->
+                    CanvasOpEntity(0L, op.opId.value, op.boardId.value, CanvasOpJson.encodeOp(op), op.pageId.value)
+                },
+            )
+        }
+        decodedPayloads.clear()
+        val reopenedMulti = checkNotNull(repo.getBoard(multiBoardId))
+        assertEquals(4, decodedPayloads.size)
+        assertEquals(BoardReducer.reduce(multiBoardId, initialOps + listOf(lateOpOnP2, lateOpOnP1)), reopenedMulti)
+
+        pageReader.getPageOps(multiBoardId, p2)
+        deleter(multiBoardId)
+        assertEquals(null, store.consume(multiBoardId))
+    }
+
+    @Test
     fun `RoomPageOpReader matches getBoard on every fixture and decodes only requested page payloads`() = runTest {
         val decodedPayloads = mutableListOf<String>()
         val env = testEnv(testScheduler) { json ->
@@ -455,6 +547,7 @@ class RoomBoardSummariesAndDeleteTest {
 
         cleaner.scheduleCleanupOnce()
         cleaner.scheduleCleanupOnce()
+        assertTrue(staleFile.exists(), "Orphan cleanup must defer past cold start")
         ownedScope.advanceUntilIdle()
 
         assertFalse(staleFile.exists())

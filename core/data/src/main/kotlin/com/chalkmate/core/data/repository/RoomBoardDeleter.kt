@@ -11,6 +11,7 @@ import com.chalkmate.core.model.BoardId
 import com.chalkmate.core.model.UNSCOPED_DERIVED_FILES_FOLDER
 import com.chalkmate.core.model.derivedFilesFolderName
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -108,6 +109,8 @@ internal class RoomBoardDeleter(
     }
 }
 
+private const val ORPHAN_CLEANUP_STARTUP_DELAY_MS: Long = 5_000L
+
 /**
  * Idempotent startup cleanup removing derived state for boards with no rows in `canvas_ops`
  * (ADR 0009, `BH5`, `SV2`).
@@ -119,6 +122,7 @@ internal class OrphanDerivedDataCleaner(
     private val sessionSettingsRepository: SessionSettingsRepository,
     private val dispatchers: DispatcherProvider,
     private val applicationScope: CoroutineScope? = null,
+    private val startupDelayMs: Long = ORPHAN_CLEANUP_STARTUP_DELAY_MS,
 ) {
     private val scheduled = AtomicBoolean(false)
 
@@ -126,6 +130,7 @@ internal class OrphanDerivedDataCleaner(
         val scope = applicationScope ?: return
         if (!scheduled.compareAndSet(false, true)) return
         scope.launch(dispatchers.io) {
+            if (startupDelayMs > 0L) delay(startupDelayMs)
             cleanupOrphans()
         }
     }

@@ -53,6 +53,14 @@ internal class FakeCanvasOpDao : CanvasOpDao {
         return state.value.filter { it.boardId == boardId && it.pageId == pageId }.sortedBy { it.seq }
     }
 
+    override suspend fun getByBoardExcludingPageUpTo(
+        boardId: String,
+        pageId: String,
+        maxSeq: Long,
+    ): List<CanvasOpEntity> = state.value
+        .filter { it.boardId == boardId && (it.pageId == null || it.pageId != pageId || it.seq > maxSeq) }
+        .sortedBy { it.seq }
+
     override suspend fun getByBoardIdAfter(boardId: String, afterSeq: Long): List<CanvasOpEntity> {
         getAfterCallCount++
         return state.value.filter { it.boardId == boardId && it.seq > afterSeq }.sortedBy { it.seq }
