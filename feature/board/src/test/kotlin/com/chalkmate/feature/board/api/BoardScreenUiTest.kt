@@ -88,6 +88,7 @@ class BoardScreenUiTest {
         composeTestRule.onNodeWithContentDescription(ctx.getString(R.string.board_tool_highlighter))
             .assertIsNotSelected()
         composeTestRule.onNodeWithContentDescription(ctx.getString(R.string.board_tool_eraser)).assertIsNotSelected()
+        openPaletteIfCollapsed(ctx.getString(R.string.board_color_ink_blue))
         composeTestRule.onNodeWithContentDescription(ctx.getString(R.string.board_color_ink_blue)).assertIsSelected()
         composeTestRule.onNodeWithContentDescription(ctx.getString(R.string.board_color_ink_default_light))
             .assertIsNotSelected()
@@ -113,6 +114,7 @@ class BoardScreenUiTest {
         }
 
         val res = composeTestRule.activity.resources
+        openPaletteIfCollapsed(res.getString(R.string.board_color_ink_default_light))
         composeTestRule.onNodeWithContentDescription(res.getString(R.string.board_color_ink_default_light))
             .assertIsDisplayed()
         composeTestRule.onNodeWithContentDescription(
@@ -123,6 +125,7 @@ class BoardScreenUiTest {
         pageIndex = 0
         composeTestRule.waitForIdle()
 
+        openPaletteIfCollapsed(res.getString(R.string.board_color_ink_default_dark))
         composeTestRule.onNodeWithContentDescription(res.getString(R.string.board_color_ink_default_dark))
             .assertIsDisplayed()
         composeTestRule.onNodeWithContentDescription(
@@ -150,6 +153,7 @@ class BoardScreenUiTest {
         }
 
         val res = composeTestRule.activity.resources
+        openPaletteIfCollapsed(res.getString(R.string.board_color_highlight_yellow))
         composeTestRule.onNodeWithContentDescription(res.getString(R.string.board_color_highlight_yellow))
             .assertIsSelected()
         composeTestRule.onNodeWithContentDescription(res.getString(R.string.board_color_highlight_pink))
@@ -471,8 +475,12 @@ class BoardScreenUiTest {
         val eraserBounds = composeTestRule.onNodeWithContentDescription(res.getString(R.string.board_tool_eraser))
             .getBoundsInRoot()
         val switchBounds = switchNode.getBoundsInRoot()
+        val paletteDesc = res.getString(
+            R.string.board_palette_button_description,
+            res.getString(R.string.board_color_ink_default_light),
+        )
         val firstColorBounds = composeTestRule
-            .onNodeWithContentDescription(res.getString(R.string.board_color_ink_default_light))
+            .onNodeWithContentDescription(paletteDesc)
             .getBoundsInRoot()
         assertTrue(switchBounds.top >= eraserBounds.bottom, "Stylus only sits after tools in rail")
         assertTrue(firstColorBounds.top >= switchBounds.bottom, "Stylus only sits before colours in rail")
@@ -632,6 +640,27 @@ class BoardScreenUiTest {
                 contrastRatio(scheme.onSurfaceVariant, scheme.surface) >= 3.0,
                 "Corrupt board error message on surface ($themeLabel) must be >= 3:1",
             )
+            assertTrue(
+                contrastRatio(scheme.onSurface, boardColors.toolbarSurface) >= 4.5,
+                "Zoom percentage text on toolbarSurface ($themeLabel) must be >= 4.5:1",
+            )
+        }
+    }
+
+    private fun openPaletteIfCollapsed(swatchDescription: String) {
+        val matches = composeTestRule.onAllNodes(
+            SemanticsMatcher.expectValue(SemanticsProperties.ContentDescription, listOf(swatchDescription)),
+        ).fetchSemanticsNodes()
+        if (matches.isEmpty()) {
+            val res = composeTestRule.activity.resources
+            val popupPrefix = res.getString(R.string.board_palette_button_description, "").trim()
+            composeTestRule.onNode(
+                SemanticsMatcher("palette overflow button") { node ->
+                    node.config.contains(SemanticsProperties.ContentDescription) &&
+                        node.config[SemanticsProperties.ContentDescription].any { it.startsWith(popupPrefix) }
+                },
+            ).performClick()
+            composeTestRule.waitForIdle()
         }
     }
 

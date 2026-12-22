@@ -10,6 +10,7 @@ import com.chalkmate.core.model.ColorToken
 import com.chalkmate.core.model.Page
 import com.chalkmate.core.model.PageId
 import com.chalkmate.core.model.UndoRedoHistory
+import com.chalkmate.core.model.Viewport
 import com.chalkmate.feature.board.api.BoardUiState
 
 internal object BoardSavedState {
@@ -20,6 +21,9 @@ internal object BoardSavedState {
     private const val KEY_PEN_COLOR = "pen_color"
     private const val KEY_HIGHLIGHTER_COLOR = "highlighter_color"
     private const val KEY_STYLUS_ONLY = "stylus_only"
+    private const val KEY_VIEWPORT_ZOOM = "viewport_zoom"
+    private const val KEY_VIEWPORT_ORIGIN_X = "viewport_origin_x"
+    private const val KEY_VIEWPORT_ORIGIN_Y = "viewport_origin_y"
 
     fun readSavedBoardId(handle: SavedStateHandle): BoardId? =
         handle.get<String>(KEY_BOARD_ID)?.takeIf(BoardId::isValid)?.let(::BoardId)
@@ -60,6 +64,20 @@ internal object BoardSavedState {
             highlighterColor = highlighterColor,
             stylusOnly = stylusOnly,
         )
+    }
+
+    fun readViewport(handle: SavedStateHandle): Viewport {
+        val zoom = handle.get<Double>(KEY_VIEWPORT_ZOOM) ?: return Viewport.FIT
+        val originX = handle.get<Double>(KEY_VIEWPORT_ORIGIN_X) ?: 0.0
+        val originY = handle.get<Double>(KEY_VIEWPORT_ORIGIN_Y) ?: 0.0
+        return Viewport.clamped(zoom = zoom, originX = originX, originY = originY)
+    }
+
+    fun writeViewport(handle: SavedStateHandle, viewport: Viewport) {
+        val clamped = viewport.clamped()
+        handle[KEY_VIEWPORT_ZOOM] = clamped.zoom
+        handle[KEY_VIEWPORT_ORIGIN_X] = clamped.originX
+        handle[KEY_VIEWPORT_ORIGIN_Y] = clamped.originY
     }
 
     fun writeAll(handle: SavedStateHandle, settings: SessionSettings) {
@@ -136,6 +154,7 @@ internal fun projectBoardUiState(
     isCorrupt: Boolean = false,
     pendingPageId: PageId? = null,
     pageRevision: Long? = null,
+    viewport: Viewport = Viewport.FIT,
 ): BoardUiState {
     val pages = snapshot?.board?.pages.orEmpty()
     val resolvedIndex = when {
@@ -165,5 +184,6 @@ internal fun projectBoardUiState(
         pendingPageId = pendingPageId,
         pageRevision = pageRevision,
         strokesLoaded = isReady,
+        viewport = viewport,
     )
 }

@@ -36,4 +36,14 @@
     <string name="board_color_highlight_green">Green</string>
     <string name="board_color_highlight_pink">Pink</string>
     <string name="board_color_fallback">Colour</string>
+
+    <string name="board_zoom_out">Zoom out</string>
+    <string name="board_zoom_in">Zoom in</string>
+    <string name="board_zoom_fit">Fit page</string>
+    <string name="board_zoom_percent">%1$d%%</string>
+    <string name="board_zoom_state">Zoom %1$d%%</string>
+    <string name="board_move_up">Move page up</string>
+    <string name="board_move_down">Move page down</string>
+    <string name="board_move_left">Move page left</string>
+    <string name="board_move_right">Move page right</string>
 </resources>

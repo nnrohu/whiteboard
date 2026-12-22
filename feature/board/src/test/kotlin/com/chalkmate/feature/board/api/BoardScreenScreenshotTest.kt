@@ -6,6 +6,8 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import com.chalkmate.core.designsystem.ChalkmateTheme
+import com.chalkmate.core.model.Viewport
+import com.chalkmate.core.testing.api.ViewportFixtures
 import com.chalkmate.feature.board.R
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.captureScreenRoboImage
@@ -82,6 +84,54 @@ class BoardScreenScreenshotTest {
         darkTheme = false,
     )
 
+    @Config(qualifiers = "w1280dp-h800dp-land-xhdpi")
+    @Test
+    fun `tablet landscape zoomed light`() = captureBoard(
+        name = "board_tablet_landscape_zoomed_light",
+        darkTheme = false,
+        viewport = ViewportFixtures.ZOOM_2X_CENTERED,
+    )
+
+    @Config(qualifiers = "w1280dp-h800dp-land-xhdpi")
+    @Test
+    fun `tablet landscape zoomed dark`() = captureBoard(
+        name = "board_tablet_landscape_zoomed_dark",
+        darkTheme = true,
+        viewport = ViewportFixtures.ZOOM_2X_CENTERED,
+    )
+
+    @Config(qualifiers = "w360dp-h800dp-port-xhdpi")
+    @Test
+    fun `compact portrait zoomed light`() = captureBoard(
+        name = "board_compact_portrait_zoomed_light",
+        darkTheme = false,
+        viewport = ViewportFixtures.ZOOM_2X_CENTERED,
+    )
+
+    @Config(qualifiers = "w360dp-h800dp-port-xhdpi")
+    @Test
+    fun `compact portrait zoomed dark`() = captureBoard(
+        name = "board_compact_portrait_zoomed_dark",
+        darkTheme = true,
+        viewport = ViewportFixtures.ZOOM_2X_CENTERED,
+    )
+
+    @Config(qualifiers = "w800dp-h360dp-land-xhdpi")
+    @Test
+    fun `compact height landscape zoomed light`() = captureBoard(
+        name = "board_compact_height_zoomed_light",
+        darkTheme = false,
+        viewport = ViewportFixtures.ZOOM_2X_CENTERED,
+    )
+
+    @Config(qualifiers = "w800dp-h360dp-land-xhdpi")
+    @Test
+    fun `compact height landscape zoomed dark`() = captureBoard(
+        name = "board_compact_height_zoomed_dark",
+        darkTheme = true,
+        viewport = ViewportFixtures.ZOOM_2X_CENTERED,
+    )
+
     @Config(qualifiers = "w360dp-h800dp-port-xhdpi")
     @Test
     fun `compact portrait colour popup open light`() {
@@ -98,8 +148,8 @@ class BoardScreenScreenshotTest {
         )
     }
 
-    private fun captureBoard(name: String, darkTheme: Boolean) {
-        composeTestRule.setContent { SampleBoardContent(darkTheme = darkTheme) }
+    private fun captureBoard(name: String, darkTheme: Boolean, viewport: Viewport = Viewport.FIT) {
+        composeTestRule.setContent { SampleBoardContent(darkTheme = darkTheme, viewport = viewport) }
         composeTestRule.waitForIdle()
         captureScreenRoboImage(
             file = File(roborazziSystemPropertyOutputDirectory(), "$name.png"),
@@ -107,9 +157,9 @@ class BoardScreenScreenshotTest {
     }
 
     @Composable
-    private fun SampleBoardContent(darkTheme: Boolean) {
+    private fun SampleBoardContent(darkTheme: Boolean, viewport: Viewport = Viewport.FIT) {
         ChalkmateTheme(darkTheme = darkTheme) {
-            BoardScreen(uiState = BoardScreenTestFixtures.sampleUiState()) { slotState ->
+            BoardScreen(uiState = BoardScreenTestFixtures.sampleUiState(viewport = viewport)) { slotState ->
                 TestStrokeCanvasStandIn(slotState)
             }
         }

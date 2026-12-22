@@ -72,6 +72,10 @@ internal fun BoardToolbar(
     modifier: Modifier = Modifier,
     showAllBoardsButton: Boolean = false,
     onAllBoardsClick: () -> Unit = {},
+    showZoomControls: Boolean = false,
+    onZoomOut: () -> Unit = {},
+    onFitPage: () -> Unit = {},
+    onZoomIn: () -> Unit = {},
 ) {
     var isPopupOpen by remember { mutableStateOf(false) }
     LaunchedEffect(inlinePalette) {
@@ -100,6 +104,10 @@ internal fun BoardToolbar(
             onRedo = onRedo,
             showAllBoardsButton = showAllBoardsButton,
             onAllBoardsClick = onAllBoardsClick,
+            showZoomControls = showZoomControls,
+            onZoomOut = onZoomOut,
+            onFitPage = onFitPage,
+            onZoomIn = onZoomIn,
         )
     }
 
@@ -182,6 +190,10 @@ private fun ToolbarItemsContent(
     onRedo: () -> Unit,
     showAllBoardsButton: Boolean,
     onAllBoardsClick: () -> Unit,
+    showZoomControls: Boolean,
+    onZoomOut: () -> Unit,
+    onFitPage: () -> Unit,
+    onZoomIn: () -> Unit,
 ) {
     val isVertical = placement == ToolbarPlacement.START_COLUMN
     if (showAllBoardsButton) {
@@ -215,6 +227,17 @@ private fun ToolbarItemsContent(
         onUndo = onUndo,
         onRedo = onRedo,
     )
+    if (showZoomControls) {
+        ToolbarDivider(isVertical = isVertical)
+        BoardZoomControls(
+            viewport = uiState.viewport,
+            enabled = !uiState.isCorrupt,
+            isVertical = isVertical,
+            onZoomOut = onZoomOut,
+            onFitPage = onFitPage,
+            onZoomIn = onZoomIn,
+        )
+    }
 }
 
 @Composable
