@@ -104,9 +104,16 @@ Clean log-free `SM-M526B` results (`35.5°C -> 37.1°C` across the 3-benchmark r
 
 `Partial(Require)` beats `None` by `82.5 ms` (`1,118.28 ms` vs `1,200.77 ms`). Cached reopen remains ~`525–535 ms` (`PASS`).
 
-## Still open
+## Closeout decision (`2026-12-22`)
 
-- [S4-17-results.md](S4-17-results.md): emulator matrix runs (`Pixel_Tablet`, `Api24_Tablet`, phone emulator) not yet executed.
-- [S4-18-results.md](S4-18-results.md): manual TalkBack walkthroughs (`C1`, `X6`).
-- Follow-up if uncached `< 1,000 ms` is still required: investigate the pre-`pageOpReader` gap (~`270 ms` after `TTID`), `97 ms` SQLite text read of `6.61 MB`, and `277 ms` native Ink mesh construction.
-- Open issues carried forward: `#63` (stylus tablet check), `#83` (A1 icons/tokens incl. zoom/move vectors), `#84` (A9 `BenchmarkSeedProvider`), `#91` (A9 `cacheDir/dry_pages/`).
+Sprint 4 is **closed** by Product Owner decision on `main` (`6bda0a0`):
+- **`F1` accepted at `~1.1 s`:** uncached 1,000-stroke (`6.61 MB`, `150k` points) first open improved from `1,599.95 ms` to `1,118.28 ms` (standalone `1,094.72 ms`) across `#141` and `#143`; cached reopen stays `~525–535 ms` (`PASS`).
+- **`P1` (`ZoomPanBenchmark`):** **PASS** (`frameOverrunMs P90`: `+28.11 ms -> -5.67 ms`).
+- **Resolved during closeout:** `#83` (`#144`), `#84` (`#147`), `#91` (A9 review closed), `InkDrawingSurfaceTest` virtual-clock fix (`#142`), and CI docs-only skip (`#146`).
+
+## Carried over to Sprint 5
+
+- [S4-17-results.md](S4-17-results.md): emulator matrix runs (`Pixel_Tablet` API 36, `Api24_Tablet` API 24, `Pixel_10` phone emulator). `SM-M526B` is green across all suites post-`#143`.
+- [S4-18-results.md](S4-18-results.md): manual TalkBack walkthroughs (`C1` boards & navigation, `X6` zoom & pan).
+- Minor A1 cleanup: `HomeIcons.kt` hard-coded size/color and remaining shared vectors in `BoardIcons.kt`.
+- Independent hardware/PO issue still open: `#63` (active-stylus `[D1]` check, optional projector `[C2]`, Open Question 2 reference devices).
