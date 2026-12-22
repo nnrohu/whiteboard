@@ -172,6 +172,7 @@ internal class RoomBoardRepository(
                 is CanvasOp.AddElement,
                 is CanvasOp.RemoveElement,
                 is CanvasOp.UpdateElement,
+                is CanvasOp.SetPageBackground,
                 -> Unit
             }
         }

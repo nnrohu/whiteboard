@@ -49,7 +49,7 @@ data class ElementChanges(
     }
 }
 
-/** Single append-only whiteboard operation matching `contracts/canvas-ops.schema.json` (1.0, 1.1, and 1.2). */
+/** Single append-only whiteboard operation matching `contracts/canvas-ops.schema.json` (1.0–1.3). */
 @OptIn(ExperimentalSerializationApi::class)
 @Serializable
 @JsonClassDiscriminator("type")
@@ -186,10 +186,34 @@ sealed interface CanvasOp {
         }
     }
 
+    /** Page-level op setting an existing page's background (`canvas-ops` 1.3, ADR 0011). */
+    @Serializable
+    @SerialName("set_page_background")
+    data class SetPageBackground(
+        override val opId: OpId,
+        override val boardId: BoardId,
+        override val pageId: PageId,
+        override val author: Author,
+        val background: PageBackground,
+        @Serializable(with = UtcInstantSerializer::class)
+        override val createdAt: Instant,
+        override val revertsOpId: OpId? = null,
+        @Required @EncodeDefault override val schemaVersion: String = SCHEMA_VERSION_1_3,
+    ) : CanvasOp {
+        override val groupId: GroupId? get() = null
+
+        init {
+            require(schemaVersion == SCHEMA_VERSION_1_3) {
+                "set_page_background requires schemaVersion '$SCHEMA_VERSION_1_3', got '$schemaVersion'"
+            }
+        }
+    }
+
     companion object {
         const val SCHEMA_VERSION_1_0: String = "1.0"
         const val SCHEMA_VERSION_1_1: String = "1.1"
         const val SCHEMA_VERSION_1_2: String = "1.2"
+        const val SCHEMA_VERSION_1_3: String = "1.3"
         const val SCHEMA_VERSION: String = SCHEMA_VERSION_1_0
         const val BOARD_TITLE_MAX_CODE_POINTS: Int = 80
         private val PAGE_OP_SCHEMA_VERSIONS: Set<String> = setOf(SCHEMA_VERSION_1_0, SCHEMA_VERSION_1_1)

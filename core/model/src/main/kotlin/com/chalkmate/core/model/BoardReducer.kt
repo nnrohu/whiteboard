@@ -30,10 +30,22 @@ object BoardReducer {
 
             when (op) {
                 is CanvasOp.CreatePage -> applyCreatePage(op)
+
                 is CanvasOp.RemovePage -> applyRemovePage(op)
+
                 is CanvasOp.AddElement -> applyAddElement(op)
+
                 is CanvasOp.RemoveElement -> applyRemoveElement(op)
+
                 is CanvasOp.UpdateElement -> applyUpdateElement(op)
+
+                is CanvasOp.SetPageBackground -> {
+                    val current = requireNotNull(activePageMeta[op.pageId]) {
+                        "Page ${op.pageId.value} does not exist on board ${boardId.value}"
+                    }
+                    activePageMeta[op.pageId] = op.background to current.second
+                }
+
                 is CanvasOp.SetBoardTitle -> title = op.title
             }
             seenOpIds.add(op.opId)

@@ -8,6 +8,7 @@ internal sealed interface InverseSpec {
     data class CreatePage(val pageId: PageId, val page: PageSpec) : InverseSpec
     data class RemovePage(val pageId: PageId) : InverseSpec
     data class UpdateElement(val pageId: PageId, val elementId: ElementId, val changes: ElementChanges) : InverseSpec
+    data class SetPageBackground(val pageId: PageId, val background: PageBackground) : InverseSpec
 
     fun toCanvasOp(
         opId: OpId,
@@ -51,6 +52,17 @@ internal sealed interface InverseSpec {
             groupId,
             schemaVersion,
         )
+
+        is SetPageBackground -> CanvasOp.SetPageBackground(
+            opId = opId,
+            boardId = boardId,
+            pageId = pageId,
+            author = author,
+            background = background,
+            createdAt = createdAt,
+            revertsOpId = revertsOpId,
+            schemaVersion = CanvasOp.SCHEMA_VERSION_1_3,
+        )
     }
 
     fun matches(op: CanvasOp): Boolean {
@@ -91,6 +103,13 @@ internal fun computeInverseSpec(session: BoardReducer.Session, op: CanvasOp): In
             "Element ${op.elementId.value} does not exist on page ${op.pageId.value}"
         }
         InverseSpec.UpdateElement(op.pageId, op.elementId, invertElementChanges(existing, op.changes))
+    }
+
+    is CanvasOp.SetPageBackground -> {
+        val spec = requireNotNull(session.pageSpecOf(op.pageId)) {
+            "Page ${op.pageId.value} does not exist on board ${session.boardId.value}"
+        }
+        InverseSpec.SetPageBackground(op.pageId, spec.background)
     }
 
     is CanvasOp.SetBoardTitle -> error("Board-level op ${op.opId.value} has no inverse (ADR 0009)")
