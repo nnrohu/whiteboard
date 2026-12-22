@@ -311,6 +311,44 @@ class FakeBoardRepositoryTest {
         assertEquals(0, repo.fullReadCount)
     }
 
+    @Test
+    fun `getPageOps filters to one page in log order, excludes title ops, and tracks pageReadCount separately`() =
+        runTest {
+            val repo = FakeBoardRepository()
+            assertEquals(emptyList(), repo.getPageOps(boardId, page1))
+            assertEquals(1, repo.pageReadCount)
+            assertEquals(0, repo.fullReadCount)
+
+            val createP1 = createPageOp(1, page1, 0, system)
+            val titleOp = CanvasOp.SetBoardTitle(opId(2), boardId, teacher, "Lesson", timestamp + 1.seconds)
+            val createP2 = createPageOp(3, page2, 1, teacher)
+            val addP1 = addOp(4, stroke(ElementId("e_1"), "ink.default"))
+            val addP2 = addOp(5, stroke(ElementId("e_2"), "ink.blue")).copy(pageId = page2)
+            val undoP1 = CanvasOp.RemoveElement(
+                opId = opId(6),
+                boardId = boardId,
+                pageId = page1,
+                author = teacher,
+                elementId = ElementId("e_1"),
+                createdAt = timestamp,
+                revertsOpId = addP1.opId,
+            )
+            val eraseP2 = CanvasOp.RemoveElement(opId(7), boardId, page2, teacher, ElementId("e_2"), timestamp)
+            val removeP2 = CanvasOp.RemovePage(opId(8), boardId, page2, teacher, timestamp)
+            repo.appendAll(listOf(createP1, titleOp, createP2, addP1, undoP1, addP2, eraseP2, removeP2))
+
+            repo.resetReadCounts()
+            assertEquals(listOf(createP1, addP1, undoP1), repo.getPageOps(boardId, page1))
+            assertEquals(listOf(createP2, addP2, eraseP2, removeP2), repo.getPageOps(boardId, page2))
+            assertEquals(emptyList(), repo.getPageOps(boardId, PageId("p_missing")))
+            assertEquals(3, repo.pageReadCount)
+            assertEquals(0, repo.fullReadCount)
+
+            repo.clear()
+            assertEquals(0, repo.pageReadCount)
+            assertEquals(emptyList(), repo.getPageOps(boardId, page1))
+        }
+
     private fun createPageOp(n: Int, pageId: PageId, index: Int, author: Author) = CanvasOp.CreatePage(
         opId = opId(n),
         boardId = boardId,
