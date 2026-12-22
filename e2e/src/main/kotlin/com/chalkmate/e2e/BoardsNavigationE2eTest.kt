@@ -78,15 +78,19 @@ class BoardsNavigationE2eTest {
             forceStopAndRelaunchRaw(this)
             driver.waitForPage(pageNumber = 1, pageCount = 1, itemCount = 1)
 
-            // Create enough boards to scroll on compact heights/widths, then verify scroll survives round-trip (`N3`).
+            // Create enough boards that the anchor scrolls off screen, then verify scroll persists unconditionally.
             driver.goToAllBoards(this)
-            repeat(EXTRA_BOARD_COUNT) { index ->
+            var created = 0
+            do {
                 tapNewBoard(this)
                 driver.goToAllBoards(this)
-                if (index == 0) {
+                if (created == 0) {
                     renameBoardAt(this, index = 0, newTitle = TARGET_SCROLL_BOARD_TITLE)
+                    assertNotNull(device.wait(Until.findObject(By.text(TARGET_SCROLL_BOARD_TITLE)), WAIT_TIMEOUT_MS))
                 }
-            }
+                created++
+                scrollHomeToTop(this)
+            } while (device.hasObject(By.text(TARGET_SCROLL_BOARD_TITLE)) && created < MAX_SCROLL_BOARDS)
 
             // Rotation on Home keeps Home screen (`N4`).
             driver.setLockedRotation(userRotation = 1)
@@ -98,27 +102,51 @@ class BoardsNavigationE2eTest {
             forceStopAndRelaunchRaw(this)
             waitForHomeScreen(this)
 
-            device.findObject(By.scrollable(true))?.scroll(Direction.DOWN, 1.0f)
-            val targetBoard = device.wait(Until.findObject(By.text(TARGET_SCROLL_BOARD_TITLE)), WAIT_TIMEOUT_MS)
-            if (targetBoard != null) {
-                targetBoard.click()
-                assertNotNull(device.wait(Until.findObject(By.desc(HomeLabels.ALL_BOARDS)), WAIT_TIMEOUT_MS))
-                driver.goToAllBoards(this)
-                assertNotNull(
-                    "Expected '$TARGET_SCROLL_BOARD_TITLE' to remain visible after returning Home (N3)",
-                    device.wait(Until.findObject(By.text(TARGET_SCROLL_BOARD_TITLE)), WAIT_TIMEOUT_MS),
-                )
-            }
+            val targetBoard = scrollDownUntilFound(this, TARGET_SCROLL_BOARD_TITLE)
+            assertNotNull("Expected '$TARGET_SCROLL_BOARD_TITLE' after scrolling Home (C3)", targetBoard)
+            requireNotNull(targetBoard).click()
+            assertNotNull(device.wait(Until.findObject(By.desc(HomeLabels.ALL_BOARDS)), WAIT_TIMEOUT_MS))
+            driver.goToAllBoards(this)
+            assertNotNull(
+                "Expected '$TARGET_SCROLL_BOARD_TITLE' to remain visible after returning Home (N3)",
+                device.wait(Until.findObject(By.text(TARGET_SCROLL_BOARD_TITLE)), WAIT_TIMEOUT_MS),
+            )
         } finally {
             driver.restoreRotationSettings(prevAccel, prevRotation)
         }
+    }
+
+    private fun scrollHomeToTop(scope: androidx.test.uiautomator.UiAutomatorTestScope) {
+        val list = scope.device.findObject(By.scrollable(true)) ?: return
+        var count = 0
+        while (list.scroll(Direction.UP, 1.0f) && count < MAX_SCROLLS) count++
+        scope.device.waitForIdle()
+    }
+
+    private fun scrollDownUntilFound(
+        scope: androidx.test.uiautomator.UiAutomatorTestScope,
+        title: String,
+    ): androidx.test.uiautomator.UiObject2? {
+        var remaining = MAX_SCROLLS
+        var canScroll = true
+        var found = scope.device.findObject(By.text(title))
+        while (found == null && canScroll && remaining > 0) {
+            val list = scope.device.findObject(By.scrollable(true))
+            canScroll = list?.scroll(Direction.DOWN, SCROLL_STEP_FRACTION) == true
+            scope.device.waitForIdle()
+            found = scope.device.findObject(By.text(title))
+            remaining--
+        }
+        return found
     }
 
     private companion object {
         const val STROKE_Y = 0.45f
         const val RENAMED_TITLE = "Biology Period 4"
         const val TARGET_SCROLL_BOARD_TITLE = "Scroll Anchor Board"
-        const val EXTRA_BOARD_COUNT = 8
+        const val MAX_SCROLL_BOARDS = 30
+        const val MAX_SCROLLS = 20
+        const val SCROLL_STEP_FRACTION = 0.8f
         const val WAIT_TIMEOUT_MS = 10_000L
     }
 }

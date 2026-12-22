@@ -70,7 +70,7 @@ private inline fun awaitCondition(timeoutMs: Long, condition: () -> Boolean): Bo
 private const val POLL_INTERVAL_MS = 100L
 
 @Suppress("TooManyFunctions")
-internal class BoardE2eDriver(private val scope: UiAutomatorTestScope) {
+internal class BoardE2eDriver(val scope: UiAutomatorTestScope) {
     fun launchCleanBoard() {
         runShellCommand(scope, "am force-stop ${BoardLabels.TARGET_PACKAGE}")
         runShellCommand(scope, "pm clear ${BoardLabels.TARGET_PACKAGE}")
@@ -215,9 +215,15 @@ internal class BoardE2eDriver(private val scope: UiAutomatorTestScope) {
     fun setLockedRotation(userRotation: Int) {
         runShellCommand(scope, "settings put system accelerometer_rotation 0")
         runShellCommand(scope, "settings put system user_rotation $userRotation")
+        val settled = awaitCondition(UI_TIMEOUT_MS) { scope.device.displayRotation == userRotation }
+        assertTrue("Display rotation did not settle to $userRotation", settled)
         scope.device.waitForIdle()
         SystemClock.sleep(ROTATION_SETTLE_MS)
     }
+
+    fun shell(command: String): String = runShellCommand(scope, command)
+
+    fun pageBoundsRect(): Rect = pageBounds()
 
     fun restoreRotationSettings(accelerometerRotation: String, userRotation: String) {
         restoreSystemSetting("accelerometer_rotation", accelerometerRotation)
