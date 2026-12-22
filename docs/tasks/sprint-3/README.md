@@ -128,3 +128,28 @@ that deliver it. The ids are labels for this table; the links go to the spec sec
 
 - #63 (stylus tablet check) continues on its own; it doesn't block Sprint 3.
 - #83 (A1 tokens and icons), #84 (A9 benchmark seed permission) and #91 (A9 page-image cache review) stay open; S3-11, S3-14 and S3-09 link them.
+
+## Sprint 3 review (A0, after closeout)
+
+A review of `main` at `7af3530` against every task's acceptance criteria. `./gradlew check assembleDebug` passes. Two gaps are fixed in their own PRs:
+
+- **Deleting one board cleared every board's saved page images** (`RoomBoardDeleter` called `clearAll()`), so every other board's next open took the slow uncached path, the case that misses `F1`. Fixed on `a6/s3-fix-per-board-page-images`: images are kept in one folder per board under `dry_pages/`, named by a hash of the board id, and a delete removes only that board's folder.
+- **Process death wasn't tested** (`MainActivityProcessDeathTest` uses `scenario.recreate()`, a configuration change). Fixed on `a7/s3-fix-process-death-test`: `ProcessDeathE2eTest` kills the app in the background with `am kill` and checks the restored back stack and Home scroll position.
+
+## Carried over to Sprint 4
+
+Sprint 4 planning starts from this list. Each item becomes a task or an issue.
+
+| Item | Spec | Owner | Notes |
+| --- | --- | --- | --- |
+| Uncached first open of the 1,000-stroke board misses 1 s: **1,197 ms** with the Baseline Profile (1,283 ms without) | `F1`, `F3` | A2, A6 | Trace above: SQLite contention (~47 ms), op-log decode (~319 ms), stroke build and render (~402 ms), PNG encode before fully drawn (~67 ms). Time to interactive is 1,946 ms (reported, not judged). |
+| TalkBack walkthrough not done | `X5`, `S3-17` | A7 | Home, open a board, All boards, rename and delete with custom actions; record device and Android version. |
+| Device runs not recorded on the task's devices | `S3-16`, `S3-09` | A7 | Results exist only for the SM-M526B. Run e2e and app tests on Pixel_Tablet (API 36), Api24_Tablet (API 24) and a phone emulator, and the ink device tests on API 24 and 36. |
+| Flaky e2e test | `N4` | A7 | `BoardsNavigationE2eTest.startRulesRotationOnBothScreensAndHomeScrollPositionPersist` failed once in the full suite on the Pixel_10 emulator (API 37) waiting for `Page 1 of 1, 1 item` after rotating to landscape; it passed when run alone. Its `N3` check also only runs `if (targetBoard != null)`, so it can pass without checking. |
+| Unowned coroutine scope | AGENTS.md (no `GlobalScope`) | A6 | `OrphanDerivedDataCleaner.scheduleCleanupOnce()` launches in `CoroutineScope(SupervisorJob() + io)` that nothing owns. Inject an application scope instead. |
+| Home layout switch | `H3`, `S3-11` | A5 | `HomeScreen` picks list or grid with `BoxWithConstraints` and a fixed breakpoint, not window size classes. |
+| Hard-coded icon size and colour | AGENTS.md (tokens only) | A5, A1 | `HomeIcons.kt` uses `24.dp` and `Color.Black` until #83 lands. |
+| Summary cost on every stroke | `F9` | A6 | `RoomBoardRepository.computeSummaryEntity` walks the board's whole op list on each append, and `RoomBoardSummaryReader.observeSummaries` rescans `canvas_ops` on every emission. Not measured as slow yet; measure with the 1,000-stroke board before changing. |
+| Open issues | | A1, A9, — | #63, #83, #84, #91 (#91 should now review the per-board folders). |
+
+For local emulator runs: disable the crashing Pixel Watch companion (see `benchmarks/README.md`) and run `adb shell settings put secure stylus_handwriting_enabled 0` so the keyboard's stylus tutorial doesn't cover dialogs.
