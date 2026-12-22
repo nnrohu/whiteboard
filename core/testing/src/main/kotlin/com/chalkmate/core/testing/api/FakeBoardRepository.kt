@@ -7,6 +7,7 @@ import com.chalkmate.core.domain.api.BoardSummaryReader
 import com.chalkmate.core.domain.api.InvalidCanvasOpException
 import com.chalkmate.core.domain.api.OpLogReader
 import com.chalkmate.core.domain.api.OpLogWriter
+import com.chalkmate.core.domain.api.PageOpReader
 import com.chalkmate.core.domain.api.PageRevision
 import com.chalkmate.core.domain.api.PageRevisionReader
 import com.chalkmate.core.model.Board
@@ -24,18 +25,19 @@ import kotlinx.coroutines.flow.onStart
 
 /**
  * In-memory append-only fake implementing [BoardReader], [OpLogReader], [OpLogWriter],
- * [BoardSummaryReader], [BoardDeleter], and [PageRevisionReader] over one reactive op log.
+ * [BoardSummaryReader], [BoardDeleter], [PageRevisionReader], and [PageOpReader] over one reactive
+ * op log.
  *
  * Appended ops are immediately visible through [observeOps]/[getOps], projected into
- * [observeBoard]/[getBoard], summarized via [observeSummaries]/[getSummary], and indexed per page
- * for [getPageRevision].
+ * [observeBoard]/[getBoard], summarized via [observeSummaries]/[getSummary], indexed per page
+ * for [getPageRevision], and filtered per page for [getPageOps].
  *
  * By default the fake behaves like the Room writer: every batch goes through
  * [UndoRedoHistory.validateAppendAll] (failing with [InvalidCanvasOpException]) and boards are
  * built with [BoardReducer], so a test cannot pass with an op or group the device would reject.
  * Pass a custom [validator] or [projector] only to test behaviour the real rules forbid.
  */
-@Suppress("TooManyFunctions") // Implements 6 domain interfaces (11 overrides) plus test hooks.
+@Suppress("TooManyFunctions") // Implements 7 domain interfaces (12 overrides) plus test hooks.
 class FakeBoardRepository(
     initialOps: List<CanvasOp> = emptyList(),
     private val validator: (existing: List<CanvasOp>, op: CanvasOp) -> Unit = DEFAULT_STRICT_VALIDATOR,
@@ -45,7 +47,8 @@ class FakeBoardRepository(
     OpLogWriter,
     BoardSummaryReader,
     BoardDeleter,
-    PageRevisionReader {
+    PageRevisionReader,
+    PageOpReader {
     private val lock = Any()
     private val opsByBoard = MutableStateFlow<Map<BoardId, List<RecordedOp>>>(emptyMap())
     private var nextSeq: Long = 1L
@@ -53,12 +56,17 @@ class FakeBoardRepository(
     private var pendingAppendFailure: Pair<Int, Throwable>? = null
     private var pendingDeleteFailure: Throwable? = null
     private var fullReads: Int = 0
+    private var pageReads: Int = 0
     private var observeEmissions: Int = 0
     private var writes: Int = 0
 
     /** Total full-log reads via [getOps], [getBoard], or starting [observeOps]/[observeBoard]. */
     val fullReadCount: Int
         get() = synchronized(lock) { fullReads }
+
+    /** Total page-first reads via [getPageOps] (tracked separately from [fullReadCount]). */
+    val pageReadCount: Int
+        get() = synchronized(lock) { pageReads }
 
     /** Total downstream emissions delivered by [observeOps] and [observeBoard]. */
     val observeEmissionCount: Int
@@ -112,6 +120,16 @@ class FakeBoardRepository(
     override suspend fun getPageRevision(boardId: BoardId, pageId: PageId): PageRevision? = opsByBoard.value[boardId]
         ?.lastOrNull { it.op.pageId == pageId }
         ?.let { PageRevision(boardId = boardId, pageId = pageId, lastSeq = it.seq) }
+
+    override suspend fun getPageOps(boardId: BoardId, pageId: PageId): List<CanvasOp> {
+        synchronized(lock) { pageReads += 1 }
+        return opsByBoard.value[boardId]
+            ?.asSequence()
+            ?.map { it.op }
+            ?.filter { it.pageId == pageId }
+            ?.toList()
+            .orEmpty()
+    }
 
     override suspend fun invoke(boardId: BoardId) {
         synchronized(lock) {
@@ -200,10 +218,11 @@ class FakeBoardRepository(
         }
     }
 
-    /** Resets [fullReadCount], [observeEmissionCount], and [writeCount] to zero. */
+    /** Resets [fullReadCount], [pageReadCount], [observeEmissionCount], and [writeCount] to zero. */
     fun resetReadCounts() {
         synchronized(lock) {
             fullReads = 0
+            pageReads = 0
             observeEmissions = 0
             writes = 0
         }
@@ -217,6 +236,7 @@ class FakeBoardRepository(
             pendingDeleteFailure = null
             nextSeq = 1L
             fullReads = 0
+            pageReads = 0
             observeEmissions = 0
             writes = 0
             opsByBoard.value = emptyMap()
