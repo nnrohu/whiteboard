@@ -25,9 +25,11 @@ import com.chalkmate.feature.board.R as BoardR
 import com.chalkmate.feature.home.R as HomeR
 
 /**
- * Verifies Navigation 3 restoration across activity recreation / simulated process death on both
- * the Board and Home screens, and checks the app requests no `INTERNET` permission (`S3-12`, `N4`,
- * `SV1`).
+ * Verifies Navigation 3 restoration across activity recreation on both the Board and Home screens,
+ * and checks the app requests no `INTERNET` permission (`S3-12`, `N4`, `SV1`).
+ *
+ * `scenario.recreate()` is a configuration-change recreate in the same process. Real process death
+ * (background kill, then restore from saved state) is covered by `ProcessDeathE2eTest` in `:e2e`.
  */
 @RunWith(AndroidJUnit4::class)
 class MainActivityProcessDeathTest {
@@ -98,7 +100,7 @@ class MainActivityProcessDeathTest {
             composeTestRule.onNodeWithText(boardsTitle).assertIsDisplayed()
         }
 
-        // Fresh Activity launch after leaving on Home opens Home directly (`N1`, process-death equivalent).
+        // Fresh Activity launch after leaving on Home opens Home directly (`N1` start rules).
         ActivityScenario.launch(MainActivity::class.java).use {
             composeTestRule.waitUntil(WAIT_TIMEOUT_MS) {
                 composeTestRule.onAllNodesWithText(boardsTitle)
