@@ -242,9 +242,11 @@ internal fun SyncZoomedDryPageLayer(
     strokesLoaded: Boolean,
     strokeBuildDispatcher: CoroutineDispatcher,
     layerRevision: MutableIntState,
+    isGestureActive: Boolean = false,
 ) {
     val hasBounds = canvasSize.width > 0 && canvasSize.height > 0
-    if (viewport.isFit || !strokesLoaded || !hasBounds) return
+    val canSync = !viewport.isFit && !isGestureActive && strokesLoaded
+    if (!canSync || !hasBounds) return
     val key = remember(pageId, canvasSize, palette, viewport) {
         ZoomedPageCacheKey(pageId, canvasSize.width, canvasSize.height, palette, viewport)
     }
@@ -373,5 +375,22 @@ private fun obtainZoomBitmap(existing: Bitmap?, widthPx: Int, heightPx: Int): Bi
     } else {
         reusable?.recycle()
         Bitmap.createBitmap(widthPx, heightPx, Bitmap.Config.ARGB_8888)
+    }
+}
+
+internal class SurfaceViewportGestureCallbacks(
+    private val gestureViewportState: androidx.compose.runtime.MutableState<Viewport?>,
+    private val isGestureActiveState: androidx.compose.runtime.MutableState<Boolean>,
+    private val onViewportChange: () -> ((Viewport) -> Unit),
+) : ViewportGestureCallbacks {
+    override fun onViewportUpdate(viewport: Viewport) {
+        isGestureActiveState.value = true
+        gestureViewportState.value = viewport
+        onViewportChange().invoke(viewport)
+    }
+
+    override fun onGestureEnd() {
+        isGestureActiveState.value = false
+        gestureViewportState.value = null
     }
 }
