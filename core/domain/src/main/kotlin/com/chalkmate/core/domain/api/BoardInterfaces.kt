@@ -87,6 +87,28 @@ interface PageRevisionReader {
 }
 
 /**
+ * Page-first reader supplying the ops needed to draw one page without decoding other pages' ops
+ * (`F3`, Q7).
+ *
+ * Returns every page-level [CanvasOp] touching [pageId] on [boardId] in log (`seq`) order,
+ * including `revertsOpId` entries on that page, so reducing those ops draws the page identically
+ * to reducing the full board log. If the page was deleted, its `remove_page` op is included so
+ * reducing yields no page (nothing to draw). Board-level ops (`set_board_title`) are excluded.
+ *
+ * Note: because ops from earlier pages are omitted, callers reducing the returned list directly
+ * with `BoardReducer` should treat `CreatePage.page.index` as `0` for that isolated page.
+ */
+interface PageOpReader {
+    /**
+     * Returns all page-level ops for [pageId] on [boardId] in log order without decoding ops
+     * belonging to other pages (`F3`). Returns an empty list when no rows exist for that page.
+     *
+     * @throws CorruptOpLogException if any stored row for [pageId] cannot be decoded (`Q5`).
+     */
+    suspend fun getPageOps(boardId: BoardId, pageId: PageId): List<CanvasOp>
+}
+
+/**
  * Read-only view of stored boards reconstructed from their op logs.
  *
  * Implementations throw or emit [CorruptOpLogException] if a stored op row cannot be decoded (`Q5`).
