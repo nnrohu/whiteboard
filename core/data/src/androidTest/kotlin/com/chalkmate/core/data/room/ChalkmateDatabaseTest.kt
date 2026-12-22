@@ -2,6 +2,8 @@ package com.chalkmate.core.data.room
 
 import android.content.Context
 import android.database.sqlite.SQLiteException
+import android.os.Trace
+import android.util.Log
 import androidx.room.Room
 import androidx.room.withTransaction
 import androidx.test.core.app.ApplicationProvider
@@ -17,12 +19,19 @@ import com.chalkmate.core.domain.api.InvalidCanvasOpException
 import com.chalkmate.core.domain.api.PageRevision
 import com.chalkmate.core.model.Author
 import com.chalkmate.core.model.BoardReducer
+import com.chalkmate.core.model.Bounds
+import com.chalkmate.core.model.Brush
+import com.chalkmate.core.model.BrushFamily
 import com.chalkmate.core.model.CanvasOp
 import com.chalkmate.core.model.CanvasOpJson
+import com.chalkmate.core.model.ColorToken
+import com.chalkmate.core.model.Element
+import com.chalkmate.core.model.ElementId
 import com.chalkmate.core.model.OpId
 import com.chalkmate.core.model.PageBackground
 import com.chalkmate.core.model.PageId
 import com.chalkmate.core.model.PageSpec
+import com.chalkmate.core.model.StrokePoint
 import com.chalkmate.core.model.derivedFilesFolderName
 import com.chalkmate.core.testing.api.BoardFixtureLogs
 import com.chalkmate.core.testing.api.FakeSessionSettingsRepository
@@ -327,6 +336,84 @@ class ChalkmateDatabaseTest {
         assertNull(p1Reduced)
     }
 
+    @Test
+    fun measureSummaryUpdateCostOnThousandStrokeBoard() = runTest {
+        val dbName = "chalkmate-s4-07-summary-bench.db"
+        context.deleteDatabase(dbName)
+        val benchDb = Room.databaseBuilder<ChalkmateDatabase>(context, dbName)
+            .addCallback(ChalkmateDatabase.APPEND_ONLY_CALLBACK)
+            .build()
+        val summarySamplesNs = LongArray(SUMMARY_BENCH_SAMPLES)
+        val fullAppendSamplesNs = LongArray(SUMMARY_BENCH_SAMPLES)
+        var traceStartNs = 0L
+        var traceCalls = 0
+        val benchRepo = RoomBoardRepository(
+            dao = benchDb.canvasOpDao(),
+            summaryDao = benchDb.boardSummaryDao(),
+            transactions = OpLogTransactionRunner { block -> benchDb.withTransaction(block) },
+            dispatchers = TestIoDispatchers,
+            beginTrace = { section ->
+                Trace.beginSection(section)
+                traceStartNs = System.nanoTime()
+            },
+            endTrace = {
+                val elapsed = System.nanoTime() - traceStartNs
+                Trace.endSection()
+                if (traceCalls >= SUMMARY_BENCH_WARMUP) {
+                    summarySamplesNs[traceCalls - SUMMARY_BENCH_WARMUP] = elapsed
+                }
+                traceCalls++
+            },
+        )
+        try {
+            val seedOps = FixtureBoards.thousandStrokeBoardOps()
+            val boardId = seedOps.first().boardId
+            val pageId = checkNotNull(seedOps.first().pageId)
+            val teacher = seedOps.last().author as Author.Teacher
+            benchRepo.appendAll(seedOps)
+            traceCalls = 0
+            val baseTime = seedOps.last().createdAt
+            repeat(SUMMARY_BENCH_WARMUP + SUMMARY_BENCH_SAMPLES) { idx ->
+                val stroke = Element.Stroke(
+                    id = ElementId("e_bench${idx.toString().padStart(4, '0')}"),
+                    bounds = Bounds(10.0, 10.0, 20.0, 20.0),
+                    brush = Brush(BrushFamily.PEN, 4.0, ColorToken("ink.default")),
+                    points = listOf(StrokePoint(10.0, 10.0, 0.5, 0L), StrokePoint(30.0, 30.0, 0.5, 8L)),
+                )
+                val op = CanvasOp.AddElement(
+                    opId = OpId("01J9ZQ4X7M2K8B3N5P6R9S${idx.toString().padStart(4, '0')}"),
+                    boardId = boardId,
+                    pageId = pageId,
+                    author = teacher,
+                    element = stroke,
+                    createdAt = baseTime + (idx + 1).seconds,
+                )
+                val appendStart = System.nanoTime()
+                benchRepo.append(op)
+                val appendElapsed = System.nanoTime() - appendStart
+                if (idx >= SUMMARY_BENCH_WARMUP) {
+                    fullAppendSamplesNs[idx - SUMMARY_BENCH_WARMUP] = appendElapsed
+                }
+            }
+            val sortedSummary = summarySamplesNs.sorted()
+            val sortedAppend = fullAppendSamplesNs.sorted()
+            val medianSummaryMs = sortedSummary[SUMMARY_BENCH_SAMPLES / 2] / 1_000_000.0
+            val p90SummaryMs = sortedSummary[(SUMMARY_BENCH_SAMPLES * 9) / 10] / 1_000_000.0
+            val maxSummaryMs = sortedSummary.last() / 1_000_000.0
+            val medianAppendMs = sortedAppend[SUMMARY_BENCH_SAMPLES / 2] / 1_000_000.0
+            Log.i(
+                "S4_07_BENCH",
+                "summaryUpdate n=$SUMMARY_BENCH_SAMPLES median=${"%.3f".format(medianSummaryMs)}ms " +
+                    "p90=${"%.3f".format(p90SummaryMs)}ms max=${"%.3f".format(maxSummaryMs)}ms " +
+                    "fullAppendMedian=${"%.3f".format(medianAppendMs)}ms",
+            )
+            assertTrue(medianSummaryMs >= 0.0)
+        } finally {
+            benchDb.close()
+            context.deleteDatabase(dbName)
+        }
+    }
+
     private fun queryGuardCount(): Int =
         db.openHelper.readableDatabase.query("SELECT COUNT(*) FROM board_deletions").use { cursor ->
             assertTrue(cursor.moveToFirst())
@@ -353,3 +440,6 @@ private object TestIoDispatchers : DispatcherProvider {
     override val io: CoroutineDispatcher = Dispatchers.IO
     override val default: CoroutineDispatcher = Dispatchers.Default
 }
+
+private const val SUMMARY_BENCH_WARMUP = 5
+private const val SUMMARY_BENCH_SAMPLES = 50

@@ -47,6 +47,8 @@ internal class RoomBoardRepository(
     private val transactions: OpLogTransactionRunner,
     private val dispatchers: DispatcherProvider,
     private val decodeOp: (String) -> CanvasOp = CanvasOpJson::decodeOp,
+    private val beginTrace: (String) -> Unit = {},
+    private val endTrace: () -> Unit = {},
 ) : BoardReader,
     OpLogReader,
     OpLogWriter {
@@ -119,7 +121,12 @@ internal class RoomBoardRepository(
                     val lastSeq = insertedSeqs.maxOrNull()
                         ?: error("DAO insertAll returned no rowids for board ${boardId.value}")
                     val nextOps = base.ops + ops
-                    summaryDao.upsert(computeSummaryEntity(boardId, nextOps, ops.last(), lastSeq))
+                    beginTrace(SUMMARY_UPDATE_TRACE_SECTION)
+                    try {
+                        summaryDao.upsert(computeSummaryEntity(boardId, nextOps, ops.last(), lastSeq))
+                    } finally {
+                        endTrace()
+                    }
                     committedEntry = BoardCacheEntry(
                         lastSeq = lastSeq,
                         ops = nextOps,
@@ -181,6 +188,10 @@ internal class RoomBoardRepository(
         dao.observeMaxSeq(boardId.value),
         state.version,
     ) { maxSeq, _ -> maxSeq }
+
+    internal companion object {
+        const val SUMMARY_UPDATE_TRACE_SECTION: String = "chalkmate.summaryUpdate"
+    }
 }
 
 private class BoardCacheEntry(val lastSeq: Long, val ops: List<CanvasOp>, val board: Board?)
