@@ -81,7 +81,9 @@ object BoardReducer {
             }
             pageOrder.add(op.page.index, op.pageId)
             activePageMeta[op.pageId] = op.page.background to op.page.title
-            elementsByPage.getOrPut(op.pageId) { linkedMapOf() }
+            if (op.pageId !in elementsByPage) {
+                elementsByPage[op.pageId] = linkedMapOf()
+            }
             activeElementCounts[op.pageId] = 0
         }
 
