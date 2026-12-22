@@ -49,10 +49,11 @@ internal class RoomBoardRepository(
     private val decodeOp: (String) -> CanvasOp = CanvasOpJson::decodeOp,
     private val beginTrace: (String) -> Unit = {},
     private val endTrace: () -> Unit = {},
+    preloadedStore: PreloadedPageOpsStore? = null,
 ) : BoardReader,
     OpLogReader,
     OpLogWriter {
-    private val cache = BoardOpCache(dao, dispatchers, decodeOp)
+    private val cache = BoardOpCache(dao, dispatchers, decodeOp, preloadedStore)
 
     override fun observeBoardIds(): Flow<List<BoardId>> =
         dao.observeBoardIds().map { ids -> ids.map(::BoardId) }.flowOn(dispatchers.io).distinctUntilChanged()
@@ -208,12 +209,14 @@ private class BoardOpCache(
     private val dao: CanvasOpDao,
     private val dispatchers: DispatcherProvider,
     private val decodeOp: (String) -> CanvasOp,
+    private val preloadedStore: PreloadedPageOpsStore?,
 ) {
     private val boardStates = ConcurrentHashMap<BoardId, BoardState>()
 
     fun stateFor(boardId: BoardId): BoardState = boardStates.getOrPut(boardId) { BoardState() }
 
     fun clear(boardId: BoardId?) {
+        preloadedStore?.clear(boardId)
         if (boardId == null) {
             boardStates.values.forEach { it.entry = null }
         } else {
@@ -222,6 +225,7 @@ private class BoardOpCache(
     }
 
     suspend fun evict(boardId: BoardId): BoardState? {
+        preloadedStore?.clear(boardId)
         val state = boardStates[boardId] ?: return null
         state.mutex.withLock { state.entry = null }
         return state
@@ -248,9 +252,7 @@ private class BoardOpCache(
     suspend fun loadAndSyncLocked(boardId: BoardId, state: BoardState): BoardCacheEntry {
         val cached = state.entry
         val nextEntry = if (cached == null) {
-            val rows = dao.getByBoardId(boardId.value)
-            val decoded = decodeEntities(boardId, rows)
-            BoardCacheEntry(lastSeq = rows.lastOrNull()?.seq ?: 0L, ops = decoded, board = null)
+            loadInitialEntry(boardId)
         } else {
             val deltaRows = dao.getByBoardIdAfter(boardId.value, cached.lastSeq)
             if (deltaRows.isEmpty()) {
@@ -266,6 +268,46 @@ private class BoardOpCache(
         }
         state.entry = nextEntry
         return nextEntry
+    }
+
+    private suspend fun loadInitialEntry(boardId: BoardId): BoardCacheEntry {
+        val preloaded = preloadedStore?.consume(boardId) ?: return loadAllEntry(boardId)
+        val otherRows = dao.getByBoardExcludingPageUpTo(boardId.value, preloaded.pageId.value, preloaded.maxSeq)
+        return if (otherRows.isEmpty()) {
+            BoardCacheEntry(lastSeq = preloaded.maxSeq, ops = preloaded.ops, board = null)
+        } else {
+            val decodedOther = decodeEntities(boardId, otherRows)
+            val merged = mergeOpsBySeq(preloaded.seqs, preloaded.ops, otherRows, decodedOther)
+            val lastSeq = maxOf(preloaded.maxSeq, otherRows.last().seq)
+            BoardCacheEntry(lastSeq = lastSeq, ops = merged, board = null)
+        }
+    }
+
+    private suspend fun loadAllEntry(boardId: BoardId): BoardCacheEntry {
+        val rows = dao.getByBoardId(boardId.value)
+        val decoded = decodeEntities(boardId, rows)
+        return BoardCacheEntry(lastSeq = rows.lastOrNull()?.seq ?: 0L, ops = decoded, board = null)
+    }
+
+    private fun mergeOpsBySeq(
+        preloadedSeqs: LongArray,
+        preloadedOps: List<CanvasOp>,
+        otherRows: List<CanvasOpEntity>,
+        otherOps: List<CanvasOp>,
+    ): List<CanvasOp> {
+        val merged = ArrayList<CanvasOp>(preloadedOps.size + otherOps.size)
+        var i = 0
+        var j = 0
+        while (i < preloadedSeqs.size && j < otherRows.size) {
+            if (preloadedSeqs[i] <= otherRows[j].seq) {
+                merged += preloadedOps[i++]
+            } else {
+                merged += otherOps[j++]
+            }
+        }
+        while (i < preloadedOps.size) merged += preloadedOps[i++]
+        while (j < otherOps.size) merged += otherOps[j++]
+        return merged
     }
 
     suspend fun resolveBoard(boardId: BoardId, state: BoardState, entry: BoardCacheEntry?): Board? = when {

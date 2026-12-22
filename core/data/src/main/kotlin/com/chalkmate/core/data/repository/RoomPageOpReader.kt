@@ -13,10 +13,70 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
+import java.util.concurrent.atomic.AtomicLong
+import javax.inject.Inject
+import javax.inject.Singleton
 
 private const val PARALLEL_DECODE_THRESHOLD: Int = 128
 private const val MIN_DECODE_CHUNKS: Int = 2
 private const val MAX_DECODE_CHUNKS: Int = 8
+
+/**
+ * Decoded rows from the most recent [RoomPageOpReader.getPageOps] call, kept in a single slot so
+ * [RoomBoardRepository]'s cold open skips re-reading and re-decoding that page.
+ */
+internal class PreloadedPageOps(
+    val boardId: BoardId,
+    val pageId: PageId,
+    val maxSeq: Long,
+    val seqs: LongArray,
+    val ops: List<CanvasOp>,
+)
+
+/** Thread-safe single-slot handoff between [RoomPageOpReader] and [RoomBoardRepository]. */
+@Singleton
+internal class PreloadedPageOpsStore @Inject constructor() {
+    private val token = AtomicLong(0L)
+
+    @Volatile
+    private var entry: PreloadedPageOps? = null
+
+    fun currentToken(): Long = token.get()
+
+    fun putIfUnchanged(expectedToken: Long, value: PreloadedPageOps) {
+        synchronized(this) {
+            if (token.get() == expectedToken) {
+                entry = value
+            }
+        }
+    }
+
+    fun consume(boardId: BoardId): PreloadedPageOps? {
+        val current = entry
+        return if (current != null && current.boardId == boardId) {
+            synchronized(this) {
+                val locked = entry
+                if (locked != null && locked.boardId == boardId) {
+                    entry = null
+                    locked
+                } else {
+                    null
+                }
+            }
+        } else {
+            null
+        }
+    }
+
+    fun clear(boardId: BoardId? = null) {
+        synchronized(this) {
+            token.incrementAndGet()
+            if (boardId == null || entry?.boardId == boardId) {
+                entry = null
+            }
+        }
+    }
+}
 
 /**
  * Room-backed [PageOpReader] reading and decoding only rows matching `(board_id, page_id)` via
@@ -26,10 +86,20 @@ internal class RoomPageOpReader(
     private val opDao: CanvasOpDao,
     private val dispatchers: DispatcherProvider,
     private val decodeOp: (String) -> CanvasOp = CanvasOpJson::decodeOp,
+    private val preloadedStore: PreloadedPageOpsStore? = null,
 ) : PageOpReader {
     override suspend fun getPageOps(boardId: BoardId, pageId: PageId): List<CanvasOp> = withContext(dispatchers.io) {
+        val startToken = preloadedStore?.currentToken() ?: 0L
         val rows = opDao.getByBoardAndPageId(boardId.value, pageId.value)
-        decodeCanvasOpEntities(boardId, rows, dispatchers, decodeOp)
+        val decoded = decodeCanvasOpEntities(boardId, rows, dispatchers, decodeOp)
+        if (preloadedStore != null && rows.isNotEmpty()) {
+            val seqs = LongArray(rows.size) { rows[it].seq }
+            preloadedStore.putIfUnchanged(
+                startToken,
+                PreloadedPageOps(boardId, pageId, rows.last().seq, seqs, decoded),
+            )
+        }
+        decoded
     }
 }
 

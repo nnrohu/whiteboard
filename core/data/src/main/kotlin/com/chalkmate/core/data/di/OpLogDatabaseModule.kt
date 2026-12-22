@@ -7,6 +7,7 @@ import androidx.room.withTransaction
 import com.chalkmate.core.data.repository.DryPageCacheCleaner
 import com.chalkmate.core.data.repository.OpLogTransactionRunner
 import com.chalkmate.core.data.repository.OrphanDerivedDataCleaner
+import com.chalkmate.core.data.repository.PreloadedPageOpsStore
 import com.chalkmate.core.data.repository.RoomBoardDeleter
 import com.chalkmate.core.data.repository.RoomBoardRepository
 import com.chalkmate.core.data.repository.RoomBoardSummaryReader
@@ -129,10 +130,12 @@ internal abstract class OpLogDatabaseModule {
         @Singleton
         fun provideRoomPageOpReader(
             dao: CanvasOpDao,
+            preloadedStore: PreloadedPageOpsStore,
             optionalDispatchers: Optional<DispatcherProvider>,
         ): RoomPageOpReader = RoomPageOpReader(
             opDao = dao,
             dispatchers = optionalDispatchers.orElse(DefaultDataDispatchers),
+            preloadedStore = preloadedStore,
         )
 
         @Provides
@@ -142,6 +145,7 @@ internal abstract class OpLogDatabaseModule {
             summaryDao: BoardSummaryDao,
             transactions: OpLogTransactionRunner,
             orphanCleaner: OrphanDerivedDataCleaner,
+            preloadedStore: PreloadedPageOpsStore,
             optionalDispatchers: Optional<DispatcherProvider>,
         ): RoomBoardRepository {
             orphanCleaner.scheduleCleanupOnce()
@@ -152,6 +156,7 @@ internal abstract class OpLogDatabaseModule {
                 dispatchers = optionalDispatchers.orElse(DefaultDataDispatchers),
                 beginTrace = Trace::beginSection,
                 endTrace = Trace::endSection,
+                preloadedStore = preloadedStore,
             )
         }
 

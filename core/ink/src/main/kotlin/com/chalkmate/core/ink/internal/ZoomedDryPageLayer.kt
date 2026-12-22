@@ -4,7 +4,10 @@ import android.graphics.Bitmap
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableIntState
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.State
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.Matrix
 import androidx.compose.ui.graphics.Paint
@@ -21,6 +24,7 @@ import com.chalkmate.core.model.Viewport
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -230,6 +234,12 @@ internal class ZoomedDryPageCache(private val strokeCache: DryStrokeCache) {
     }
 }
 
+private data class ZoomSyncInput(
+    val isGestureActive: Boolean,
+    val viewport: Viewport,
+    val strokes: List<Element.Stroke>,
+)
+
 @Suppress("LongParameterList")
 @Composable
 internal fun SyncZoomedDryPageLayer(
@@ -238,24 +248,43 @@ internal fun SyncZoomedDryPageLayer(
     canvasSize: IntSize,
     palette: InkSurfacePalette,
     viewport: Viewport,
+    gestureViewportState: State<Viewport?>,
+    isGestureActiveState: State<Boolean>,
     visibleStrokes: List<Element.Stroke>,
     strokesLoaded: Boolean,
     strokeBuildDispatcher: CoroutineDispatcher,
     layerRevision: MutableIntState,
-    isGestureActive: Boolean = false,
 ) {
-    val hasBounds = canvasSize.width > 0 && canvasSize.height > 0
-    val canSync = !viewport.isFit && !isGestureActive && strokesLoaded
-    if (!canSync || !hasBounds) return
-    val key = remember(pageId, canvasSize, palette, viewport) {
-        ZoomedPageCacheKey(pageId, canvasSize.width, canvasSize.height, palette, viewport)
-    }
-    LaunchedEffect(key, visibleStrokes, strokeBuildDispatcher) {
-        if (visibleStrokes.size <= MAX_SYNC_STROKES || cache.hasExact(key, visibleStrokes)) return@LaunchedEffect
-        val matrix = buildViewportPageToCanvasMatrix(canvasSize, viewport)
-        val ready = withContext(strokeBuildDispatcher) { cache.rebuildOffThread(key, visibleStrokes, matrix) }
-        if (ready && cache.commitStaging(key, visibleStrokes)) {
-            layerRevision.intValue++
+    val latestViewport = rememberUpdatedState(viewport)
+    val latestStrokes = rememberUpdatedState(visibleStrokes)
+    LaunchedEffect(
+        cache,
+        pageId,
+        canvasSize,
+        palette,
+        gestureViewportState,
+        isGestureActiveState,
+        strokesLoaded,
+        strokeBuildDispatcher,
+    ) {
+        if (!strokesLoaded || canvasSize.width <= 0 || canvasSize.height <= 0) return@LaunchedEffect
+        snapshotFlow {
+            ZoomSyncInput(
+                isGestureActive = isGestureActiveState.value,
+                viewport = gestureViewportState.value ?: latestViewport.value,
+                strokes = latestStrokes.value,
+            )
+        }.collectLatest { input ->
+            if (input.isGestureActive || input.viewport.isFit || input.strokes.size <= MAX_SYNC_STROKES) {
+                return@collectLatest
+            }
+            val key = ZoomedPageCacheKey(pageId, canvasSize.width, canvasSize.height, palette, input.viewport)
+            if (cache.hasExact(key, input.strokes)) return@collectLatest
+            val matrix = buildViewportPageToCanvasMatrix(canvasSize, input.viewport)
+            val ready = withContext(strokeBuildDispatcher) { cache.rebuildOffThread(key, input.strokes, matrix) }
+            if (ready && cache.commitStaging(key, input.strokes)) {
+                layerRevision.intValue++
+            }
         }
     }
 }
@@ -379,18 +408,32 @@ private fun obtainZoomBitmap(existing: Bitmap?, widthPx: Int, heightPx: Int): Bi
 }
 
 internal class SurfaceViewportGestureCallbacks(
-    private val gestureViewportState: androidx.compose.runtime.MutableState<Viewport?>,
-    private val isGestureActiveState: androidx.compose.runtime.MutableState<Boolean>,
+    private val gestureViewportState: MutableState<Viewport?>,
+    private val isGestureActiveState: MutableState<Boolean>,
+    private val committedViewport: () -> Viewport,
     private val onViewportChange: () -> ((Viewport) -> Unit),
 ) : ViewportGestureCallbacks {
+    private var startViewport: Viewport? = null
+    private var lastViewport: Viewport? = null
+
     override fun onViewportUpdate(viewport: Viewport) {
-        isGestureActiveState.value = true
+        if (startViewport == null) startViewport = gestureViewportState.value ?: committedViewport()
+        lastViewport = viewport
+        if (!isGestureActiveState.value) isGestureActiveState.value = true
         gestureViewportState.value = viewport
-        onViewportChange().invoke(viewport)
     }
 
     override fun onGestureEnd() {
-        isGestureActiveState.value = false
-        gestureViewportState.value = null
+        val initial = startViewport
+        val finalViewport = lastViewport
+        startViewport = null
+        lastViewport = null
+        if (isGestureActiveState.value) isGestureActiveState.value = false
+        if (finalViewport != null && finalViewport != initial) {
+            gestureViewportState.value = if (finalViewport == committedViewport()) null else finalViewport
+            onViewportChange().invoke(finalViewport)
+        } else {
+            gestureViewportState.value = null
+        }
     }
 }

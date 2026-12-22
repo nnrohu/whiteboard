@@ -96,18 +96,23 @@ class BaselineProfileGenerator {
     private fun androidx.benchmark.macro.MacrobenchmarkScope.drawAndEraseStroke() {
         val pageNode = onElementOrNull(timeoutMs = UI_TIMEOUT_MS) { isPageArea() } ?: return
         val bounds = pageNode.visibleBounds
-        val y = bounds.top + (bounds.height() * STROKE_Y_FRACTION).toInt()
         val xStart = bounds.left + (bounds.width() * STROKE_START_X).toInt()
         val xEnd = bounds.left + (bounds.width() * STROKE_END_X).toInt()
-        device.swipe(xStart, y, xEnd, y, STROKE_STEPS)
+        val eraseY = bounds.top + (bounds.height() * STROKE_Y_FRACTION).toInt()
+        repeat(PERSISTED_PROFILE_STROKES) { index ->
+            val yFrac = STROKE_BATCH_BASE_Y + index * STROKE_BATCH_STEP_Y
+            val y = bounds.top + (bounds.height() * yFrac).toInt()
+            device.swipe(xStart, y, xEnd, y, STROKE_STEPS)
+        }
+        device.swipe(xStart, eraseY, xEnd, eraseY, STROKE_STEPS)
         device.waitForIdle()
 
         selectTool(LABEL_ERASER)
         device.swipe(
             bounds.left + (bounds.width() * ERASE_START_X).toInt(),
-            y,
+            eraseY,
             bounds.left + (bounds.width() * ERASE_END_X).toInt(),
-            y,
+            eraseY,
             ERASE_STEPS,
         )
         device.waitForIdle()
@@ -165,12 +170,15 @@ class BaselineProfileGenerator {
         const val LABEL_ZOOM_IN = "Zoom in"
         const val LABEL_ZOOM_OUT = "Zoom out"
         const val LABEL_FIT_PAGE = "Fit page"
-        const val LABEL_MOVE_RIGHT = "Move right"
+        const val LABEL_MOVE_RIGHT = "Move page right"
         const val ADD_PAGE_PREFIX = "Add page after page "
         const val EDITED_SPOKEN_TOKEN = ", edited "
         const val UI_TIMEOUT_MS = 10_000L
         const val SHORT_TIMEOUT_MS = 3_000L
         const val STROKE_Y_FRACTION = 0.5f
+        const val STROKE_BATCH_BASE_Y = 0.2f
+        const val STROKE_BATCH_STEP_Y = 0.03f
+        const val PERSISTED_PROFILE_STROKES = 8
         const val STROKE_START_X = 0.25f
         const val STROKE_END_X = 0.75f
         const val ERASE_START_X = 0.15f
