@@ -14,6 +14,8 @@ data class ChalkmateBoardColors(
     val toolbarSurface: Color,
     val selectionIndicator: Color,
     val swatchOutline: Color,
+    val patternLine: Color,
+    val patternDot: Color,
 )
 
 /**
@@ -65,6 +67,8 @@ val LightChalkmateColors: ChalkmateColors = ChalkmateColors(
         toolbarSurface = Color(0xFFFFFFFF),
         selectionIndicator = Color(0xFF111827),
         swatchOutline = Color(0xFF7C8594),
+        patternLine = Color(0xFFD5DCE6),
+        patternDot = Color(0xFFBAC4D4),
     ),
     inkColors = mapOf(
         ChalkmateStrokeTokens.INK_DEFAULT to Color(0xFF111827),
@@ -90,6 +94,8 @@ val DarkChalkmateColors: ChalkmateColors = ChalkmateColors(
         toolbarSurface = Color(0xFF151B26),
         selectionIndicator = Color(0xFFF1F5F9),
         swatchOutline = Color(0xFF64748B),
+        patternLine = Color(0xFF2D3748),
+        patternDot = Color(0xFF3E4B61),
     ),
     inkColors = mapOf(
         ChalkmateStrokeTokens.INK_DEFAULT to Color(0xFFF1F5F9),

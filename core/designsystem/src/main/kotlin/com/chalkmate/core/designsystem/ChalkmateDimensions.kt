@@ -28,4 +28,10 @@ object ChalkmateDimensions {
     val ErrorCardSpacing: Dp = 8.dp
     val ErrorCardMaxWidth: Dp = 400.dp
     val ErrorOuterMargin: Dp = 16.dp
+
+    val SheetHorizontalPadding: Dp = 20.dp
+    val SheetVerticalPadding: Dp = 16.dp
+    val ListItemHorizontalPadding: Dp = 16.dp
+    val ListItemVerticalPadding: Dp = 12.dp
+    val SectionSpacing: Dp = 24.dp
 }

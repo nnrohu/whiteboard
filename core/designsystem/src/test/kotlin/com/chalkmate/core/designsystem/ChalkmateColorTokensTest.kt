@@ -69,6 +69,24 @@ class ChalkmateColorTokensTest {
     }
 
     @Test
+    fun `page pattern tokens stay opaque, visible on page, and gentler than inkDefault in both themes`() {
+        THEMES.forEach { (themeName, colors) ->
+            val inkContrast = contrastRatio(colors.inkDefault, colors.board.page)
+            val patterns = listOf("patternLine" to colors.board.patternLine, "patternDot" to colors.board.patternDot)
+            patterns.forEach { (tokenName, tokenColor) ->
+                assertEquals(OPAQUE_ALPHA, tokenColor.alpha, "$themeName $tokenName must be opaque")
+                assertNotEquals(colors.board.page, tokenColor, "$themeName $tokenName must differ from page")
+                val patternContrast = contrastRatio(tokenColor, colors.board.page)
+                assertTrue(patternContrast > 1.0f, "$themeName $tokenName must be visible on page")
+                assertTrue(
+                    patternContrast < inkContrast,
+                    "$themeName $tokenName contrast ($patternContrast) must stay below inkDefault ($inkContrast)",
+                )
+            }
+        }
+    }
+
+    @Test
     fun `page and surround differ and pageEdge contrasts at least 3 to 1 against surround in both themes`() {
         THEMES.forEach { (themeName, colors) ->
             assertNotEquals(colors.board.page, colors.board.surround, "$themeName page must differ from surround")
