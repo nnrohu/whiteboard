@@ -17,6 +17,7 @@ import com.chalkmate.core.ink.api.InkSurfaceTool
 import com.chalkmate.core.model.Element
 import com.chalkmate.core.model.ElementId
 import com.chalkmate.core.model.PageId
+import com.chalkmate.core.model.Viewport
 import androidx.ink.strokes.Stroke as InkStroke
 
 private data class ActivePointer(val composeId: PointerId, val rawId: Int)
@@ -47,6 +48,7 @@ internal interface EraseGestureListener {
 
 private class EraserSweepTracker(
     private val density: Float,
+    private val viewportProvider: () -> Viewport,
     private val eraseSnapshotProvider: () -> EraseSnapshot,
     private val strokeCache: DryStrokeCache,
     private val listener: EraseGestureListener,
@@ -105,7 +107,8 @@ private class EraserSweepTracker(
 
     private fun sweepWithSnapshot(snapshot: EraseSnapshot, positionPx: Offset, pageSize: IntSize) {
         if (pageSize.width <= 0 || pageSize.height <= 0) return
-        val transform = InkPageTransform.fromCanvasSize(
+        val transform = InkPageTransform.fromViewport(
+            viewport = viewportProvider(),
             widthPx = pageSize.width.toFloat(),
             heightPx = pageSize.height.toFloat(),
         )
@@ -376,9 +379,11 @@ internal suspend fun PointerInputScope.guardInkAndEraserInput(
     strokeCache: DryStrokeCache,
     eraseListener: EraseGestureListener,
     inputEnabledProvider: () -> Boolean = { true },
+    viewportProvider: () -> Viewport = { Viewport.FIT },
 ) {
     val eraserTracker = EraserSweepTracker(
         density = density,
+        viewportProvider = viewportProvider,
         eraseSnapshotProvider = eraseSnapshotProvider,
         strokeCache = strokeCache,
         listener = eraseListener,

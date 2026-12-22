@@ -11,6 +11,7 @@ import com.chalkmate.core.ink.api.InkSurfacePalette
 import com.chalkmate.core.model.Element
 import com.chalkmate.core.model.Page
 import com.chalkmate.core.model.PageId
+import com.chalkmate.core.model.Viewport
 import kotlinx.coroutines.CoroutineDispatcher
 import android.graphics.Canvas as AndroidCanvas
 import android.graphics.Matrix as AndroidMatrix
@@ -157,11 +158,14 @@ internal fun notifyDryPageDrawn(
     pageBitmapCache: DryPageBitmapCache,
     pageId: PageId,
     onDrawnState: androidx.compose.runtime.State<(PageId?) -> Unit>,
+    viewport: Viewport = Viewport.FIT,
 ) {
     drawNotifier.onPageDrawn(pageId) {
         { drawnPageId ->
             onDrawnState.value(drawnPageId)
-            pageBitmapCache.markPageReportedDrawn(pageId)
+            if (viewport.isFit) {
+                pageBitmapCache.markPageReportedDrawn(pageId)
+            }
         }
     }
 }

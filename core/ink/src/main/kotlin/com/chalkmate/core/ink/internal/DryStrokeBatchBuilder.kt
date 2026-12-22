@@ -57,6 +57,7 @@ internal suspend fun buildAndRasterizeStrokes(
     pageToCanvasMatrix: AndroidMatrix,
     renderer: CanvasStrokeRenderer,
     saveLayerPaint: Paint,
+    cullOffscreen: Boolean = false,
 ) {
     val canvasWidth = targetKey.widthPx.toFloat()
     val canvasHeight = targetKey.heightPx.toFloat()
@@ -75,6 +76,7 @@ internal suspend fun buildAndRasterizeStrokes(
             pageToCanvasMatrix = pageToCanvasMatrix,
             renderer = renderer,
             saveLayerPaint = saveLayerPaint,
+            cullOffscreen = cullOffscreen,
         )
     } else {
         rasterizeSequential(
@@ -86,6 +88,7 @@ internal suspend fun buildAndRasterizeStrokes(
             pageToCanvasMatrix = pageToCanvasMatrix,
             renderer = renderer,
             saveLayerPaint = saveLayerPaint,
+            cullOffscreen = cullOffscreen,
         )
     }
 }
@@ -131,6 +134,7 @@ private suspend fun rasterizeChunksSequential(
     pageToCanvasMatrix: AndroidMatrix,
     renderer: CanvasStrokeRenderer,
     saveLayerPaint: Paint,
+    cullOffscreen: Boolean,
 ) {
     var strokeIndex = 0
     for (chunk in chunks) {
@@ -146,6 +150,7 @@ private suspend fun rasterizeChunksSequential(
                 pageToCanvasMatrix = pageToCanvasMatrix,
                 renderer = renderer,
                 saveLayerPaint = saveLayerPaint,
+                cullOffscreen = cullOffscreen,
             )
             strokeIndex++
         }
@@ -162,6 +167,7 @@ private suspend fun rasterizeSequential(
     pageToCanvasMatrix: AndroidMatrix,
     renderer: CanvasStrokeRenderer,
     saveLayerPaint: Paint,
+    cullOffscreen: Boolean,
 ) {
     val canvasWidth = targetKey.widthPx.toFloat()
     val canvasHeight = targetKey.heightPx.toFloat()
@@ -181,6 +187,7 @@ private suspend fun rasterizeSequential(
             pageToCanvasMatrix = pageToCanvasMatrix,
             renderer = renderer,
             saveLayerPaint = saveLayerPaint,
+            cullOffscreen = cullOffscreen,
         )
     }
 }

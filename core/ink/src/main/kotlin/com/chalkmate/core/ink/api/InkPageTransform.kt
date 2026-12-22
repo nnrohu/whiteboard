@@ -1,6 +1,7 @@
 package com.chalkmate.core.ink.api
 
 import com.chalkmate.core.model.Page
+import com.chalkmate.core.model.Viewport
 
 /**
  * Affine scale-and-offset transform mapping stroke coordinates (typically screen pixels) into
@@ -40,6 +41,21 @@ data class InkPageTransform(
     companion object {
         /** Identity transform when Ink stroke coordinates are already in 1600 x 900 page units. */
         val IDENTITY: InkPageTransform = InkPageTransform()
+
+        /**
+         * Builds a transform mapping a page slot of size [widthPx] x [heightPx] viewed through
+         * [viewport] into 1600 x 900 page units (`ADR 0010`).
+         */
+        fun fromViewport(viewport: Viewport, widthPx: Float, heightPx: Float): InkPageTransform {
+            require(widthPx.isFinite() && widthPx > 0f) { "widthPx must be finite and > 0, got $widthPx" }
+            require(heightPx.isFinite() && heightPx > 0f) { "heightPx must be finite and > 0, got $heightPx" }
+            return InkPageTransform(
+                scaleX = (Page.WIDTH / widthPx.toDouble()) / viewport.zoom,
+                scaleY = (Page.HEIGHT / heightPx.toDouble()) / viewport.zoom,
+                offsetX = viewport.originX,
+                offsetY = viewport.originY,
+            )
+        }
 
         /**
          * Builds a transform mapping a page slot of size [widthPx] x [heightPx] at top-left
