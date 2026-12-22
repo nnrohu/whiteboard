@@ -3,22 +3,28 @@
 **Owner:** A0 Architect · **Layer:** Domain (pure Kotlin)
 
 ## Purpose
-Use cases (one action each) and the focused domain interfaces other layers implement (`BoardReader`, `OpLogReader`, `OpLogWriter`, `PageDeleter`, `TeacherIdProvider`, `SessionSettingsRepository`, `IdGenerator`, `DispatcherProvider`). Exposes `core:model` and `kotlinx.coroutines` as `api` dependencies.
+Use cases (one action each) and the focused domain interfaces other layers implement (`BoardReader`, `BoardSummaryReader`, `BoardDeleter`, `PageRevisionReader`, `OpLogReader`, `OpLogWriter`, `PageDeleter`, `TeacherIdProvider`, `SessionSettingsRepository`, `BoardTitleFormatter`, `IdGenerator`, `DispatcherProvider`). Exposes `core:model` and `kotlinx.coroutines` as `api` dependencies.
 
 ## Public API
 Types other modules may use live in `com.chalkmate.core.domain.api`. Everything else is `internal`.
 
 | Type | What it does |
 | --- | --- |
+| `BoardSummary`, `BoardSummaryReader` | Payload-free summary records and reactive/suspend queries for listing boards newest-first without decoding op logs (`BH1`, `F9`) |
+| `BoardDeleter` | Fun interface for permanently deleting a whole board under ADR 0009 (`BH5`, `SV2`) |
+| `PageRevision`, `PageRevisionReader` | Reads a page's latest `lastSeq` revision without decoding payloads, enabling saved-image-first open (`F5`) |
 | `BoardReader` | Read-only reactive and suspend queries for known board IDs and reconstructed `Board` state (raises/emits `CorruptOpLogException` on undecodable rows) |
 | `OpLogReader` | Read-only reactive and suspend access to a board's append-only `CanvasOp` log (raises/emits `CorruptOpLogException` on undecodable rows) |
-| `OpLogWriter`, `InvalidCanvasOpException`, `CorruptOpLogException` | Single validated atomic write path for appending single or grouped `CanvasOp` records (`ADR 0002`, `ADR 0006`, `ADR 0008`), plus corrupt-log error (`Q5`) |
+| `OpLogWriter`, `InvalidCanvasOpException`, `CorruptOpLogException` | Single validated atomic write path for appending single or grouped `CanvasOp` records (`ADR 0002`, `ADR 0006`, `ADR 0008`, `ADR 0009`), plus corrupt-log error (`Q5`) |
 | `PageDeleter` | Fun interface for deleting a non-last page in a single grouped write (`DP1`–`DP4`, `DP8`) |
 | `TeacherIdProvider` | Supplies the persistent local teacher `UserId` (`u_<ulid>`) for teacher-authored ops |
-| `SessionSettingsRepository`, `SessionSettings`, `DrawingTool` | Reactive persistence and transition rules for active board/page, tool, per-tool colour tokens, and `stylusOnly` (`SO1`) |
+| `SessionSettingsRepository`, `SessionSettings`, `DrawingTool` | Reactive persistence and transition rules for active board/page, `lastPageByBoard`, `startOnHome`, `lastPageFor`, `withStartOnHome`, `withoutBoard`, tool, per-tool colour tokens, and `stylusOnly` (`SO1`, `BH3`, `N1`) |
+| `BoardTitleFormatter` | Formats locale-aware creation-time default board titles (`BH2`) |
 | `IdGenerator` | Generates schema-valid typed IDs (`OpId`, `BoardId`, `PageId`, `ElementId`, `GroupId`, `UserId`, `RunId`) |
 | `DispatcherProvider` | Injectable `main`, `io`, and `default` `CoroutineDispatcher` contract (`ARCH-002` pure Kotlin) |
-| `OpenOrCreateBoardUseCase` | Opens an existing board or creates one with a `system/template` plain first page |
+| `OpenOrCreateBoardUseCase` | Opens the requested board ID, or creates a new distinct board when `null` |
+| `CreateBoardUseCase`, `RenameBoardUseCase`, `DeleteBoardUseCase`, `ObserveBoardSummariesUseCase` | Board management use cases (`BH1`–`BH6`, ADR 0009): atomic `create_page` + `set_board_title`, trimmed 80-code-point rename (no-op if unchanged), guarded whole-board delete, and newest-first summary stream |
+| `StartDestination`, `ResolveStartDestinationUseCase` | Resolves initial app route (`Home` vs `Board`, creating one board on very first launch, `N1`) |
 | `AddStrokeUseCase` | Atomically appends `add_element` stroke ops (`1.0` single part; shared `groupId` / `1.1` multi-part) with teacher author |
 | `EraseStrokesUseCase` | Atomically appends `remove_element` ops (`1.0` single ID; shared `groupId` / `1.1` multiple distinct IDs) with teacher author |
 | `AddPageUseCase` | Inserts a new plain page directly after a given page with teacher author |

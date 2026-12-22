@@ -10,6 +10,7 @@ All types are `internal` (no public API):
 - `AppLaunchE2eTest`: verifies clean launch into `Page 1 of 1, 0 items` with `Pen` selected and `Undo`/`Redo` disabled.
 - `BoardPersistenceE2eTest`: verifies committed strokes, active page, selected tool (`Eraser`), per-tool remembered colours (`Pen -> Blue`, `Highlighter -> Pink`), and exact two-stack undo/redo history (`draw A -> draw B -> undo -> undo -> redo`) survive `am force-stop` and cold relaunch.
 - `BoardSprint2E2eTest`: covers gesture-level undo (`G7`), page deletion and undo restore across `force-stop` (`DP2`, `DP5`), stylus-only filtering and persistence (`SO1`, `SO4`, `SO6`), and compact portrait/height control reachability (`L3`).
+- `BoardsNavigationE2eTest` + `HomeLabels` (`S3-16`): covers creating a new board, adding a page, drawing, returning Home to verify ordering/metadata (`BH7`), rename survival across `force-stop` and deleting the last board without reopening (`N1`, `SV3`), and start rules, rotation on both screens, and Home scroll persistence (`N1`–`N4`).
 - `BoardE2eHarness`: `runCleanBoardSession` registers an ANR `UiWatcher` and drives `am force-stop`, `pm clear`, `am start -W`, and an `800 ms` DataStore flush wait (`SETTINGS_FLUSH_MS`) via `UiAutomation.executeShellCommand`.
 
 ## Allowed dependencies

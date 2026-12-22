@@ -9,8 +9,12 @@ Room database, the append-only op log, repository implementations and the sync w
 Types other modules may use live in `com.chalkmate.core.data.api`. Everything else is `internal`.
 
 No public types yet; Hilt (`SingletonComponent`) binds:
-- `RoomBoardRepository` + `ChalkmateDatabase` (append-only `canvas_ops` table, exported schema still v1 under `schemas/`) to `BoardReader`, `OpLogReader`, and `OpLogWriter` from `core:domain` (`OpLogDatabaseModule`). Reads and decodes each board's op log once into a rebuildable in-memory cache keyed by `lastSeq` (`S2-08`), syncing deltas via `CanvasOpDao.getByBoardIdAfter` and `CanvasOpDao.observeMaxSeq`. Undecodable stored rows raise/emit `CorruptOpLogException` and block writes to that board (`Q5`).
-- `DataStoreTeacherIdProvider` and `DataStoreSessionSettingsRepository` (Preferences DataStore) to `TeacherIdProvider` and `SessionSettingsRepository` from `core:domain` (`SettingsModule`). Persists `stylusOnly` via `KEY_STYLUS_ONLY` (`stylus_only`, default `false`) and recovers from DataStore read `IOException`s by emitting default settings (`R1`).
+- `RoomBoardRepository` + `ChalkmateDatabase` (schema **v2** under `schemas/2.json`, migration `MIGRATION_1_2`) to `BoardReader`, `OpLogReader`, and `OpLogWriter` (`OpLogDatabaseModule`).
+  - Stores nullable `page_id` with index `(board_id, page_id, seq)` on `canvas_ops`, live `board_summaries` maintained inside `appendAll`'s transaction, and the `board_deletions` table backing the guarded delete trigger (ADR 0009, `S3-06`).
+  - Reads and decodes each board's op log once into a rebuildable in-memory cache keyed by `lastSeq` (`S2-08`), syncing deltas via `CanvasOpDao.getByBoardIdAfter` and `CanvasOpDao.observeMaxSeq`. Undecodable stored rows raise/emit `CorruptOpLogException` and block writes to that board (`Q5`).
+- `RoomBoardSummaryReader` to `BoardSummaryReader` and `PageRevisionReader` (`S3-07`). Rebuilds `board_summaries` transactionally when empty, stale, or invalid (skipping corrupt boards memoized by `maxSeq`), and serves `getPageRevision` straight from SQL without decoding payloads.
+- `RoomBoardDeleter` to `BoardDeleter` (`S3-07`, `BH5`, `SV2`). Deletes a board's ops and summary atomically while holding a row in `board_deletions`, then evicts in-memory cache, clears `cacheDir/dry_pages/` (opaque hash filenames, `#91`), and removes the board from session settings. `OrphanDerivedDataCleaner` performs idempotent startup cleanup.
+- `DataStoreTeacherIdProvider` and `DataStoreSessionSettingsRepository` (Preferences DataStore) to `TeacherIdProvider` and `SessionSettingsRepository` (`SettingsModule`). Persists `stylus_only` (`SO1`), `last_page_by_board` (`BH3`), and `start_on_home` (`N1`), recovering from DataStore read `IOException`s by emitting default settings (`R1`).
 
 | Type | What it does |
 | --- | --- |
