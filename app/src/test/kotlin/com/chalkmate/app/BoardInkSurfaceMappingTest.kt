@@ -8,6 +8,7 @@ import com.chalkmate.core.ink.api.InkSurfaceTool
 import com.chalkmate.core.model.BoardId
 import com.chalkmate.core.model.ColorToken
 import com.chalkmate.core.model.PageId
+import com.chalkmate.core.model.Viewport
 import com.chalkmate.feature.board.api.BoardPageSlotState
 import com.chalkmate.feature.board.api.DEFAULT_BOARD_PALETTE_VERSION
 import org.junit.jupiter.api.Test
@@ -107,6 +108,21 @@ class BoardInkSurfaceMappingTest {
         assertEquals(42L, slotState.pageRevision)
         assertFalse(slotState.strokesLoaded)
         assertEquals("1", slotState.paletteVersion)
+    }
+
+    @Test
+    fun `slotState forwards viewport and onViewportChange`() {
+        val initial = Viewport.FIT.zoomAroundCenter(2.0)
+        val received = mutableListOf<Viewport>()
+        val slotState = sampleSlotState().copy(
+            viewport = initial,
+            onViewportChange = { received += it },
+        )
+
+        assertEquals(initial, slotState.viewport)
+        val moved = initial.panByPageDelta(100.0, 50.0)
+        slotState.onViewportChange(moved)
+        assertEquals(listOf(moved), received)
     }
 
     private fun sampleSlotState(

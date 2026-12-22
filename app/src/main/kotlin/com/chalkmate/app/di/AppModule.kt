@@ -1,5 +1,6 @@
 package com.chalkmate.app.di
 
+import com.chalkmate.core.domain.api.ApplicationScope
 import com.chalkmate.core.domain.api.BoardSummaryReader
 import com.chalkmate.core.domain.api.BoardTitleFormatter
 import com.chalkmate.core.domain.api.CreateBoardUseCase
@@ -21,7 +22,9 @@ import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import java.security.SecureRandom
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -42,6 +45,12 @@ internal object AppModule {
     @Provides
     @Singleton
     fun provideDispatcherProvider(): DispatcherProvider = DefaultDispatcherProvider()
+
+    @Provides
+    @Singleton
+    @ApplicationScope
+    fun provideApplicationScope(dispatcherProvider: DispatcherProvider): CoroutineScope =
+        CoroutineScope(SupervisorJob() + dispatcherProvider.default)
 
     @Provides
     @Singleton
