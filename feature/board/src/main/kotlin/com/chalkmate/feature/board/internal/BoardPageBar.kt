@@ -37,6 +37,8 @@ import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.traversalIndex
 import androidx.compose.ui.text.style.TextAlign
+import com.chalkmate.core.designsystem.ChalkmateDimensions
+import com.chalkmate.core.designsystem.ChalkmateIcons
 import com.chalkmate.core.designsystem.ChalkmateTheme
 import com.chalkmate.feature.board.R
 import com.chalkmate.feature.board.api.BoardUiState
@@ -110,8 +112,8 @@ internal fun BoardPageBar(
 
 @Composable
 internal fun AllBoardsIconButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val targetMin = dimensionResource(R.dimen.board_touch_target_min)
-    val iconSize = dimensionResource(R.dimen.board_tool_icon_size)
+    val targetMin = ChalkmateDimensions.TouchTargetMin
+    val iconSize = ChalkmateDimensions.IconSize
     IconButton(
         onClick = onClick,
         modifier = modifier.sizeIn(minWidth = targetMin, minHeight = targetMin),
@@ -143,8 +145,8 @@ private fun TopPageBar(
 ) {
     val barSurface = ChalkmateTheme.colors.board.toolbarSurface
     val dividerThickness = dimensionResource(R.dimen.board_bar_divider_thickness)
-    val barPadding = dimensionResource(R.dimen.board_bar_padding)
-    val itemSpacing = dimensionResource(R.dimen.board_bar_item_spacing)
+    val barPadding = ChalkmateDimensions.BarPadding
+    val itemSpacing = ChalkmateDimensions.BarItemSpacing
 
     Column(
         modifier = modifier
@@ -217,10 +219,10 @@ private fun BelowPagePillBar(
     modifier: Modifier = Modifier,
 ) {
     val colors = ChalkmateTheme.colors
-    val cornerRadius = dimensionResource(R.dimen.board_bar_corner_radius)
+    val cornerRadius = ChalkmateDimensions.BarCornerRadius
     val borderStroke = dimensionResource(R.dimen.board_page_edge_stroke)
-    val barPadding = dimensionResource(R.dimen.board_bar_padding)
-    val itemSpacing = dimensionResource(R.dimen.board_bar_item_spacing)
+    val barPadding = ChalkmateDimensions.BarPadding
+    val itemSpacing = ChalkmateDimensions.BarItemSpacing
 
     Surface(
         modifier = modifier,
@@ -329,8 +331,8 @@ private fun EndColumnPageBar(
 ) {
     val barSurface = ChalkmateTheme.colors.board.toolbarSurface
     val dividerThickness = dimensionResource(R.dimen.board_bar_divider_thickness)
-    val barPadding = dimensionResource(R.dimen.board_bar_padding)
-    val itemSpacing = dimensionResource(R.dimen.board_bar_item_spacing)
+    val barPadding = ChalkmateDimensions.BarPadding
+    val itemSpacing = ChalkmateDimensions.BarItemSpacing
     val minWidth = dimensionResource(R.dimen.board_vertical_page_bar_min_width)
     val maxWidth = dimensionResource(R.dimen.board_vertical_page_bar_max_width)
 
@@ -382,8 +384,8 @@ private fun PageBarControls(
     onDeletePage: () -> Unit,
     pageCounter: (@Composable () -> Unit)?,
 ) {
-    val targetMin = dimensionResource(R.dimen.board_touch_target_min)
-    val iconSize = dimensionResource(R.dimen.board_tool_icon_size)
+    val targetMin = ChalkmateDimensions.TouchTargetMin
+    val iconSize = ChalkmateDimensions.IconSize
     val onSurface = MaterialTheme.colorScheme.onSurface
     val disabledTint = onSurface.copy(alpha = DISABLED_ICON_ALPHA)
     val hasPages = uiState.pageCount > 0
@@ -439,7 +441,7 @@ private fun PageBarControls(
         modifier = Modifier.sizeIn(minWidth = targetMin, minHeight = targetMin),
     ) {
         Icon(
-            imageVector = BoardIcons.DeletePage,
+            imageVector = ChalkmateIcons.DeletePage,
             contentDescription = stringResource(R.string.board_page_delete_description, pageTarget),
             tint = if (uiState.canDeletePage) onSurface else disabledTint,
             modifier = Modifier.size(iconSize),
@@ -455,6 +457,6 @@ private fun PageCounterText(pageNumber: Int, pageCount: Int, modifier: Modifier 
         style = MaterialTheme.typography.labelLarge,
         textAlign = TextAlign.Center,
         softWrap = true,
-        modifier = modifier.padding(horizontal = dimensionResource(R.dimen.board_bar_item_spacing)),
+        modifier = modifier.padding(horizontal = ChalkmateDimensions.BarItemSpacing),
     )
 }
