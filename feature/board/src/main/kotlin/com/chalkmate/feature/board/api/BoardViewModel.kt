@@ -13,6 +13,7 @@ import com.chalkmate.core.domain.api.InvalidCanvasOpException
 import com.chalkmate.core.domain.api.ObserveBoardHistoryUseCase
 import com.chalkmate.core.domain.api.OpenOrCreateBoardUseCase
 import com.chalkmate.core.domain.api.PageDeleter
+import com.chalkmate.core.domain.api.PageOpReader
 import com.chalkmate.core.domain.api.PageRevision
 import com.chalkmate.core.domain.api.PageRevisionReader
 import com.chalkmate.core.domain.api.RedoUseCase
@@ -20,10 +21,12 @@ import com.chalkmate.core.domain.api.SessionSettings
 import com.chalkmate.core.domain.api.SessionSettingsRepository
 import com.chalkmate.core.domain.api.UndoUseCase
 import com.chalkmate.core.model.BoardId
+import com.chalkmate.core.model.BoardReducer
 import com.chalkmate.core.model.CanvasOp
 import com.chalkmate.core.model.ColorToken
 import com.chalkmate.core.model.Element
 import com.chalkmate.core.model.ElementId
+import com.chalkmate.core.model.Page
 import com.chalkmate.core.model.PageId
 import com.chalkmate.core.model.PanDirection
 import com.chalkmate.core.model.UndoRedoHistory
@@ -31,6 +34,7 @@ import com.chalkmate.core.model.Viewport
 import com.chalkmate.feature.board.internal.BoardSavedState
 import com.chalkmate.feature.board.internal.BoardViewModelDependencies
 import com.chalkmate.feature.board.internal.HistoryPageTransition
+import com.chalkmate.feature.board.internal.NoOpPageOpReader
 import com.chalkmate.feature.board.internal.pageBeforeRemovedPage
 import com.chalkmate.feature.board.internal.planHistoryPageTransition
 import com.chalkmate.feature.board.internal.projectBoardUiState
@@ -48,6 +52,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.yield
 import javax.inject.Inject
 
@@ -70,6 +75,7 @@ class BoardViewModel(
     private val sessionSettingsRepository: SessionSettingsRepository,
     dispatchers: DispatcherProvider,
     private val pageRevisionReader: PageRevisionReader = NoOpPageRevisionReader,
+    private val pageOpReader: PageOpReader = NoOpPageOpReader,
 ) : ViewModel(CoroutineScope(SupervisorJob() + dispatchers.main)) {
 
     @Inject
@@ -89,8 +95,10 @@ class BoardViewModel(
         sessionSettingsRepository = dependencies.sessionSettingsRepository,
         dispatchers = dependencies.dispatchers,
         pageRevisionReader = dependencies.pageRevisionReader,
+        pageOpReader = dependencies.pageOpReader,
     )
 
+    private val computeDispatcher = dispatchers.default
     private val commandMutex = Mutex()
     private val settingsWriteMutex = Mutex()
     private val historySnapshots = MutableStateFlow<UndoRedoHistory.Snapshot?>(null)
@@ -100,6 +108,7 @@ class BoardViewModel(
     private var selectedPageId: PageId? = BoardSavedState.readSavedPageId(savedStateHandle)
     private var currentViewport: Viewport = BoardSavedState.readViewport(savedStateHandle)
     private var pendingPageId: PageId? = null
+    private var pageFirstPreview: Page? = null
     private var currentPageRevision: Long? = null
     private var pendingCreatedPageId: PageId? = null
     private var pendingDeleteTargetPageId: PageId? = null
@@ -403,6 +412,7 @@ class BoardViewModel(
         val targetPageId = savedPageId ?: targetBoardId?.let(persisted::lastPageFor)
         if (targetBoardId != null && targetPageId != null) {
             publishPendingSavedImageState(targetBoardId, targetPageId, resolvedToolSettings)
+            publishPageFirstPreviewIfAvailable(targetBoardId, targetPageId)
         }
 
         val openedBoard = try {
@@ -471,6 +481,7 @@ class BoardViewModel(
         currentBoardId = initialSnapshot.board.id
         selectedPageId = resolvedPageId
         pendingPageId = null
+        pageFirstPreview = null
         currentPageRevision = readPageRevisionSafely(initialSnapshot.board.id, resolvedPageId)?.lastSeq
         currentSettings = resolvedSettings
         initialized = true
@@ -480,6 +491,33 @@ class BoardViewModel(
         if (resolvedSettings != persisted) {
             persistLatestSettings()
         }
+    }
+
+    private suspend fun publishPageFirstPreviewIfAvailable(boardId: BoardId, pageId: PageId) {
+        if (currentPageRevision == null) return
+        val preview = readPageFirstSafely(boardId, pageId) ?: return
+        pageFirstPreview = preview
+        pendingPageId = null
+        publishUiState(null)
+    }
+
+    @Suppress("TooGenericExceptionCaught") // Corrupt or missing page-first data falls back silently to the full load.
+    private suspend fun readPageFirstSafely(boardId: BoardId, pageId: PageId): Page? = try {
+        val pageOps = pageOpReader.getPageOps(boardId, pageId)
+        if (pageOps.isEmpty()) {
+            null
+        } else {
+            withContext(computeDispatcher) {
+                val normalized = pageOps.map { op ->
+                    if (op is CanvasOp.CreatePage) op.copy(page = op.page.copy(index = 0)) else op
+                }
+                BoardReducer.reduce(boardId, normalized).pages.firstOrNull { it.id == pageId }
+            }
+        }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        null
     }
 
     private suspend fun publishPendingSavedImageState(
@@ -578,6 +616,7 @@ class BoardViewModel(
         }
         isCorruptFlow.value = true
         pendingPageId = null
+        pageFirstPreview = null
         currentPageRevision = null
         initialized = true
         publishUiState(historySnapshots.value)
@@ -596,6 +635,7 @@ class BoardViewModel(
             pendingPageId = pendingPageId,
             pageRevision = currentPageRevision,
             viewport = currentViewport,
+            pageFirstPreview = pageFirstPreview,
         )
     }
 

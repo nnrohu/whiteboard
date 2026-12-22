@@ -26,6 +26,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.dimensionResource
@@ -97,6 +99,7 @@ data class BoardPageSlotState(
     val paletteVersion: String = DEFAULT_BOARD_PALETTE_VERSION,
     val viewport: Viewport = Viewport.FIT,
     val onViewportChange: (Viewport) -> Unit = {},
+    val inputEnabled: Boolean = true,
 )
 
 /**
@@ -404,6 +407,7 @@ private fun rememberBoardPageSlotState(
         paletteVersion = DEFAULT_BOARD_PALETTE_VERSION,
         viewport = uiState.viewport,
         onViewportChange = onViewportChange,
+        inputEnabled = uiState.isReady,
     )
 }
 
@@ -503,6 +507,19 @@ private fun BoardPageSurfaceFrame(
             BoardCorruptErrorContent(modifier = Modifier.align(Alignment.Center))
         } else {
             pageContent(slotState)
+            if (!uiState.isReady && uiState.strokesLoaded) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .pointerInput(Unit) {
+                            awaitPointerEventScope {
+                                while (true) {
+                                    awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
+                                }
+                            }
+                        },
+                )
+            }
             BoardMovePageButtons(
                 viewport = uiState.viewport,
                 enabled = !uiState.isCorrupt,

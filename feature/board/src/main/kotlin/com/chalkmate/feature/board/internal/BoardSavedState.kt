@@ -155,13 +155,10 @@ internal fun projectBoardUiState(
     pendingPageId: PageId? = null,
     pageRevision: Long? = null,
     viewport: Viewport = Viewport.FIT,
+    pageFirstPreview: Page? = null,
 ): BoardUiState {
-    val pages = snapshot?.board?.pages.orEmpty()
-    val resolvedIndex = when {
-        pages.isEmpty() -> -1
-        selectedPageId == null -> 0
-        else -> pages.indexOfFirst { it.id == selectedPageId }.let { index -> if (index >= 0) index else 0 }
-    }
+    val showPreview = snapshot == null && pageFirstPreview != null && !isCorrupt
+    val (pages, resolvedIndex) = resolveVisiblePages(snapshot, pageFirstPreview, showPreview, selectedPageId)
     val canMutate = isReady && !isWritingGroup && !isCorrupt
     return BoardUiState(
         boardId = snapshot?.board?.id ?: settings.lastBoardId,
@@ -183,7 +180,26 @@ internal fun projectBoardUiState(
         isCorrupt = isCorrupt,
         pendingPageId = pendingPageId,
         pageRevision = pageRevision,
-        strokesLoaded = isReady,
+        strokesLoaded = isReady || showPreview,
         viewport = viewport,
     )
+}
+
+private fun resolveVisiblePages(
+    snapshot: UndoRedoHistory.Snapshot?,
+    pageFirstPreview: Page?,
+    showPreview: Boolean,
+    selectedPageId: PageId?,
+): Pair<List<Page>, Int> {
+    val pages = when {
+        snapshot != null -> snapshot.board.pages
+        showPreview && pageFirstPreview != null -> listOf(pageFirstPreview)
+        else -> emptyList()
+    }
+    val index = when {
+        pages.isEmpty() -> -1
+        selectedPageId == null -> 0
+        else -> pages.indexOfFirst { it.id == selectedPageId }.let { found -> if (found >= 0) found else 0 }
+    }
+    return pages to index
 }
