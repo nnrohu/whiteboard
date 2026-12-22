@@ -17,6 +17,7 @@ androidxActivity = "1.13.0"
 androidxBenchmark = "1.5.0"
 # PINNED with AGP 9.2.1: Compose 1.13 (BOM 2026.11.01+) needs compileSdk 37.1, which AGP 9.2 doesn't support.
 androidxComposeBom = "2026.09.00"
+androidxComposeMaterial3Adaptive = "1.3.0"
 androidxCore = "1.20.0"
 androidxDataStore = "1.3.0"
 androidxHiltLifecycleViewModelCompose = "1.4.0"
@@ -61,6 +62,7 @@ androidx-activity-compose = { module = "androidx.activity:activity-compose", ver
 androidx-benchmark-macro-junit4 = { module = "androidx.benchmark:benchmark-macro-junit4", version.ref = "androidxBenchmark" }
 androidx-compose-bom = { module = "androidx.compose:compose-bom", version.ref = "androidxComposeBom" }
 androidx-compose-material3 = { module = "androidx.compose.material3:material3" }
+androidx-compose-material3-adaptive = { module = "androidx.compose.material3.adaptive:adaptive", version.ref = "androidxComposeMaterial3Adaptive" }
 androidx-compose-ui = { module = "androidx.compose.ui:ui" }
 androidx-compose-ui-test-junit4 = { module = "androidx.compose.ui:ui-test-junit4" }
 androidx-compose-ui-test-junit4-accessibility = { module = "androidx.compose.ui:ui-test-junit4-accessibility" }

@@ -6,3 +6,7 @@ plugins {
 android {
     namespace = "com.chalkmate.feature.home"
 }
+
+dependencies {
+    implementation(libs.androidx.compose.material3.adaptive)
+}
