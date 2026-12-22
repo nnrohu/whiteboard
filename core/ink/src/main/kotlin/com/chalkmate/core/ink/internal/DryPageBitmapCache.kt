@@ -1,6 +1,7 @@
 package com.chalkmate.core.ink.internal
 
 import android.graphics.Bitmap
+import android.graphics.RectF
 import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.asImageBitmap
@@ -8,7 +9,9 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.ink.rendering.android.canvas.CanvasStrokeRenderer
 import com.chalkmate.core.ink.api.InkSurfacePalette
 import com.chalkmate.core.model.Element
+import com.chalkmate.core.model.Page
 import com.chalkmate.core.model.PageId
+import com.chalkmate.core.model.Viewport
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -22,6 +25,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import android.graphics.Canvas as AndroidCanvas
 import android.graphics.Matrix as AndroidMatrix
+import android.graphics.Paint as AndroidPaint
 
 /**
  * Maximum number of strokes built or incrementally appended on the main thread to preserve
@@ -314,6 +318,41 @@ internal class DryPageBitmapCache(
         return true
     }
 
+    /**
+     * Scales the visible [viewport] region from the zoom-1.0 bitmap onto [nativeCanvas] while a
+     * sharp zoomed render is pending (`S4-08`, ADR 0010). Returns `false` if no fit bitmap exists.
+     */
+    fun blitScaledRegionTo(
+        nativeCanvas: AndroidCanvas,
+        expectedPageId: PageId,
+        expectedPalette: InkSurfacePalette,
+        viewport: Viewport,
+        dstWidthPx: Int,
+        dstHeightPx: Int,
+    ): Boolean {
+        val bitmap = liveBitmapOrNull(activeBitmap)
+        val key = activeKey
+        val matchesPage = (key == null && activeImageKey?.pageId == expectedPageId) ||
+            (key != null && key.pageId == expectedPageId && key.palette == expectedPalette)
+        val hasSize = dstWidthPx > 0 && dstHeightPx > 0
+        return if (bitmap != null && matchesPage && hasSize) {
+            val bw = bitmap.width.toFloat()
+            val bh = bitmap.height.toFloat()
+            val src = RectF(
+                (viewport.originX / Page.WIDTH * bw).toFloat(),
+                (viewport.originY / Page.HEIGHT * bh).toFloat(),
+                ((viewport.originX + viewport.visibleWidth) / Page.WIDTH * bw).toFloat(),
+                ((viewport.originY + viewport.visibleHeight) / Page.HEIGHT * bh).toFloat(),
+            )
+            val dst = RectF(0f, 0f, dstWidthPx.toFloat(), dstHeightPx.toFloat())
+            val matrix = AndroidMatrix().apply { setRectToRect(src, dst, AndroidMatrix.ScaleToFit.FILL) }
+            nativeCanvas.drawBitmap(bitmap, matrix, FILTER_BITMAP_PAINT)
+            true
+        } else {
+            false
+        }
+    }
+
     /** Appends `[fromIndex, strokes.size)` directly to `activeBitmap` on the main thread. */
     fun appendSync(
         targetKey: DryPageCacheKey,
@@ -573,6 +612,8 @@ internal suspend fun DryPageBitmapCache.rebuildIfNeeded(
 
     else -> false
 }
+
+private val FILTER_BITMAP_PAINT: AndroidPaint = AndroidPaint(AndroidPaint.FILTER_BITMAP_FLAG)
 
 private fun liveBitmapOrNull(bitmap: Bitmap?): Bitmap? = bitmap?.takeUnless { it.isRecycled }
 

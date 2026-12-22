@@ -1,5 +1,6 @@
 package com.chalkmate.core.ink.internal
 
+import android.graphics.RectF
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Canvas
@@ -16,7 +17,6 @@ import com.chalkmate.core.model.BrushFamily
 import com.chalkmate.core.model.ColorToken
 import com.chalkmate.core.model.Element
 import com.chalkmate.core.model.ElementId
-import com.chalkmate.core.model.Page
 import com.chalkmate.core.model.PageId
 import kotlin.math.ceil
 import kotlin.math.floor
@@ -205,14 +205,20 @@ internal fun drawSingleDryStroke(
     pageToCanvasMatrix: AndroidMatrix,
     renderer: CanvasStrokeRenderer,
     saveLayerPaint: Paint,
+    cullOffscreen: Boolean = false,
 ) {
+    val mappedBounds = if (family == BrushFamily.HIGHLIGHTER || cullOffscreen) {
+        computeStrokeBoundsPx(inkStroke, canvasWidth, canvasHeight, pageToCanvasMatrix)
+    } else {
+        null
+    }
+    if ((family == BrushFamily.HIGHLIGHTER || cullOffscreen) && mappedBounds == null) return
     if (family == BrushFamily.HIGHLIGHTER) {
         drawDryHighlighterStroke(
             canvas = canvas,
             inkStroke = inkStroke,
             isDarkTheme = isDarkTheme,
-            canvasWidth = canvasWidth,
-            canvasHeight = canvasHeight,
+            strokeBounds = checkNotNull(mappedBounds),
             pageToCanvasMatrix = pageToCanvasMatrix,
             renderer = renderer,
             saveLayerPaint = saveLayerPaint,
@@ -232,13 +238,11 @@ private fun drawDryHighlighterStroke(
     canvas: Canvas,
     inkStroke: InkStroke,
     isDarkTheme: Boolean,
-    canvasWidth: Float,
-    canvasHeight: Float,
+    strokeBounds: Rect,
     pageToCanvasMatrix: AndroidMatrix,
     renderer: CanvasStrokeRenderer,
     saveLayerPaint: Paint,
 ) {
-    val strokeBounds = computeStrokeBoundsPx(inkStroke, canvasWidth, canvasHeight) ?: return
     saveLayerPaint.blendMode = if (isDarkTheme) BlendMode.Screen else BlendMode.Modulate
     canvas.withSave {
         canvas.clipRect(strokeBounds)
@@ -275,13 +279,18 @@ private fun drawDryStrokeDirect(
     }
 }
 
-private fun computeStrokeBoundsPx(inkStroke: InkStroke, canvasWidth: Float, canvasHeight: Float): Rect? {
+private fun computeStrokeBoundsPx(
+    inkStroke: InkStroke,
+    canvasWidth: Float,
+    canvasHeight: Float,
+    pageToCanvasMatrix: AndroidMatrix,
+): Rect? {
     val box = inkStroke.shape.computeBoundingBox() ?: return null
-    val scaleX = canvasWidth / Page.WIDTH.toFloat()
-    val scaleY = canvasHeight / Page.HEIGHT.toFloat()
-    val left = floor(box.xMin * scaleX - BOUNDS_OUTSET_PX).coerceIn(0f, canvasWidth)
-    val top = floor(box.yMin * scaleY - BOUNDS_OUTSET_PX).coerceIn(0f, canvasHeight)
-    val right = ceil(box.xMax * scaleX + BOUNDS_OUTSET_PX).coerceIn(0f, canvasWidth)
-    val bottom = ceil(box.yMax * scaleY + BOUNDS_OUTSET_PX).coerceIn(0f, canvasHeight)
+    val mapped = RectF(box.xMin, box.yMin, box.xMax, box.yMax)
+    pageToCanvasMatrix.mapRect(mapped)
+    val left = floor(mapped.left - BOUNDS_OUTSET_PX).coerceIn(0f, canvasWidth)
+    val top = floor(mapped.top - BOUNDS_OUTSET_PX).coerceIn(0f, canvasHeight)
+    val right = ceil(mapped.right + BOUNDS_OUTSET_PX).coerceIn(0f, canvasWidth)
+    val bottom = ceil(mapped.bottom + BOUNDS_OUTSET_PX).coerceIn(0f, canvasHeight)
     return if (left < right && top < bottom) Rect(left, top, right, bottom) else null
 }
