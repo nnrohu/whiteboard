@@ -15,6 +15,9 @@ internal interface CanvasOpDao {
     @Query("SELECT * FROM canvas_ops WHERE board_id = :boardId ORDER BY seq ASC")
     suspend fun getByBoardId(boardId: String): List<CanvasOpEntity>
 
+    @Query("SELECT * FROM canvas_ops WHERE board_id = :boardId AND page_id = :pageId ORDER BY seq ASC")
+    suspend fun getByBoardAndPageId(boardId: String, pageId: String): List<CanvasOpEntity>
+
     @Query("SELECT * FROM canvas_ops WHERE board_id = :boardId AND seq > :afterSeq ORDER BY seq ASC")
     suspend fun getByBoardIdAfter(boardId: String, afterSeq: Long): List<CanvasOpEntity>
 

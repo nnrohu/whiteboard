@@ -11,7 +11,6 @@ import com.chalkmate.core.model.BoardId
 import com.chalkmate.core.model.UNSCOPED_DERIVED_FILES_FOLDER
 import com.chalkmate.core.model.derivedFilesFolderName
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -119,12 +118,14 @@ internal class OrphanDerivedDataCleaner(
     private val dryPageCacheCleaner: DryPageCacheCleaner,
     private val sessionSettingsRepository: SessionSettingsRepository,
     private val dispatchers: DispatcherProvider,
+    private val applicationScope: CoroutineScope? = null,
 ) {
     private val scheduled = AtomicBoolean(false)
 
     fun scheduleCleanupOnce() {
+        val scope = applicationScope ?: return
         if (!scheduled.compareAndSet(false, true)) return
-        CoroutineScope(SupervisorJob() + dispatchers.io).launch {
+        scope.launch(dispatchers.io) {
             cleanupOrphans()
         }
     }

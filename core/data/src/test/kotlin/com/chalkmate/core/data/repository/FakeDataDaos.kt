@@ -15,6 +15,7 @@ internal class FakeCanvasOpDao : CanvasOpDao {
     private var nextSeq = 1L
     var requireTransaction: () -> Unit = {}
     var getByBoardIdCallCount: Int = 0
+    var getByBoardAndPageIdCallCount: Int = 0
     var getAfterCallCount: Int = 0
     var failAfterInserts: Int? = null
     private val state = MutableStateFlow<List<CanvasOpEntity>>(emptyList())
@@ -45,6 +46,11 @@ internal class FakeCanvasOpDao : CanvasOpDao {
     override suspend fun getByBoardId(boardId: String): List<CanvasOpEntity> {
         getByBoardIdCallCount++
         return state.value.filter { it.boardId == boardId }.sortedBy { it.seq }
+    }
+
+    override suspend fun getByBoardAndPageId(boardId: String, pageId: String): List<CanvasOpEntity> {
+        getByBoardAndPageIdCallCount++
+        return state.value.filter { it.boardId == boardId && it.pageId == pageId }.sortedBy { it.seq }
     }
 
     override suspend fun getByBoardIdAfter(boardId: String, afterSeq: Long): List<CanvasOpEntity> {
