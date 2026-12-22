@@ -1,6 +1,7 @@
 package com.chalkmate.core.data.di
 
 import android.content.Context
+import android.os.Trace
 import androidx.room.Room
 import androidx.room.withTransaction
 import com.chalkmate.core.data.repository.DryPageCacheCleaner
@@ -149,6 +150,8 @@ internal abstract class OpLogDatabaseModule {
                 summaryDao = summaryDao,
                 transactions = transactions,
                 dispatchers = optionalDispatchers.orElse(DefaultDataDispatchers),
+                beginTrace = Trace::beginSection,
+                endTrace = Trace::endSection,
             )
         }
 
