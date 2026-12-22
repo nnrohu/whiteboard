@@ -48,6 +48,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.traversalIndex
+import com.chalkmate.core.designsystem.ChalkmateDimensions
+import com.chalkmate.core.designsystem.ChalkmateIcons
 import com.chalkmate.core.designsystem.ChalkmateTheme
 import com.chalkmate.core.domain.api.DrawingTool
 import com.chalkmate.core.model.ColorToken
@@ -128,8 +130,8 @@ private fun ToolbarChromeLayout(
 ) {
     val outlineColor = MaterialTheme.colorScheme.outlineVariant
     val dividerThickness = dimensionResource(R.dimen.board_bar_divider_thickness)
-    val barPadding = dimensionResource(R.dimen.board_bar_padding)
-    val itemSpacing = dimensionResource(R.dimen.board_bar_item_spacing)
+    val barPadding = ChalkmateDimensions.BarPadding
+    val itemSpacing = ChalkmateDimensions.BarItemSpacing
 
     if (placement == ToolbarPlacement.START_COLUMN) {
         Row(modifier = modifier.fillMaxHeight()) {
@@ -242,7 +244,7 @@ private fun ToolbarItemsContent(
 
 @Composable
 private fun ToolSelectionGroup(selectedTool: DrawingTool, isVertical: Boolean, onSelectTool: (DrawingTool) -> Unit) {
-    val itemSpacing = dimensionResource(R.dimen.board_bar_item_spacing)
+    val itemSpacing = ChalkmateDimensions.BarItemSpacing
     val groupModifier = Modifier.selectableGroup()
     val tools: @Composable () -> Unit = {
         ToolToggleButton(
@@ -287,10 +289,10 @@ private fun ToolSelectionGroup(selectedTool: DrawingTool, isVertical: Boolean, o
 @Composable
 private fun ToolToggleButton(icon: ImageVector, label: String, selected: Boolean, onClick: () -> Unit) {
     val colors = ChalkmateTheme.colors
-    val targetMin = dimensionResource(R.dimen.board_touch_target_min)
+    val targetMin = ChalkmateDimensions.TouchTargetMin
     val containerSize = dimensionResource(R.dimen.board_tool_container_size)
     val cornerRadius = dimensionResource(R.dimen.board_tool_corner_radius)
-    val iconSize = dimensionResource(R.dimen.board_tool_icon_size)
+    val iconSize = ChalkmateDimensions.IconSize
     val shape = RoundedCornerShape(cornerRadius)
     val containerColor = if (selected) colors.board.selectionIndicator else Color.Transparent
     val iconColor = if (selected) colors.board.toolbarSurface else MaterialTheme.colorScheme.onSurface
@@ -327,11 +329,11 @@ private fun ToolToggleButton(icon: ImageVector, label: String, selected: Boolean
 @Composable
 private fun StylusOnlyToggle(checked: Boolean, onToggle: () -> Unit) {
     val colors = ChalkmateTheme.colors
-    val targetMin = dimensionResource(R.dimen.board_touch_target_min)
+    val targetMin = ChalkmateDimensions.TouchTargetMin
     val containerSize = dimensionResource(R.dimen.board_tool_container_size)
     val cornerRadius = dimensionResource(R.dimen.board_tool_corner_radius)
-    val borderStroke = dimensionResource(R.dimen.board_toggle_border_stroke)
-    val iconSize = dimensionResource(R.dimen.board_tool_icon_size)
+    val borderStroke = ChalkmateDimensions.ToggleBorderStroke
+    val iconSize = ChalkmateDimensions.IconSize
     val shape = RoundedCornerShape(cornerRadius)
     val containerColor = if (checked) colors.board.selectionIndicator else Color.Transparent
     val iconColor = if (checked) colors.board.toolbarSurface else MaterialTheme.colorScheme.onSurface
@@ -359,7 +361,7 @@ private fun StylusOnlyToggle(checked: Boolean, onToggle: () -> Unit) {
             contentAlignment = Alignment.Center,
         ) {
             Icon(
-                imageVector = BoardIcons.StylusOnly,
+                imageVector = ChalkmateIcons.StylusOnly,
                 contentDescription = null,
                 tint = iconColor,
                 modifier = Modifier.size(iconSize),
@@ -370,8 +372,8 @@ private fun StylusOnlyToggle(checked: Boolean, onToggle: () -> Unit) {
 
 @Composable
 private fun UndoRedoActions(canUndo: Boolean, canRedo: Boolean, onUndo: () -> Unit, onRedo: () -> Unit) {
-    val targetMin = dimensionResource(R.dimen.board_touch_target_min)
-    val iconSize = dimensionResource(R.dimen.board_tool_icon_size)
+    val targetMin = ChalkmateDimensions.TouchTargetMin
+    val iconSize = ChalkmateDimensions.IconSize
     val onSurface = MaterialTheme.colorScheme.onSurface
     val disabledTint = onSurface.copy(alpha = DISABLED_ICON_ALPHA)
 

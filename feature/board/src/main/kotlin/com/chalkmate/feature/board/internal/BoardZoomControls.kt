@@ -37,6 +37,7 @@ import androidx.compose.ui.semantics.scrollBy
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.verticalScrollAxisRange
+import com.chalkmate.core.designsystem.ChalkmateDimensions
 import com.chalkmate.core.designsystem.ChalkmateTheme
 import com.chalkmate.core.model.Page
 import com.chalkmate.core.model.PanDirection
@@ -55,7 +56,7 @@ internal fun BoardZoomControls(
     onZoomIn: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val itemSpacing = dimensionResource(R.dimen.board_bar_item_spacing)
+    val itemSpacing = ChalkmateDimensions.BarItemSpacing
     val content: @Composable () -> Unit = {
         ZoomIconButton(
             icon = BoardIcons.ZoomOut,
@@ -97,8 +98,8 @@ internal fun BoardZoomControls(
 
 @Composable
 private fun ZoomIconButton(icon: ImageVector, label: String, enabled: Boolean, onClick: () -> Unit) {
-    val targetMin = dimensionResource(R.dimen.board_touch_target_min)
-    val iconSize = dimensionResource(R.dimen.board_tool_icon_size)
+    val targetMin = ChalkmateDimensions.TouchTargetMin
+    val iconSize = ChalkmateDimensions.IconSize
     val onSurface = MaterialTheme.colorScheme.onSurface
     IconButton(
         onClick = onClick,
@@ -116,14 +117,14 @@ private fun ZoomIconButton(icon: ImageVector, label: String, enabled: Boolean, o
 
 @Composable
 private fun FitPageButton(viewport: Viewport, enabled: Boolean, onClick: () -> Unit) {
-    val targetMin = dimensionResource(R.dimen.board_touch_target_min)
+    val targetMin = ChalkmateDimensions.TouchTargetMin
     val fitLabel = stringResource(R.string.board_zoom_fit)
     val stateLabel = stringResource(R.string.board_zoom_state, viewport.zoomPercent)
     val onSurface = MaterialTheme.colorScheme.onSurface
     TextButton(
         onClick = onClick,
         enabled = enabled,
-        contentPadding = PaddingValues(horizontal = dimensionResource(R.dimen.board_bar_item_spacing)),
+        contentPadding = PaddingValues(horizontal = ChalkmateDimensions.BarItemSpacing),
         modifier = Modifier
             .sizeIn(minWidth = targetMin, minHeight = targetMin)
             .semantics {
@@ -144,7 +145,7 @@ private fun FitPageButton(viewport: Viewport, enabled: Boolean, onClick: () -> U
 @Composable
 internal fun BoxScope.BoardMovePageButtons(viewport: Viewport, enabled: Boolean, onMovePage: (PanDirection) -> Unit) {
     if (viewport.isFit || !enabled) return
-    val margin = dimensionResource(R.dimen.board_bar_padding)
+    val margin = ChalkmateDimensions.BarPadding
     MovePageEdgeButton(
         icon = BoardIcons.MoveUp,
         label = stringResource(R.string.board_move_up),
@@ -191,8 +192,8 @@ private fun MovePageEdgeButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val targetMin = dimensionResource(R.dimen.board_touch_target_min)
-    val iconSize = dimensionResource(R.dimen.board_tool_icon_size)
+    val targetMin = ChalkmateDimensions.TouchTargetMin
+    val iconSize = ChalkmateDimensions.IconSize
     val borderStroke = dimensionResource(R.dimen.board_page_edge_stroke)
     val colors = ChalkmateTheme.colors
     val onSurface = MaterialTheme.colorScheme.onSurface

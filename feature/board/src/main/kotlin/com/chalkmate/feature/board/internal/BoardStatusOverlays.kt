@@ -19,6 +19,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import com.chalkmate.core.designsystem.ChalkmateDimensions
 import com.chalkmate.core.designsystem.ChalkmateTheme
 import com.chalkmate.feature.board.R
 import kotlinx.coroutines.delay
@@ -27,12 +28,12 @@ private const val ANNOUNCEMENT_DURATION_MS = 3_000L
 
 @Composable
 internal fun BoardCorruptErrorContent(modifier: Modifier = Modifier) {
-    val cornerRadius = dimensionResource(R.dimen.board_bar_corner_radius)
+    val cornerRadius = ChalkmateDimensions.BarCornerRadius
     val borderStroke = dimensionResource(R.dimen.board_page_edge_stroke)
-    val outerMargin = dimensionResource(R.dimen.board_error_outer_margin)
-    val cardPadding = dimensionResource(R.dimen.board_error_card_padding)
-    val spacing = dimensionResource(R.dimen.board_error_card_spacing)
-    val maxWidth = dimensionResource(R.dimen.board_error_card_max_width)
+    val outerMargin = ChalkmateDimensions.ErrorOuterMargin
+    val cardPadding = ChalkmateDimensions.ErrorCardPadding
+    val spacing = ChalkmateDimensions.ErrorCardSpacing
+    val maxWidth = ChalkmateDimensions.ErrorCardMaxWidth
 
     Surface(
         modifier = modifier
@@ -72,8 +73,8 @@ internal fun BoardAnnouncementsOverlay(
     modifier: Modifier = Modifier,
 ) {
     if (deletedPageNumber == null && !showStylusOnlyHint) return
-    val margin = dimensionResource(R.dimen.board_announcement_margin)
-    val spacing = dimensionResource(R.dimen.board_bar_item_spacing)
+    val margin = ChalkmateDimensions.AnnouncementMargin
+    val spacing = ChalkmateDimensions.BarItemSpacing
 
     Column(
         modifier = modifier.padding(margin),
@@ -104,10 +105,10 @@ internal fun BoardAnnouncementsOverlay(
 @Composable
 private fun BoardAnnouncementPill(text: String) {
     val colors = ChalkmateTheme.colors
-    val cornerRadius = dimensionResource(R.dimen.board_bar_corner_radius)
-    val elevation = dimensionResource(R.dimen.board_announcement_elevation)
-    val horizontalPadding = dimensionResource(R.dimen.board_announcement_horizontal_padding)
-    val verticalPadding = dimensionResource(R.dimen.board_announcement_vertical_padding)
+    val cornerRadius = ChalkmateDimensions.BarCornerRadius
+    val elevation = ChalkmateDimensions.AnnouncementElevation
+    val horizontalPadding = ChalkmateDimensions.AnnouncementHorizontalPadding
+    val verticalPadding = ChalkmateDimensions.AnnouncementVerticalPadding
 
     Surface(
         modifier = Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },

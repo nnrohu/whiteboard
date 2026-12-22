@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
+import com.chalkmate.core.designsystem.ChalkmateDimensions
 import com.chalkmate.core.designsystem.ChalkmateTheme
 import com.chalkmate.core.model.ColorToken
 import com.chalkmate.feature.board.R
@@ -82,7 +83,7 @@ private fun PaletteSwatchGroup(
     isVertical: Boolean,
     onSelectColor: (ColorToken) -> Unit,
 ) {
-    val itemSpacing = dimensionResource(R.dimen.board_bar_item_spacing)
+    val itemSpacing = ChalkmateDimensions.BarItemSpacing
     val groupModifier = Modifier.selectableGroup()
     val swatches: @Composable () -> Unit = {
         paletteColors.forEach { token ->
@@ -116,7 +117,7 @@ private fun PaletteSwatchGroup(
 @Composable
 private fun ColorSwatchButton(token: ColorToken, selected: Boolean, onClick: () -> Unit) {
     val colors = ChalkmateTheme.colors
-    val targetMin = dimensionResource(R.dimen.board_touch_target_min)
+    val targetMin = ChalkmateDimensions.TouchTargetMin
     val colorName = stringResource(BoardLayoutSpec.colorNameResId(token.value, colors.isDark))
     val swatchFill = colors.strokeColor(token.value)
 
@@ -152,7 +153,7 @@ private fun OverflowPaletteControl(
     onSelectColor: (ColorToken) -> Unit,
 ) {
     val colors = ChalkmateTheme.colors
-    val targetMin = dimensionResource(R.dimen.board_touch_target_min)
+    val targetMin = ChalkmateDimensions.TouchTargetMin
     val colorName = stringResource(BoardLayoutSpec.colorNameResId(uiState.selectedColor.value, colors.isDark))
     val buttonDescription = stringResource(R.string.board_palette_button_description, colorName)
     val fillColor = colors.strokeColor(uiState.selectedColor.value)
@@ -202,9 +203,9 @@ private fun PalettePopupWindow(
     onSelectColor: (ColorToken) -> Unit,
 ) {
     val colors = ChalkmateTheme.colors
-    val cornerRadius = dimensionResource(R.dimen.board_popup_corner_radius)
+    val cornerRadius = ChalkmateDimensions.PopupCornerRadius
     val elevation = dimensionResource(R.dimen.board_popup_elevation)
-    val barPadding = dimensionResource(R.dimen.board_bar_padding)
+    val barPadding = ChalkmateDimensions.BarPadding
     val edgeStroke = dimensionResource(R.dimen.board_page_edge_stroke)
     val positionProvider = remember(placement) { ToolbarPalettePopupPositionProvider(placement) }
 
