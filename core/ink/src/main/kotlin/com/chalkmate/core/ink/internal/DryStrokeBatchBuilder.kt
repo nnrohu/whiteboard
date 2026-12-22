@@ -4,6 +4,8 @@ import android.graphics.Bitmap
 import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.Paint
 import androidx.ink.rendering.android.canvas.CanvasStrokeRenderer
+import androidx.ink.strokes.MutableStrokeInputBatch
+import com.chalkmate.core.ink.api.InkStrokeMapper
 import com.chalkmate.core.ink.api.InkSurfacePalette
 import com.chalkmate.core.model.Element
 import kotlinx.coroutines.CoroutineScope
@@ -14,11 +16,15 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import android.graphics.Matrix as AndroidMatrix
+import androidx.ink.brush.Brush as InkBrush
 import androidx.ink.strokes.Stroke as InkStroke
 
 internal const val PARALLEL_BUILD_THRESHOLD: Int = 64
 internal const val MAX_BUILD_CHUNKS: Int = 8
+private const val MIN_BUILD_WORKERS: Int = 2
+private const val WORK_STEAL_CHUNK_SIZE: Int = 16
 private const val CANCEL_CHECK_STRIDE: Int = 16
 
 /**
@@ -98,8 +104,33 @@ private suspend fun buildStrokeChunksParallel(
     palette: InkSurfacePalette,
     strokeCache: DryStrokeCache,
 ): List<StrokeBuildChunk> = coroutineScope {
-    val ranges = computeBuildChunkRanges(strokes.size, Runtime.getRuntime().availableProcessors())
-    ranges.map { range -> async { buildStrokeChunk(strokes, range, palette, strokeCache) } }.awaitAll()
+    val chunkCount = (strokes.size + WORK_STEAL_CHUNK_SIZE - 1) / WORK_STEAL_CHUNK_SIZE
+    val results = arrayOfNulls<StrokeBuildChunk>(chunkCount)
+    val nextChunk = AtomicInteger(0)
+    val workers = Runtime.getRuntime().availableProcessors()
+        .coerceIn(MIN_BUILD_WORKERS, MAX_BUILD_CHUNKS)
+        .coerceAtMost(chunkCount)
+    List(workers) {
+        async {
+            val brushCache = HashMap<InkStrokeMapper.InkBrushCacheKey, InkBrush>()
+            val reusableBatch = MutableStrokeInputBatch()
+            while (true) {
+                val chunkIdx = nextChunk.getAndIncrement()
+                if (chunkIdx >= chunkCount) break
+                val start = chunkIdx * WORK_STEAL_CHUNK_SIZE
+                val end = minOf(start + WORK_STEAL_CHUNK_SIZE, strokes.size)
+                results[chunkIdx] = buildStrokeChunk(
+                    strokes,
+                    start until end,
+                    palette,
+                    strokeCache,
+                    brushCache,
+                    reusableBatch,
+                )
+            }
+        }
+    }.awaitAll()
+    results.map { checkNotNull(it) }
 }
 
 private suspend fun buildStrokeChunk(
@@ -107,6 +138,8 @@ private suspend fun buildStrokeChunk(
     range: IntRange,
     palette: InkSurfacePalette,
     strokeCache: DryStrokeCache,
+    brushCache: MutableMap<InkStrokeMapper.InkBrushCacheKey, InkBrush>,
+    reusableBatch: MutableStrokeInputBatch,
 ): StrokeBuildChunk {
     val inkStrokes = ArrayList<InkStroke>(range.last - range.first + 1)
     val newlyBuilt = ArrayList<BuiltDryStroke>()
@@ -115,7 +148,7 @@ private suspend fun buildStrokeChunk(
         if (count % CANCEL_CHECK_STRIDE == 0) currentCoroutineContext().ensureActive()
         val stroke = strokes[i]
         val colorArgb = palette.resolveStrokeArgb(stroke.brush.color, stroke.brush.family)
-        val (inkStroke, changed) = strokeCache.resolveForBatch(stroke, colorArgb)
+        val (inkStroke, changed) = strokeCache.resolveForBatch(stroke, colorArgb, brushCache, reusableBatch)
         inkStrokes += inkStroke
         if (changed) newlyBuilt += BuiltDryStroke(stroke, colorArgb, inkStroke)
         count++

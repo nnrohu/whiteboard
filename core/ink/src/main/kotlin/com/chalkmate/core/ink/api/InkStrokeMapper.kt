@@ -58,23 +58,53 @@ object InkStrokeMapper {
         modelStroke: Element.Stroke,
         colorArgb: Int = InkBrushes.DEFAULT_COLOR_ARGB,
         epsilon: Float = InkBrushes.DEFAULT_EPSILON_PAGE_UNITS,
+    ): InkStroke = toInkStrokeInternal(
+        modelStroke = modelStroke,
+        colorArgb = colorArgb,
+        epsilon = epsilon,
+        brushCache = null,
+        reusableBatch = null,
+    )
+
+    internal fun toInkStrokeInternal(
+        modelStroke: Element.Stroke,
+        colorArgb: Int,
+        epsilon: Float = InkBrushes.DEFAULT_EPSILON_PAGE_UNITS,
+        brushCache: MutableMap<InkBrushCacheKey, androidx.ink.brush.Brush>?,
+        reusableBatch: MutableStrokeInputBatch?,
     ): InkStroke {
-        val inkBrush = InkBrushes.createInkBrush(
-            family = modelStroke.brush.family,
-            colorArgb = colorArgb,
-            sizePageUnits = modelStroke.brush.size.toFloat(),
-            epsilon = epsilon,
-        )
-        val hasAnyPressure = modelStroke.points.any { it.p != null }
+        val sizePageUnits = modelStroke.brush.size.toFloat()
+        val inkBrush = if (brushCache != null) {
+            val key = InkBrushCacheKey(
+                family = modelStroke.brush.family,
+                colorArgb = colorArgb,
+                sizeBits = sizePageUnits.toBits(),
+                epsilonBits = epsilon.toBits(),
+            )
+            brushCache.getOrPut(key) {
+                InkBrushes.createInkBrush(modelStroke.brush.family, colorArgb, sizePageUnits, epsilon)
+            }
+        } else {
+            InkBrushes.createInkBrush(modelStroke.brush.family, colorArgb, sizePageUnits, epsilon)
+        }
+        val points = modelStroke.points
+        var hasAnyPressure = false
+        for (i in 0 until points.size) {
+            if (points[i].p != null) {
+                hasAnyPressure = true
+                break
+            }
+        }
         val toolType = if (hasAnyPressure) InputToolType.STYLUS else InputToolType.TOUCH
 
-        val batch = MutableStrokeInputBatch()
+        val batch = reusableBatch?.also { it.clear() } ?: MutableStrokeInputBatch()
         var lastX = Float.NaN
         var lastY = Float.NaN
         var lastT = 0L
         var addedCount = 0
 
-        for (pt in modelStroke.points) {
+        for (i in 0 until points.size) {
+            val pt = points[i]
             val x = pt.x.toFloat()
             val y = pt.y.toFloat()
             val t = maxOf(lastT, pt.t)
@@ -100,6 +130,13 @@ object InkStrokeMapper {
         }
         return InkStroke(brush = inkBrush, inputs = batch)
     }
+
+    internal data class InkBrushCacheKey(
+        val family: com.chalkmate.core.model.BrushFamily,
+        val colorArgb: Int,
+        val sizeBits: Int,
+        val epsilonBits: Int,
+    )
 
     @Suppress("LongParameterList")
     private fun isSameTriplet(x: Float, y: Float, t: Long, lastX: Float, lastY: Float, lastT: Long): Boolean =
