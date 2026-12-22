@@ -22,11 +22,43 @@ class ChalkmateTokensAndIconsTest {
         assertTrue(ChalkmateDimensions.AnnouncementElevation > 0.dp)
         assertTrue(ChalkmateDimensions.ErrorCardSpacing > 0.dp)
         assertTrue(ChalkmateDimensions.ErrorOuterMargin > 0.dp)
+        assertTrue(ChalkmateDimensions.SheetHorizontalPadding > 0.dp)
+        assertTrue(ChalkmateDimensions.SheetVerticalPadding > 0.dp)
+        assertTrue(ChalkmateDimensions.ListItemHorizontalPadding > 0.dp)
+        assertTrue(ChalkmateDimensions.ListItemVerticalPadding > 0.dp)
+        assertTrue(ChalkmateDimensions.SectionSpacing > 0.dp)
     }
 
     @Test
     fun `shared icons use 24dp intrinsic size and 24x24 viewport`() {
-        listOf(ChalkmateIcons.DeletePage, ChalkmateIcons.StylusOnly).forEach { icon ->
+        listOf(
+            ChalkmateIcons.DeletePage,
+            ChalkmateIcons.StylusOnly,
+            ChalkmateIcons.Add,
+            ChalkmateIcons.MoreOptions,
+            ChalkmateIcons.EmptyBoards,
+            ChalkmateIcons.AllBoards,
+            ChalkmateIcons.Pen,
+            ChalkmateIcons.Highlighter,
+            ChalkmateIcons.Eraser,
+            ChalkmateIcons.Undo,
+            ChalkmateIcons.Redo,
+            ChalkmateIcons.PreviousPage,
+            ChalkmateIcons.NextPage,
+            ChalkmateIcons.ZoomOut,
+            ChalkmateIcons.ZoomIn,
+            ChalkmateIcons.MoveUp,
+            ChalkmateIcons.MoveDown,
+            ChalkmateIcons.MoveLeft,
+            ChalkmateIcons.MoveRight,
+            ChalkmateIcons.Settings,
+            ChalkmateIcons.Share,
+            ChalkmateIcons.PageList,
+            ChalkmateIcons.BackgroundPlain,
+            ChalkmateIcons.BackgroundRuled,
+            ChalkmateIcons.BackgroundGrid,
+            ChalkmateIcons.BackgroundDots,
+        ).forEach { icon ->
             assertEquals(24.dp, icon.defaultWidth)
             assertEquals(24.dp, icon.defaultHeight)
             assertEquals(24f, icon.viewportWidth)

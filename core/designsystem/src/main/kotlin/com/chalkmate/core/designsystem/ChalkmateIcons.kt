@@ -8,51 +8,261 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.addPathNodes
 
 private const val VIEWPORT_SIZE: Float = 24f
-private const val STYLUS_STROKE_WIDTH: Float = 2f
+private const val STROKE_WIDTH_DEFAULT: Float = 2f
 
-/** Shared 24x24 vector icons exposed by `core:designsystem` (`#83`). */
+/** Shared 24x24 vector icons exposed by `core:designsystem` (`#83`, `S5-03`). */
 object ChalkmateIcons {
-    /** Trash-can icon representing deleting a page. */
     val DeletePage: ImageVector by lazy {
-        ImageVector.Builder(
+        filledIcon(
             name = "ChalkmateDeletePage",
-            defaultWidth = ChalkmateDimensions.IconSize,
-            defaultHeight = ChalkmateDimensions.IconSize,
-            viewportWidth = VIEWPORT_SIZE,
-            viewportHeight = VIEWPORT_SIZE,
-        ).apply {
-            addPath(
-                pathData = addPathNodes(
-                    "M6,19C6,20.1 6.9,21 8,21H16C17.1,21 18,20.1 18,19V7H6V19Z" +
-                        "M19,4H15.5L14.5,3H9.5L8.5,4H5V6H19V4Z",
-                ),
-                fill = SolidColor(Color.Black),
-            )
-        }.build()
+            pathData = "M6,19C6,20.1 6.9,21 8,21H16C17.1,21 18,20.1 18,19V7H6V19Z" +
+                "M19,4H15.5L14.5,3H9.5L8.5,4H5V6H19V4Z",
+        )
     }
 
-    /** Stylus-nib icon representing stylus-only input mode. */
     val StylusOnly: ImageVector by lazy {
-        ImageVector.Builder(
+        strokedIcon(
             name = "ChalkmateStylusOnly",
-            defaultWidth = ChalkmateDimensions.IconSize,
-            defaultHeight = ChalkmateDimensions.IconSize,
-            viewportWidth = VIEWPORT_SIZE,
-            viewportHeight = VIEWPORT_SIZE,
-        ).apply {
-            listOf(
+            paths = listOf(
                 "M12,3L17.5,11.5L15,16H9L6.5,11.5L12,3Z",
                 "M12,3V10.5",
                 "M8,19H16",
-            ).forEach { data ->
+            ),
+        )
+    }
+
+    val Add: ImageVector by lazy {
+        filledIcon(name = "ChalkmateAdd", pathData = "M19,13H13V19H11V13H5V11H11V5H13V11H19V13Z")
+    }
+
+    val MoreOptions: ImageVector by lazy {
+        filledIcon(
+            name = "ChalkmateMoreOptions",
+            pathData = "M12,8C13.1,8 14,7.1 14,6C14,4.9 13.1,4 12,4C10.9,4 10,4.9 10,6" +
+                "C10,7.1 10.9,8 12,8ZM12,10C10.9,10 10,10.9 10,12C10,13.1 10.9,14 12,14" +
+                "C13.1,14 14,13.1 14,12C14,10.9 13.1,10 12,10ZM12,16C10.9,16 10,16.9 10,18" +
+                "C10,19.1 10.9,20 12,20C13.1,20 14,19.1 14,18C14,16.9 13.1,16 12,16Z",
+        )
+    }
+
+    val EmptyBoards: ImageVector by lazy {
+        filledIcon(
+            name = "ChalkmateEmptyBoards",
+            pathData = "M19,3H5C3.9,3 3,3.9 3,5V19C3,20.1 3.9,21 5,21H19C20.1,21 21,20.1 21,19V5" +
+                "C21,3.9 20.1,3 19,3ZM19,19H5V5H19V19ZM7,12H17V14H7V12ZM7,8H17V10H7V8Z",
+        )
+    }
+
+    val AllBoards: ImageVector by lazy {
+        filledIcon(
+            name = "ChalkmateAllBoards",
+            pathData = "M20,11H7.83L13.42,5.41L12,4L4,12L12,20L13.41,18.59L7.83,13H20V11Z",
+        )
+    }
+
+    val Pen: ImageVector by lazy {
+        filledIcon(
+            name = "ChalkmatePen",
+            pathData = "M3,17.25V21H6.75L17.81,9.94L14.06,6.19L3,17.25Z" +
+                "M20.71,7.04C21.1,6.65 21.1,6.02 20.71,5.63L18.37,3.29" +
+                "C17.98,2.9 17.35,2.9 16.96,3.29L15.13,5.12L18.88,8.87L20.71,7.04Z",
+        )
+    }
+
+    val Highlighter: ImageVector by lazy {
+        filledIcon(
+            name = "ChalkmateHighlighter",
+            pathData = "M15.14,3.29L20.71,8.86L10.71,18.86L5.14,13.29L15.14,3.29Z" +
+                "M4.5,14.7L9.3,19.5L5.5,20.2L3.8,18.5L4.5,14.7Z" +
+                "M3,21H21V23H3V21Z",
+        )
+    }
+
+    val Eraser: ImageVector by lazy {
+        strokedIcon(
+            name = "ChalkmateEraser",
+            paths = listOf(
+                "M14,4L20,10L10,20H5.5L3.5,18V14.5L14,4Z",
+                "M8.5,9.5L14.5,15.5",
+                "M9.5,20H20",
+            ),
+        )
+    }
+
+    val Undo: ImageVector by lazy {
+        filledIcon(
+            name = "ChalkmateUndo",
+            pathData = "M12.5,8C9.85,8 7.45,9 5.6,10.6L2,7V16H11L7.38,12.38" +
+                "C8.77,11.22 10.54,10.5 12.5,10.5C16.04,10.5 19.05,12.81 20.1,16" +
+                "L22.47,15.22C21.08,11.03 17.15,8 12.5,8Z",
+        )
+    }
+
+    val Redo: ImageVector by lazy {
+        filledIcon(
+            name = "ChalkmateRedo",
+            pathData = "M18.4,10.6C16.55,9 14.15,8 11.5,8C6.85,8 2.92,11.03 1.53,15.22" +
+                "L3.9,16C4.95,12.81 7.96,10.5 11.5,10.5C13.46,10.5 15.23,11.22 16.62,12.38" +
+                "L13,16H22V7L18.4,10.6Z",
+        )
+    }
+
+    val PreviousPage: ImageVector by lazy {
+        filledIcon(name = "ChalkmatePreviousPage", pathData = "M15.41,7.41L14,6L8,12L14,18L15.41,16.59L10.83,12Z")
+    }
+
+    val NextPage: ImageVector by lazy {
+        filledIcon(name = "ChalkmateNextPage", pathData = "M10,6L8.59,7.41L13.17,12L8.59,16.59L10,18L16,12Z")
+    }
+
+    val ZoomOut: ImageVector by lazy {
+        strokedIcon(
+            name = "ChalkmateZoomOut",
+            paths = listOf(
+                "M10.5,4A6.5,6.5 0 1,0 10.5,17A6.5,6.5 0 1,0 10.5,4Z",
+                "M7.5,10.5H13.5",
+                "M15.5,15.5L20,20",
+            ),
+        )
+    }
+
+    val ZoomIn: ImageVector by lazy {
+        strokedIcon(
+            name = "ChalkmateZoomIn",
+            paths = listOf(
+                "M10.5,4A6.5,6.5 0 1,0 10.5,17A6.5,6.5 0 1,0 10.5,4Z",
+                "M7.5,10.5H13.5",
+                "M10.5,7.5V13.5",
+                "M15.5,15.5L20,20",
+            ),
+        )
+    }
+
+    val MoveUp: ImageVector by lazy {
+        filledIcon(name = "ChalkmateMoveUp", pathData = "M7.41,15.41L12,10.83L16.59,15.41L18,14L12,8L6,14Z")
+    }
+
+    val MoveDown: ImageVector by lazy {
+        filledIcon(name = "ChalkmateMoveDown", pathData = "M7.41,8.59L12,13.17L16.59,8.59L18,10L12,16L6,10Z")
+    }
+
+    val MoveLeft: ImageVector by lazy {
+        filledIcon(name = "ChalkmateMoveLeft", pathData = "M15.41,16.59L10.83,12L15.41,7.41L14,6L8,12L14,18Z")
+    }
+
+    val MoveRight: ImageVector by lazy {
+        filledIcon(name = "ChalkmateMoveRight", pathData = "M8.59,16.59L13.17,12L8.59,7.41L10,6L16,12L10,18Z")
+    }
+
+    val Settings: ImageVector by lazy {
+        filledIcon(
+            name = "ChalkmateSettings",
+            pathData = "M19.14,12.94C19.18,12.64 19.2,12.33 19.2,12C19.2,11.68 19.18,11.36 19.13,11.06" +
+                "L21.16,9.48C21.34,9.34 21.39,9.07 21.28,8.87L19.36,5.55C19.24,5.33 18.99,5.26 18.77,5.33" +
+                "L16.38,6.29C15.88,5.91 15.35,5.59 14.76,5.35L14.4,2.81C14.36,2.57 14.16,2.4 13.92,2.4" +
+                "H10.08C9.84,2.4 9.65,2.57 9.61,2.81L9.25,5.35C8.66,5.59 8.12,5.92 7.63,6.29L5.24,5.33" +
+                "C5.02,5.25 4.77,5.33 4.65,5.55L2.74,8.87C2.62,9.08 2.66,9.34 2.86,9.48L4.89,11.06" +
+                "C4.84,11.36 4.8,11.69 4.8,12C4.8,12.31 4.82,12.64 4.87,12.94L2.84,14.52" +
+                "C2.66,14.66 2.61,14.93 2.72,15.13L4.64,18.45C4.76,18.67 5.01,18.74 5.23,18.67" +
+                "L7.62,17.71C8.12,18.09 8.65,18.41 9.24,18.65L9.6,21.19C9.65,21.43 9.84,21.6 10.08,21.6" +
+                "H13.92C14.16,21.6 14.36,21.43 14.39,21.19L14.75,18.65C15.34,18.41 15.88,18.09 16.37,17.71" +
+                "L18.76,18.67C18.98,18.75 19.23,18.67 19.35,18.45L21.27,15.13C21.39,14.91 21.34,14.66 21.15,14.52" +
+                "L19.14,12.94ZM12,15.6C10.02,15.6 8.4,13.98 8.4,12C8.4,10.02 10.02,8.4 12,8.4" +
+                "C13.98,8.4 15.6,10.02 15.6,12C15.6,13.98 13.98,15.6 12,15.6Z",
+        )
+    }
+
+    val Share: ImageVector by lazy {
+        strokedIcon(
+            name = "ChalkmateShare",
+            paths = listOf(
+                "M12,3V15",
+                "M7,8L12,3L17,8",
+                "M5,14V19C5,20.1 5.9,21 7,21H17C18.1,21 19,20.1 19,19V14",
+            ),
+        )
+    }
+
+    val PageList: ImageVector by lazy {
+        strokedIcon(
+            name = "ChalkmatePageList",
+            paths = listOf(
+                "M4,6H20",
+                "M4,12H20",
+                "M4,18H20",
+            ),
+        )
+    }
+
+    val BackgroundPlain: ImageVector by lazy {
+        strokedIcon(name = "ChalkmateBackgroundPlain", paths = listOf("M4,4H20V20H4Z"))
+    }
+
+    val BackgroundRuled: ImageVector by lazy {
+        strokedIcon(
+            name = "ChalkmateBackgroundRuled",
+            paths = listOf(
+                "M4,4H20V20H4Z",
+                "M4,9H20",
+                "M4,14H20",
+            ),
+        )
+    }
+
+    val BackgroundGrid: ImageVector by lazy {
+        strokedIcon(
+            name = "ChalkmateBackgroundGrid",
+            paths = listOf(
+                "M4,4H20V20H4Z",
+                "M4,9.3H20",
+                "M4,14.7H20",
+                "M9.3,4V20",
+                "M14.7,4V20",
+            ),
+        )
+    }
+
+    val BackgroundDots: ImageVector by lazy {
+        filledIcon(
+            name = "ChalkmateBackgroundDots",
+            pathData = "M6.5,7.5A1,1 0 1,0 6.5,5.5A1,1 0 1,0 6.5,7.5Z" +
+                "M12,7.5A1,1 0 1,0 12,5.5A1,1 0 1,0 12,7.5Z" +
+                "M17.5,7.5A1,1 0 1,0 17.5,5.5A1,1 0 1,0 17.5,7.5Z" +
+                "M6.5,13A1,1 0 1,0 6.5,11A1,1 0 1,0 6.5,13Z" +
+                "M12,13A1,1 0 1,0 12,11A1,1 0 1,0 12,13Z" +
+                "M17.5,13A1,1 0 1,0 17.5,11A1,1 0 1,0 17.5,13Z" +
+                "M6.5,18.5A1,1 0 1,0 6.5,16.5A1,1 0 1,0 6.5,18.5Z" +
+                "M12,18.5A1,1 0 1,0 12,16.5A1,1 0 1,0 12,18.5Z" +
+                "M17.5,18.5A1,1 0 1,0 17.5,16.5A1,1 0 1,0 17.5,18.5Z",
+        )
+    }
+
+    private fun filledIcon(name: String, pathData: String): ImageVector = ImageVector.Builder(
+        name = name,
+        defaultWidth = ChalkmateDimensions.IconSize,
+        defaultHeight = ChalkmateDimensions.IconSize,
+        viewportWidth = VIEWPORT_SIZE,
+        viewportHeight = VIEWPORT_SIZE,
+    ).apply {
+        addPath(pathData = addPathNodes(pathData), fill = SolidColor(Color.Black))
+    }.build()
+
+    private fun strokedIcon(name: String, paths: List<String>, strokeWidth: Float = STROKE_WIDTH_DEFAULT): ImageVector =
+        ImageVector.Builder(
+            name = name,
+            defaultWidth = ChalkmateDimensions.IconSize,
+            defaultHeight = ChalkmateDimensions.IconSize,
+            viewportWidth = VIEWPORT_SIZE,
+            viewportHeight = VIEWPORT_SIZE,
+        ).apply {
+            paths.forEach { data ->
                 addPath(
                     pathData = addPathNodes(data),
                     stroke = SolidColor(Color.Black),
-                    strokeLineWidth = STYLUS_STROKE_WIDTH,
+                    strokeLineWidth = strokeWidth,
                     strokeLineCap = StrokeCap.Round,
                     strokeLineJoin = StrokeJoin.Round,
                 )
             }
         }.build()
-    }
 }
