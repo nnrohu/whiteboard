@@ -1,0 +1,48 @@
+name: Feature request
+description: Suggest an improvement or new capability for Chalkmate
+title: "<module>: <short feature summary>"
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or classroom need
+      description: What problem does this solve for teachers or contributors?
+      placeholder: As a teacher, I need ... so that ...
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed behavior
+      description: Describe the solution you would like to see.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Any alternative approaches or workarounds you considered.
+    validations:
+      required: false
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area / module
+      options:
+        - board / ink (`feature:board`, `core:ink`)
+        - home / boards (`feature:home`)
+        - recognition (`core:recognition`)
+        - AI assistant (`core:ai`, `backend/`)
+        - present / share / settings
+        - architecture / docs / tooling
+        - Other / unsure
+    validations:
+      required: false
+  - type: textarea
+    id: context
+    attributes:
+      label: Additional context
+      description: Links to related specs, ADRs, issues, or sketches.
+    validations:
+      required: false

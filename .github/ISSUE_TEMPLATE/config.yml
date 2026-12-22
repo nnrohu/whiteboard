@@ -1,2 +1,11 @@
-# Every issue is an agent task written from an approved spec. Questions go in the task's issue.
 blank_issues_enabled: false
+contact_links:
+  - name: Report a security vulnerability
+    url: https://github.com/nnrohu/whiteboard/security/advisories/new
+    about: Please report security issues privately via GitHub Security Advisories.
+  - name: Read the contributing guide
+    url: https://github.com/nnrohu/whiteboard/blob/main/CONTRIBUTING.md
+    about: Local setup, architecture rules, testing commands, and PR checklist.
+  - name: Browse architecture docs and ADRs
+    url: https://github.com/nnrohu/whiteboard/blob/main/docs/architecture.md
+    about: Understand layers, modules, and the CanvasOp single write path.
