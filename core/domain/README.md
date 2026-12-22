@@ -18,7 +18,7 @@ Types other modules may use live in `com.chalkmate.core.domain.api`. Everything 
 | `OpLogWriter`, `InvalidCanvasOpException`, `CorruptOpLogException` | Single validated atomic write path for appending single or grouped `CanvasOp` records (`ADR 0002`, `ADR 0006`, `ADR 0008`, `ADR 0009`), plus corrupt-log error (`Q5`) |
 | `PageDeleter` | Fun interface for deleting a non-last page in a single grouped write (`DP1`–`DP4`, `DP8`) |
 | `TeacherIdProvider` | Supplies the persistent local teacher `UserId` (`u_<ulid>`) for teacher-authored ops |
-| `SessionSettingsRepository`, `SessionSettings`, `DrawingTool` | Reactive persistence and transition rules for active board/page, `lastPageByBoard`, `startOnHome`, `lastPageFor`, `withStartOnHome`, `withoutBoard`, tool, per-tool colour tokens, and `stylusOnly` (`SO1`, `BH3`, `N1`) |
+| `SessionSettingsRepository`, `SessionSettings`, `DrawingTool`, `ThemeMode` | Reactive persistence and transition rules for active board/page, `lastPageByBoard`, `startOnHome`, `lastPageFor`, `withStartOnHome`, `withoutBoard`, tool, per-tool colour tokens, `stylusOnly`, `themeMode`, and `defaultPageBackground` (`SO1`, `BH3`, `N1`, `Q3`, `Q6`) |
 | `BoardTitleFormatter` | Formats locale-aware creation-time default board titles (`BH2`) |
 | `IdGenerator` | Generates schema-valid typed IDs (`OpId`, `BoardId`, `PageId`, `ElementId`, `GroupId`, `UserId`, `RunId`) |
 | `DispatcherProvider` | Injectable `main`, `io`, and `default` `CoroutineDispatcher` contract (`ARCH-002` pure Kotlin) |
@@ -31,6 +31,9 @@ Types other modules may use live in `com.chalkmate.core.domain.api`. Everything 
 | `DeletePageUseCase` | Implements `PageDeleter`; removes elements top-down then `remove_page` in one grouped write (`1.1` if non-empty, `1.0` if empty), allowing system first page deletion when other pages exist |
 | `UndoUseCase`, `RedoUseCase` | Appends ADR 0006/0008 inverse op groups via `undoGroup`/`redoGroup` (`invoke` retained as compatibility helper) |
 | `ObserveBoardHistoryUseCase` | Incrementally observes a board's reduced scene graph and two-stack group undo/redo state off the main thread |
+| `ExportedPdf`, `BoardPdfExporter`, `ExportBoardPdfUseCase` | Pure-Kotlin descriptor, port, and use case for exporting a non-empty board as an offline Notes PDF (`PDF1`–`PDF3`) |
+| `SetPageBackgroundUseCase` | Appends teacher-authored `set_page_background` (`1.3`, ADR 0011), suppressing no-op changes |
+| `ObserveThemeModeUseCase`, `UpdateThemeModeUseCase`, `UpdateDefaultPageBackgroundUseCase`, `UpdateStylusOnlyUseCase` | Single-action use cases updating persisted Settings preferences (`Q3`, `Q6`) |
 
 ## Allowed dependencies
 `core:model`. Imports limited to the Kotlin stdlib, `kotlinx.coroutines`, `kotlinx.serialization` and `javax.inject`. See [docs/architecture.md](../../docs/architecture.md#modules); anything else fails the build (`ARCH-002`, `ARCH-004`, `ARCH-005`, `checkModuleDependencies`).
