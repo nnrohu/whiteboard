@@ -8,6 +8,7 @@ Jetpack Macrobenchmark tests (`S1-21`, `F1`, stretch `F2`) targeting `:app`'s `b
 ## Suites and harness
 All types are `internal` (no public API):
 - `DrawingBenchmark`: `drawPenStrokes` and `drawHighlighterStrokes` (`FrameTimingMetric`, `CompilationMode.DEFAULT`, 5 iterations, 4 strokes per iteration).
+- `ZoomPanBenchmark` (`FrameTimingMetric`, `CompilationMode.Partial(BaselineProfileMode.Require)`, 5 iterations; `S4-15`, `P1`): pinches in, pans, and partially pinches out on the 1,000-stroke board.
 - `StartupBenchmark` (`StartupTimingMetric`, `StartupMode.COLD`, 10 iterations via `STARTUP_BENCHMARK_ITERATIONS`; `S2-16`, `S3-15`, `F1`–`F4`, `F8`):
   - Runs 4 startup cases in both `CompilationMode.Partial(BaselineProfileMode.Require)` (fails if the checked-in Baseline Profile is missing from the APK) and `CompilationMode.None()`:
     - `coldStartupEmptyBoardProfile` / `coldStartupEmptyBoardNone`: empty one-page board.
