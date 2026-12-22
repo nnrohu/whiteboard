@@ -46,6 +46,7 @@ import com.chalkmate.core.ink.internal.buildPageToCanvasAndroidMatrix
 import com.chalkmate.core.ink.internal.drawDryPageFrame
 import com.chalkmate.core.ink.internal.dryPageImageKey
 import com.chalkmate.core.ink.internal.guardInkAndEraserInput
+import com.chalkmate.core.ink.internal.notifyDryPageDrawn
 import com.chalkmate.core.ink.internal.resolveStrokeArgb
 import com.chalkmate.core.model.BoardId
 import com.chalkmate.core.model.ColorToken
@@ -320,7 +321,7 @@ private fun InkSurfaceLayout(
                     diskImageKey = diskImageKey,
                     nativeCanvas = drawContext.canvas.nativeCanvas,
                 ) { drawRect(color = palette.pageColor) }
-                if (drawn) drawNotifier.onPageDrawn(pageId) { callbacks.onDryPageDrawn.value }
+                if (drawn) notifyDryPageDrawn(drawNotifier, holder.pageBitmapCache, pageId, callbacks.onDryPageDrawn)
             }
             .pointerInput(Unit) {
                 guardInkAndEraserInput(
@@ -420,6 +421,7 @@ internal class InkSurfaceStateHolder(diskCache: DryPageDiskCache? = null) {
         if (prev != null && prev != pageId) {
             eraseEpoch++
             handoff.eraseCancelled()
+            pageBitmapCache.onPageChanged(pageId)
         }
         observedPageId = pageId
     }

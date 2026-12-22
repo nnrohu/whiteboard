@@ -119,6 +119,71 @@ internal fun hasSamePrefix(prefix: List<Element.Stroke>, full: List<Element.Stro
 
 private fun strokeEqualsFast(a: Element.Stroke, b: Element.Stroke): Boolean = a === b || a == b
 
+internal data class PendingDryPagePersist(val cache: DryPageDiskCache, val diskKey: String, val pageId: PageId)
+
+/**
+ * Holds a newly rendered dry-page PNG write until [markPageDrawn] reports that [pageId] is on
+ * screen (`S4-10`, `F3`), ensuring PNG encoding never delays first open.
+ *
+ * Once a page has been reported drawn, later edits on that same page flush immediately off-thread.
+ */
+internal class DryPagePersistGate<T : Any> {
+    private var activePageId: PageId? = null
+    private var reportedDrawnPageId: PageId? = null
+    private var pendingPageId: PageId? = null
+    private var pendingItem: T? = null
+
+    fun onPageChanged(pageId: PageId) {
+        activePageId = pageId
+        if (reportedDrawnPageId != pageId) {
+            reportedDrawnPageId = null
+        }
+        if (pendingPageId != null && pendingPageId != pageId) {
+            pendingPageId = null
+            pendingItem = null
+        }
+    }
+
+    /** Returns [item] to start encoding right away, or `null` if queued until [markPageDrawn]. */
+    fun onReady(pageId: PageId, item: T?): T? {
+        if (item == null) {
+            if (pendingPageId == pageId) {
+                pendingPageId = null
+                pendingItem = null
+            }
+            return null
+        }
+        return if (reportedDrawnPageId == pageId) {
+            pendingPageId = null
+            pendingItem = null
+            item
+        } else {
+            pendingPageId = pageId
+            pendingItem = item
+            null
+        }
+    }
+
+    /** Marks [pageId] as reported drawn and returns any queued persist waiting for it. */
+    fun markPageDrawn(pageId: PageId): T? {
+        if (activePageId != null && activePageId != pageId) return null
+        reportedDrawnPageId = pageId
+        val ready = if (pendingPageId == pageId) pendingItem else null
+        if (pendingPageId == pageId) {
+            pendingPageId = null
+            pendingItem = null
+        }
+        return ready
+    }
+
+    fun clear() {
+        activePageId = null
+        reportedDrawnPageId = null
+        pendingPageId = null
+        pendingItem = null
+    }
+}
+
 /**
  * Double-buffered software [Bitmap] cache for dry strokes.
  *
@@ -126,12 +191,15 @@ private fun strokeEqualsFast(a: Element.Stroke, b: Element.Stroke): Boolean = a 
  * written solely inside [stagingMutex] on the background stroke-build dispatcher, then swapped
  * into `activeBitmap` back on the main thread so the two threads never touch the same bitmap.
  */
+@Suppress("TooManyFunctions") // Owns active/staging bitmaps, saved-image loading, and deferred PNG persistence.
 internal class DryPageBitmapCache(
     private val strokeCache: DryStrokeCache,
     private val diskCache: DryPageDiskCache? = null,
     private val diskWriteDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val persistStarter: (CoroutineScope, DryPageDiskCache, String, Bitmap) -> Unit = ::launchPersistAsync,
 ) {
     private val persistScope = CoroutineScope(SupervisorJob() + diskWriteDispatcher)
+    private val persistGate = DryPagePersistGate<PendingDryPagePersist>()
     private val stagingMutex = Mutex()
     private val stagingSaveLayerPaint = Paint()
     private var stagingRenderer: CanvasStrokeRenderer? = null
@@ -168,6 +236,26 @@ internal class DryPageBitmapCache(
         activeKey = targetKey
         activeImageKey = null
         activeStrokes = emptyList()
+        persistGate.onReady(targetKey.pageId, null)
+    }
+
+    /** Resets deferred-persist state when the visible page changes (`S4-10`). */
+    fun onPageChanged(pageId: PageId) {
+        persistGate.onPageChanged(pageId)
+    }
+
+    /**
+     * Marks [pageId] as reported drawn (`onDryPageDrawn`) and starts any queued PNG encode
+     * off the main thread (`S4-10`, `F3`).
+     */
+    fun markPageReportedDrawn(pageId: PageId) {
+        if (!disposed) {
+            val pending = persistGate.markPageDrawn(pageId)
+            val bitmap = liveBitmapOrNull(activeBitmap)
+            if (pending != null && bitmap != null && activeKey?.pageId == pageId) {
+                persistStarter(persistScope, pending.cache, pending.diskKey, bitmap)
+            }
+        }
     }
 
     /** Adopts the currently displayed saved image as the active cache for [targetStrokes] without rebuilding. */
@@ -175,6 +263,7 @@ internal class DryPageBitmapCache(
         if (liveBitmapOrNull(activeBitmap) != null && activeImageKey == imageKey && activeKey == null) {
             activeKey = targetKey
             activeStrokes = targetStrokes
+            persistGate.onReady(targetKey.pageId, null)
         }
     }
 
@@ -210,6 +299,7 @@ internal class DryPageBitmapCache(
             activeKey = null
             activeImageKey = imageKey
             activeStrokes = emptyList()
+            persistGate.onReady(imageKey.pageId, null)
             if (previous !== loaded) previous?.recycleIfLive()
             true
         } else {
@@ -283,9 +373,14 @@ internal class DryPageBitmapCache(
         activeImageKey = persistImageKey
         activeStrokes = strokes
         val activeDiskCache = diskCache
-        val canPersist = !disposed && activeDiskCache != null && persistImageKey != null
-        if (canPersist && strokes.isNotEmpty()) {
-            launchPersistAsync(persistScope, activeDiskCache, computeRevisionImageKey(persistImageKey), bitmap)
+        val canPersist = !disposed && activeDiskCache != null && persistImageKey != null && strokes.isNotEmpty()
+        val pending = if (canPersist) {
+            PendingDryPagePersist(activeDiskCache, computeRevisionImageKey(persistImageKey), targetKey.pageId)
+        } else {
+            null
+        }
+        persistGate.onReady(targetKey.pageId, pending)?.let {
+            persistStarter(persistScope, it.cache, it.diskKey, bitmap)
         }
     }
 
@@ -329,6 +424,7 @@ internal class DryPageBitmapCache(
                 staging.key = targetKey
                 staging.imageKey = imageKey
                 staging.strokes = strokes
+                staging.pendingPersist = null
                 true
             }
 
@@ -350,6 +446,7 @@ internal class DryPageBitmapCache(
         staging.key = null
         staging.imageKey = null
         staging.strokes = emptyList()
+        staging.pendingPersist = null
         bitmap.eraseColor(targetKey.palette.pageColor.toArgb())
 
         val renderer = stagingRenderer ?: CanvasStrokeRenderer.create().also { stagingRenderer = it }
@@ -370,8 +467,10 @@ internal class DryPageBitmapCache(
             staging.key = targetKey
             staging.imageKey = imageKey
             staging.strokes = strokes
-            if (!disposed && activeDiskCache != null && diskKey != null) {
-                launchPersistAsync(persistScope, activeDiskCache, diskKey, bitmap)
+            staging.pendingPersist = if (!disposed && activeDiskCache != null && diskKey != null) {
+                PendingDryPagePersist(activeDiskCache, diskKey, targetKey.pageId)
+            } else {
+                null
             }
             return true
         } finally {
@@ -393,6 +492,7 @@ internal class DryPageBitmapCache(
             sameStrokeList(staging.strokes, expectedStrokes)
         return if (matches) {
             val previousActive = activeBitmap
+            val pending = staging.pendingPersist
             activeBitmap = ready
             activeKey = expectedKey
             activeImageKey = staging.imageKey
@@ -401,6 +501,10 @@ internal class DryPageBitmapCache(
             staging.key = null
             staging.imageKey = null
             staging.strokes = emptyList()
+            staging.pendingPersist = null
+            persistGate.onReady(expectedKey.pageId, pending)?.let {
+                persistStarter(persistScope, it.cache, it.diskKey, ready)
+            }
             true
         } else {
             false
@@ -409,6 +513,7 @@ internal class DryPageBitmapCache(
 
     fun dispose() {
         disposed = true
+        persistGate.clear()
         persistScope.cancel()
         activeBitmap?.let { if (!it.isRecycled) it.recycle() }
         activeBitmap = null
@@ -430,6 +535,7 @@ private class StagingSlot {
     var key: DryPageCacheKey? = null
     var imageKey: DryPageImageKey? = null
     var strokes: List<Element.Stroke> = emptyList()
+    var pendingPersist: PendingDryPagePersist? = null
 
     fun recycleIfDisposed(disposed: Boolean) {
         if (disposed) {
@@ -438,6 +544,7 @@ private class StagingSlot {
             key = null
             imageKey = null
             strokes = emptyList()
+            pendingPersist = null
         }
     }
 }

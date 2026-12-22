@@ -251,6 +251,58 @@ class InkSavedImageFirstTest {
         }
     }
 
+    @Test
+    fun pngEncodeStartsOnlyAfterOnDryPageDrawnFires() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val dryPagesDir = File(context.cacheDir, DRY_PAGE_CACHE_DIR_NAME)
+        dryPagesDir.deleteRecursively()
+        try {
+            val ops = FixtureBoards.onePageOfStrokesOps()
+            val boardId = ops.first().boardId
+            val page = BoardReducer.reduce(boardId, ops).pages.single()
+            val pageStrokes = page.elements.filterIsInstance<Element.Stroke>()
+            val rev = ops.size.toLong()
+            val size = IntSize(640, 360)
+            val imageKey = dryPageImageKey(boardId, page.id, rev, size.width, size.height, LIGHT_PALETTE)
+            val relative = computeRevisionImageKey(imageKey)
+            val png = File(dryPagesDir, "$relative.png")
+            val tmp = File(dryPagesDir, "$relative.tmp")
+            var existedAtDrawnCallback: Boolean? = null
+
+            composeRule.setContent {
+                Layout(
+                    content = {
+                        InkDrawingSurface(
+                            strokes = pageStrokes,
+                            tool = InkSurfaceTool.Pen(ColorToken("ink.default")),
+                            palette = LIGHT_PALETTE,
+                            onStrokesFinished = { _, _ -> },
+                            onEraseHits = {},
+                            pageId = page.id,
+                            boardId = boardId,
+                            pageRevision = rev,
+                            strokesLoaded = true,
+                            onDryPageDrawn = {
+                                existedAtDrawnCallback = png.exists() || tmp.exists()
+                            },
+                        )
+                    },
+                ) { measurables, constraints ->
+                    val placeables = measurables.map { it.measure(Constraints.fixed(size.width, size.height)) }
+                    layout(constraints.maxWidth, constraints.maxHeight) {
+                        placeables.forEach { it.placeRelative(0, 0) }
+                    }
+                }
+            }
+
+            composeRule.waitUntil(WAIT_MS) { existedAtDrawnCallback != null }
+            assertFalse(checkNotNull(existedAtDrawnCallback), "PNG encode must not start before onDryPageDrawn")
+            awaitFile(png)
+        } finally {
+            dryPagesDir.deleteRecursively()
+        }
+    }
+
     @Suppress("LongParameterList")
     private fun renderAndPersist(
         diskCache: DryPageDiskCache,
@@ -280,6 +332,7 @@ class InkSavedImageFirstTest {
                     }
                 }
                 assertTrue(cache.blitActiveTo(canvas))
+                cache.markPageReportedDrawn(pageId)
             }
             awaitFile(png)
             return out
