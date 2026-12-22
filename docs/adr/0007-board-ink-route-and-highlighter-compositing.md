@@ -1,6 +1,7 @@
 # 0007: Board drawing surface route and highlighter compositing
 
-- Status: Accepted
+- Status: Accepted. [ADR 0010](0010-viewport-is-view-state.md) amends decision 2: a second finger
+  starts a zoom and pan gesture (cancelling a finger stroke in progress) instead of being ignored.
 - Date: 2026-12-18
 - Deciders: product owner, A0, A1, A2, A10
 

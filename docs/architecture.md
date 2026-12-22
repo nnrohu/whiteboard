@@ -12,6 +12,7 @@ rules CI enforces. The reasons behind the big choices are in the ADRs:
 - [ADR 0007: Board drawing surface route and highlighter compositing](adr/0007-board-ink-route-and-highlighter-compositing.md)
 - [ADR 0008: Op groups, group-level undo and canvas-ops 1.1](adr/0008-op-groups-and-canvas-ops-1-1.md)
 - [ADR 0009: Board-level ops, canvas-ops 1.2 and deleting a board](adr/0009-board-level-ops-and-board-delete.md)
+- [ADR 0010: The viewport (zoom and pan) is view state](adr/0010-viewport-is-view-state.md)
 
 Words in *italics* are defined in the [glossary](glossary.md).
 
