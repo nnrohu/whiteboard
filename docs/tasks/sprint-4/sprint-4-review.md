@@ -1,0 +1,61 @@
+# Sprint 4 Review: Zoom and Fast First Open
+
+Date: `2026-12-22` · Spec: [zoom-and-fast-first-open.md](../../specs/zoom-and-fast-first-open.md) · ADR: [0010-viewport-is-view-state.md](../../adr/0010-viewport-is-view-state.md)
+
+## Delivered PRs
+
+- **Wave 1–3 merged on `main`:** `S4-05` (`#127`), `S4-14` (`#128`), `S4-08` (`#129`), `S4-09` (`#131`), `S4-06` (`#132`), `S4-07` (`#133`), `S4-11` (`#134`), `S4-12` (`#135`), `S4-13` (`#136`).
+- **Wave 4 & follow-ups open:** `C4` DataStore `@ApplicationScope` (`#137`), `S4-15` benchmarks & profile (`#138`), `S4-16` zoom E2E & rotation stabilization (`#139`).
+
+## `S4-07`: Summary update cost (`SM-M526B`, Android 13 / API 33)
+
+50 appends after 5 warmup appends on a file-backed Room DB seeded with 1,000 strokes (`chalkmate.summaryUpdate` trace section):
+
+| Samples | Median | P90 | Max | Full append median | Threshold | Decision |
+| ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| 50 | `1.051 ms` | `1.488 ms` | `2.010 ms` | `38.048 ms` | `<= 2.0 ms` | **KEEP** existing `computeSummaryEntity` |
+
+## `S4-15`: Macrobenchmarks (`SM-M526B`, Android 13 / API 33)
+
+Baseline Profile regenerated on `SM-M526B`: `baseline-prof.txt` `26,269 → 26,673` rules (257 viewport/zoom rules), `startup-prof.txt` `21,842 → 21,867` rules.
+
+### Startup (`StartupTimingMetric`, 10 runs each)
+
+| Case | Mode | TTID median | TTFD median (min–max) | Target | Status |
+| --- | --- | ---: | ---: | --- | --- |
+| `coldStartupEmptyBoard` | `Partial(Require)` | `302.41 ms` | `536.18 ms` (517–571) | `< 1,000 ms` | PASS |
+| `coldStartupEmptyBoard` | `None` | `302.31 ms` | `581.79 ms` (565–640) | `< 1,000 ms` | PASS |
+| `coldStartupHomeFiftyBoards` | `Partial(Require)` | `297.74 ms` | `422.08 ms` (409–434) | `< 1,000 ms` | PASS |
+| `coldStartupHomeFiftyBoards` | `None` | `299.99 ms` | `472.41 ms` (467–495) | `< 1,000 ms` | PASS |
+| `coldStartupSeededBoard` (cached PNG) | `Partial(Require)` | `298.13 ms` | `553.05 ms` (533–1637) | `< 1,000 ms` | PASS |
+| `coldStartupSeededBoard` (cached PNG) | `None` | `302.71 ms` | `594.18 ms` (581–1754) | `< 1,000 ms` | PASS |
+| `coldStartupSeededBoardNoPageCache` | `Partial(Require)` | `367.76 ms` | `1,599.95 ms` (1569–1723) | `< 1,000 ms` | **MISS (+600 ms)** |
+| `coldStartupSeededBoardNoPageCache` | `None` | `361.79 ms` | `1,445.67 ms` (1380–1468) | `< 1,000 ms` | **MISS (+446 ms)** |
+| `coldStartupSeededBoardTimeToInteractive` | `Partial(Require)` | `367.36 ms` | `1,615.46 ms` (1573–1757) | reported | REPORTED |
+
+### Zoom & Pan (`FrameTimingMetric`, `Partial(Require)`, 5 runs, median 66 frames)
+
+| Metric | P50 | P90 | P95 | P99 | Target | Status |
+| --- | ---: | ---: | ---: | ---: | --- | --- |
+| `frameDurationCpuMs` | `22.41 ms` | `28.45 ms` | `32.77 ms` | `38.43 ms` | — | REPORTED |
+| `frameOverrunMs` | `17.60 ms` | `28.11 ms` | `30.81 ms` | `34.61 ms` | `P90 <= 0 ms` | **MISS (+28.11 ms)** |
+
+### Perfetto root-cause findings for follow-up optimization PRs
+
+1. **Uncached first open (`StartupBenchmark_coldStartupSeededBoardNoPageCacheProfile_iter005`):**
+   - `DefaultDispatch` burned `4,439.6 CPU-ms` inside `[450..1400 ms]` plus `307 ms` of `arch_disk_io_*` SQLite reads because `S4-12` decodes all 1,000 strokes for page-first preview and `openOrCreateBoard` / `observeBoardHistory` immediately decode the same 1,000 strokes again.
+   - `Jit thread pool` spent `184 ms baseline + 74 ms optimized + 38 ms GC` (vs `69 ms` in `None`), explaining why `Profile` (`1,600 ms`) trailed `None` (`1,446 ms`).
+   - Cold `RenderThread` `shader_compile` took `112.5 ms`; `EmojiCompatInit` took `103 ms`; `Recomposer:recompose` took `204.2 ms`.
+   - `S4-10` confirmed working: `Bitmap.compress` (`81.7 ms`) ran at `1,583.8 ms`, after `Recomposer:recompose` finished at `1,573 ms`.
+   - **Recommended fix:** deduplicate the initial decoded log across `pageOpReader` / `openOrCreateBoard` / `observeBoardHistory` (or cache by `(boardId, lastSeq)` inside `RoomBoardRepository`).
+2. **Zoom/pan frame overrun (`ZoomPanBenchmark_pinchZoomAndPanThousandStrokes_iter002`):**
+   - `RenderThread` averaged only `2.4 ms/frame` (`164 ms / 67 frames`) — GPU and bitmap blitting are fast.
+   - Main thread spent `1,303.2 ms / 66 frames` (`~19.75 ms/frame`) in `Recomposer:recompose` / `Compose:recompose` because each pinch `ACTION_MOVE` emits `Viewport` through `BoardViewModel.uiState`, recomposing `BoardScreen` and `InkDrawingSurface` on every frame.
+   - **Recommended fix:** keep active gesture `Viewport` in snapshot state inside `InkDrawingSurface` (read in draw phase / matrix transform) and commit to `BoardViewModel` on gesture end (or throttle chrome percentage updates).
+
+## Still open
+
+- [S4-17-results.md](S4-17-results.md): emulator matrix runs (`Pixel_Tablet`, `Api24_Tablet`, phone emulator) not yet executed.
+- [S4-18-results.md](S4-18-results.md): manual TalkBack walkthroughs (`C1`, `X6`).
+- Follow-up optimization PRs for the two `S4-15` misses above.
+- Open issues carried forward: `#63` (stylus tablet check), `#83` (A1 icons/tokens incl. zoom/move vectors), `#84` (A9 `BenchmarkSeedProvider`), `#91` (A9 `cacheDir/dry_pages/`).

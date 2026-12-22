@@ -17,7 +17,7 @@ By participating in this project, you agree to abide by our [Code of Conduct](CO
 ### Prerequisites
 
 - **JDK 17+** (CI runs on **Temurin JDK 21**).
-- **Android Studio 2025.3** (toolchain is intentionally pinned to AGP `9.2.1` / Kotlin `2.4.21` / Compose BOM `2026.09.00`; see [docs/architecture.md#open-decisions](docs/architecture.md#open-decisions)).
+- **Android Studio 2026.2** (toolchain is intentionally pinned to AGP `9.5.3` / Kotlin `2.5.0` / Compose BOM `2026.12.00`; see [docs/architecture.md#open-decisions](docs/architecture.md#open-decisions)).
 - **Android SDK API 37** (`compileSdk` 37, `targetSdk` 37, `minSdk` 24).
 - An Android device or emulator for instrumentation tests (physical hardware is preferred for ink and benchmark runs).
 
