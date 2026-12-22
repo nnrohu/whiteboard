@@ -78,10 +78,35 @@ Perfetto verification after Pass 1/Pass 2:
 - `StartupBenchmark_coldStartupSeededBoardNoPageCacheProfile`: `DefaultDispatch` CPU dropped from `4,439.6 ms` to `3,003.2 ms` in Pass 1 (`arch_disk_io` contention dropped from `60.7 ms` to `0 ms` in Pass 2). Pass 2 ran with battery at `37.9°C` after back-to-back profile generation and benchmarking (lifting even unmodified `NoPageCacheNone` `DefaultDispatch Running` from `2,595 ms` to `3,763 ms`), while `Partial(Require)` beat `None` by `82 ms` (`1,325.96 ms` vs `1,407.82 ms`).
 - Remaining uncached-open gap (`~226–326 ms` above `1,000 ms`): decoding + building native Jetpack Ink meshes + rasterizing 1,000 uncached strokes from scratch on cold start, plus cold shader compilation (~`40 ms` after `pm clear`) and residual `kotlinx.serialization.json.internal.StreamingJsonDecoder` JIT (`~148 ms` baseline + `~53 ms` optimized).
 
+### Pass 3: Fast stroke JSON decode & ink mesh build (`perf/s4-15-cold-open-decode-and-mesh`)
+
+Measured the 5 uncached cold-open stages on `SM-M526B` (`benchmark-1000-strokes.json`: 6.61 MB, 1,000 strokes / 150,000 `StrokePoint`s):
+
+| Stage | Before (`ae351f5`) | After (`FastStrokeOpDecoder` + brush/batch reuse + work-stealing) |
+| --- | ---: | ---: |
+| `pageOpReader` SQLite read (`1,001` rows) | `99.66 ms` | `97.28 ms` |
+| `pageOpReader` JSON decode (`150k` points) | `249.10 ms` | **`76.31 ms` (`3.3×` faster)** |
+| `pageFirstReduce` / `repoReduce` | `3.33 / 2.43 ms` | `2.93 / 4.05 ms` |
+| `inkBuild` mesh build (`1,000` strokes) | `306.81 ms` | **`276.94 ms` (`-30 ms`)** |
+| `inkBuild` rasterize | `73.64 ms` | `74.76 ms` |
+
+Changes:
+1. **`core:model` `FastStrokeOpDecoder`:** single-pass scanner wired into `CanvasOpJson.decodeOp` for canonical `add_element` stroke JSON (`schemaVersion = "1.0"`, teacher author, no `groupId`/`revertsOpId`/`rotation`); returns `null` on any deviation (including leading zeros, exponents, escapes, extra/reordered keys, or invalid values) to fall back to `kotlinx.serialization` with identical validation and error semantics.
+2. **`core:ink` per-worker `InkBrush` cache + `MutableStrokeInputBatch` reuse + work-stealing:** avoids rebuilding identical brushes and input batches across 1,000 strokes in `InkStrokeMapper.toInkStrokeInternal` and switches `DryStrokeBatchBuilder` to dynamic 16-stroke chunk work-stealing across workers.
+
+Clean log-free `SM-M526B` results (`35.5°C -> 37.1°C` across the 3-benchmark run; standalone `NoPageCacheProfile` right before was `1,094.72 ms`):
+
+| Benchmark | Baseline (`7ba4f7a`) | `ae351f5` (`37.4°C`) | After (`perf/s4-15-cold-open-decode-and-mesh`) | Delta vs `ae351f5` / `7ba4f7a` |
+| --- | ---: | ---: | ---: | --- |
+| `coldStartupSeededBoardNoPageCacheProfile` TTFD | `1,599.95 ms` | `1,298.08 ms` | **`1,118.28 ms`** (min `1,073.81`, max `1,181.65`) | **`-179.8 ms` / `-481.7 ms`** |
+| `coldStartupSeededBoardNoPageCacheNone` TTFD | `1,445.67 ms` | `1,414.93 ms` | **`1,200.77 ms`** (min `1,165.75`, max `1,260.41`) | **`-214.2 ms` / `-244.9 ms`** |
+| `coldStartupSeededBoardTimeToInteractive` TTFD | `1,615.46 ms` | `1,320.88 ms` | **`1,102.95 ms`** (min `1,084.60`, max `1,281.32`) | **`-217.9 ms` / `-512.5 ms`** |
+
+`Partial(Require)` beats `None` by `82.5 ms` (`1,118.28 ms` vs `1,200.77 ms`). Cached reopen remains ~`525–535 ms` (`PASS`).
+
 ## Still open
 
 - [S4-17-results.md](S4-17-results.md): emulator matrix runs (`Pixel_Tablet`, `Api24_Tablet`, phone emulator) not yet executed.
 - [S4-18-results.md](S4-18-results.md): manual TalkBack walkthroughs (`C1`, `X6`).
-- Optional follow-up: cool-device re-run of `coldStartupSeededBoardNoPageCache*` and further uncached 1,000-stroke decode/mesh optimization if `< 1,000 ms` without cached PNG is required.
-- Pre-existing unrelated test issue found while verifying `core:ink`: `InkDrawingSurfaceTest.strokeTheCallerNeverCommitsStopsShowingAfterTheHandoffTimeout` fails on unmodified `HEAD` (`7ba4f7a`) because Compose test `v2.createAndroidComposeRule` runs `LaunchedEffect` `delay()` on virtual time while the test calls `SystemClock.sleep(...)`.
+- Follow-up if uncached `< 1,000 ms` is still required: investigate the pre-`pageOpReader` gap (~`270 ms` after `TTID`), `97 ms` SQLite text read of `6.61 MB`, and `277 ms` native Ink mesh construction.
 - Open issues carried forward: `#63` (stylus tablet check), `#83` (A1 icons/tokens incl. zoom/move vectors), `#84` (A9 `BenchmarkSeedProvider`), `#91` (A9 `cacheDir/dry_pages/`).

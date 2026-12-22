@@ -11,6 +11,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.withSave
 import androidx.compose.ui.graphics.withSaveLayer
 import androidx.ink.rendering.android.canvas.CanvasStrokeRenderer
+import androidx.ink.strokes.MutableStrokeInputBatch
 import com.chalkmate.core.ink.api.InkStrokeMapper
 import com.chalkmate.core.ink.api.InkSurfacePalette
 import com.chalkmate.core.model.BrushFamily
@@ -23,6 +24,7 @@ import kotlin.math.floor
 import android.graphics.Canvas as AndroidCanvas
 import android.graphics.Color as AndroidColor
 import android.graphics.Matrix as AndroidMatrix
+import androidx.ink.brush.Brush as InkBrush
 import androidx.ink.strokes.Stroke as InkStroke
 
 private const val MAX_CACHED_STROKES: Int = 4_096
@@ -83,7 +85,12 @@ internal class DryStrokeCache {
     }
 
     /** Returns `(inkStroke, needsCacheInsert)` without holding the cache lock during native mesh creation. */
-    fun resolveForBatch(modelStroke: Element.Stroke, colorArgb: Int): Pair<InkStroke, Boolean> {
+    fun resolveForBatch(
+        modelStroke: Element.Stroke,
+        colorArgb: Int,
+        brushCache: MutableMap<InkStrokeMapper.InkBrushCacheKey, InkBrush>? = null,
+        reusableBatch: MutableStrokeInputBatch? = null,
+    ): Pair<InkStroke, Boolean> {
         val existing = synchronized(lock) { entries[modelStroke.id] }
         val resolved = when {
             existing != null && existing.modelStroke == modelStroke && existing.colorArgb == colorArgb ->
@@ -92,7 +99,12 @@ internal class DryStrokeCache {
             existing != null && existing.modelStroke == modelStroke ->
                 existing.inkStroke.copy(brush = existing.inkStroke.brush.copyWithColorIntArgb(colorIntArgb = colorArgb))
 
-            else -> InkStrokeMapper.toInkStroke(modelStroke = modelStroke, colorArgb = colorArgb)
+            else -> InkStrokeMapper.toInkStrokeInternal(
+                modelStroke = modelStroke,
+                colorArgb = colorArgb,
+                brushCache = brushCache,
+                reusableBatch = reusableBatch,
+            )
         }
         val changed = existing == null || existing.modelStroke != modelStroke || existing.colorArgb != colorArgb
         return resolved to changed

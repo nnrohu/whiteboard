@@ -19,7 +19,8 @@ object CanvasOpJson {
 
     fun encodeOp(op: CanvasOp): String = format.encodeToString(CanvasOp.serializer(), op)
 
-    fun decodeOp(json: String): CanvasOp = format.decodeFromString(CanvasOp.serializer(), json)
+    fun decodeOp(json: String): CanvasOp =
+        FastStrokeOpDecoder.decodeAddStrokeOrNull(json) ?: format.decodeFromString(CanvasOp.serializer(), json)
 
     fun encodeOps(ops: List<CanvasOp>): String = format.encodeToString(ops)
 

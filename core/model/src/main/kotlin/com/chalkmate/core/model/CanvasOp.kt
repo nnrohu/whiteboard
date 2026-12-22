@@ -248,13 +248,18 @@ internal object UtcInstantSerializer : KSerializer<Instant> {
 
     override fun deserialize(decoder: Decoder): Instant {
         val raw = decoder.decodeString()
-        if (!REGEX.matches(raw)) {
-            throw SerializationException("Timestamp must be UTC RFC-3339 ending with 'Z': $raw")
-        }
-        return try {
+        return parseUtcInstantOrNull(raw) ?: throw SerializationException(
+            "Timestamp must be UTC RFC-3339 ending with 'Z': $raw",
+        )
+    }
+
+    fun parseUtcInstantOrNull(raw: String): Instant? = if (!REGEX.matches(raw)) {
+        null
+    } else {
+        try {
             Instant.parse(raw)
-        } catch (e: IllegalArgumentException) {
-            throw SerializationException("Invalid UTC instant: $raw", e)
+        } catch (_: IllegalArgumentException) {
+            null
         }
     }
 }
