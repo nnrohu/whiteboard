@@ -1,13 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:tools="http://schemas.android.com/tools">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <permission
+        android:name="${applicationId}.permission.BENCHMARK_SEED"
+        android:protectionLevel="signature" />
 
     <application>
         <provider
             android:name="com.chalkmate.app.benchmark.BenchmarkSeedProvider"
             android:authorities="${applicationId}.benchmark.seed"
             android:exported="true"
-            tools:ignore="ExportedContentProvider" />
+            android:permission="${applicationId}.permission.BENCHMARK_SEED" />
     </application>
 
 </manifest>
