@@ -21,6 +21,8 @@ import com.chalkmate.core.model.PageId
 import com.chalkmate.core.model.PageSpec
 import com.chalkmate.core.model.StrokePoint
 import com.chalkmate.core.model.SystemReason
+import com.chalkmate.core.model.UNSCOPED_DERIVED_FILES_FOLDER
+import com.chalkmate.core.model.derivedFilesFolderName
 import com.chalkmate.core.testing.api.BoardFixtureLogs
 import com.chalkmate.core.testing.api.FakeClock
 import com.chalkmate.core.testing.api.FakeDispatcherProvider
@@ -244,12 +246,10 @@ class RoomBoardSummariesAndDeleteTest {
             env.repo.appendAll(boardBOps)
             assertNotNull(env.repo.getBoard(boardA))
 
-            val nestedFile = File(env.dryPagesDir, "sub/rev_aa_bb.png").apply {
-                parentFile?.mkdirs()
-                writeBytes(byteArrayOf(1, 2, 3))
-            }
-            val topFile = File(env.dryPagesDir, "rev_cc_dd.png").apply { writeBytes(byteArrayOf(4, 5)) }
-            assertTrue(nestedFile.exists() && topFile.exists())
+            val imageA = env.dryPageFile("${boardA.derivedFilesFolderName()}/rev_aa_bb.png")
+            val imageB = env.dryPageFile("${boardB.derivedFilesFolderName()}/rev_ee_ff.png")
+            val sharedImage = env.dryPageFile("$UNSCOPED_DERIVED_FILES_FOLDER/gg_hh.png")
+            val legacyImage = env.dryPageFile("rev_cc_dd.png")
 
             env.settings.updateSettings {
                 it.withLastLocation(boardB, pageB).withLastLocation(boardA, pageA)
@@ -274,7 +274,9 @@ class RoomBoardSummariesAndDeleteTest {
             assertEquals(emptyList(), env.opDao.getByBoardId(boardA.value))
             assertNull(env.summaryDao.getByBoardId(boardA.value))
             assertTrue(env.deleteDao.guardRows().isEmpty())
-            assertTrue(env.dryPagesDir.listFiles().orEmpty().isEmpty())
+            assertFalse(imageA.exists() || imageA.parentFile?.exists() == true)
+            assertFalse(sharedImage.exists() || legacyImage.exists())
+            assertTrue(imageB.exists(), "other boards keep their saved page images")
             assertNull(env.repo.getBoard(boardA))
             assertNull(observedBoard.last())
             val afterSettings = env.settings.getSettings()
@@ -352,17 +354,16 @@ class RoomBoardSummariesAndDeleteTest {
         val orphanPage = PageId("p_orphanPage0001")
         env.repo.appendAll(liveOps)
 
-        // Healthy case: no orphans -> dry_pages retained.
-        val cachedFile = File(env.dryPagesDir, "rev_live.png").apply {
-            parentFile?.mkdirs()
-            writeBytes(byteArrayOf(1))
-        }
+        // Healthy case: no orphans -> live board's and unscoped images retained.
+        val cachedFile = env.dryPageFile("${liveBoard.derivedFilesFolderName()}/rev_live.png")
+        val sharedFile = env.dryPageFile("$UNSCOPED_DERIVED_FILES_FOLDER/fp_live.png")
         env.settings.updateSettings { it.withLastLocation(liveBoard, livePage) }
         env.orphanCleaner.cleanupOrphans()
-        assertTrue(cachedFile.exists())
+        assertTrue(cachedFile.exists() && sharedFile.exists())
         assertEquals(liveBoard, env.settings.getSettings().lastBoardId)
 
-        // Orphan summary + orphan active board in session -> pruned & dry_pages cleared.
+        // Orphan summary + orphan active board in session -> pruned, and only the orphan's images go.
+        val orphanImage = env.dryPageFile("${orphanBoard.derivedFilesFolderName()}/rev_orphan.png")
         env.summaryDao.upsert(BoardSummaryEntity(orphanBoard.value, "Orphan", 1, 0L, 1L, 1L))
         env.settings.updateSettings { it.withLastLocation(orphanBoard, orphanPage) }
         env.orphanCleaner.cleanupOrphans()
@@ -372,7 +373,8 @@ class RoomBoardSummariesAndDeleteTest {
         assertNull(afterPrune.lastBoardId)
         assertTrue(afterPrune.startOnHome)
         assertEquals(mapOf(liveBoard to livePage), afterPrune.lastPageByBoard)
-        assertTrue(env.dryPagesDir.listFiles().orEmpty().isEmpty())
+        assertFalse(orphanImage.parentFile?.exists() == true)
+        assertTrue(cachedFile.exists() && sharedFile.exists())
 
         // Empty canvas_ops clears dry_pages even without orphan session entries.
         val emptyEnv = testEnv(testScheduler, dryDir = File(tempDir, "empty_dry_pages"))
@@ -422,6 +424,11 @@ class RoomBoardSummariesAndDeleteTest {
         brush = Brush(BrushFamily.PEN, 4.0, ColorToken("ink.default")),
         points = listOf(StrokePoint(10.0, 10.0, 0.5, 0L), StrokePoint(30.0, 30.0, 0.5, 8L)),
     )
+
+    private fun TestEnv.dryPageFile(path: String): File = File(dryPagesDir, path).apply {
+        parentFile?.mkdirs()
+        writeBytes(byteArrayOf(1))
+    }
 
     private class TestEnv(
         val opDao: FakeCanvasOpDao,

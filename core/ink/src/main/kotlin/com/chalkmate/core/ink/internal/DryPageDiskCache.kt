@@ -8,6 +8,8 @@ import com.chalkmate.core.ink.api.InkSurfacePalette
 import com.chalkmate.core.model.BoardId
 import com.chalkmate.core.model.Element
 import com.chalkmate.core.model.PageId
+import com.chalkmate.core.model.UNSCOPED_DERIVED_FILES_FOLDER
+import com.chalkmate.core.model.derivedFilesFolderName
 import java.io.BufferedOutputStream
 import java.io.File
 import java.io.FileOutputStream
@@ -93,8 +95,10 @@ internal fun dryPageImageKey(
 )
 
 /**
- * Computes a deterministic filename key (`rev_<h1_hex>_<h2_hex>`) for [key] without exposing raw
- * board or page ids in `cacheDir/dry_pages`.
+ * Computes a deterministic relative path (`<board folder>/rev_<h1_hex>_<h2_hex>`) for [key] without
+ * exposing raw board or page ids in `cacheDir/dry_pages`. The board folder lets `core:data` delete
+ * one board's images without touching other boards' (ADR 0009); images without a board go in
+ * [UNSCOPED_DERIVED_FILES_FOLDER].
  */
 internal fun computeRevisionImageKey(key: DryPageImageKey): String {
     val hasher = DualHash64()
@@ -106,7 +110,8 @@ internal fun computeRevisionImageKey(key: DryPageImageKey): String {
     hasher.addInt(key.heightPx)
     hasher.addInt(if (key.isDarkTheme) 1 else 0)
     hasher.addString(key.paletteTokenHash)
-    return REVISION_KEY_PREFIX + hasher.toHexString()
+    val folder = key.boardId?.derivedFilesFolderName() ?: UNSCOPED_DERIVED_FILES_FOLDER
+    return "$folder/$REVISION_KEY_PREFIX${hasher.toHexString()}"
 }
 
 internal fun resolveDiskCacheLookup(
@@ -122,7 +127,7 @@ internal fun resolveDiskCacheLookup(
         diskCache to computeRevisionImageKey(imageKey)
 
     imageKey == null && allowFingerprintCache && strokes.size >= DISK_CACHE_MIN_STROKES ->
-        diskCache to computeDryPageFingerprint(targetKey, strokes)
+        diskCache to "$UNSCOPED_DERIVED_FILES_FOLDER/${computeDryPageFingerprint(targetKey, strokes)}"
 
     else -> null to null
 }
@@ -193,6 +198,9 @@ private class DualHash64 {
 /**
  * Rebuildable file-backed LRU cache for rendered dry-page PNGs.
  *
+ * Keys are relative paths, `<folder>/<name>`, one folder per board. The LRU limit counts files in
+ * every folder, plus loose files left by the flat layout used before per-board folders.
+ *
  * Separated from Android `Bitmap` APIs so atomic writes, corrupt-file recovery, pruning, and
  * [clear] are fully unit-testable on the JVM without Robolectric.
  */
@@ -229,7 +237,8 @@ internal class DryPageFileCache(
         val tmp = File(dir, "$fingerprint$TMP_EXTENSION")
         val target = pngFile(fingerprint)
         try {
-            if (!dir.exists() && !dir.mkdirs()) return false
+            val parent = target.parentFile ?: return false
+            if (!parent.exists() && !parent.mkdirs()) return false
             val written = BufferedOutputStream(FileOutputStream(tmp)).use { out ->
                 val ok = write(out)
                 if (ok) out.flush()
@@ -268,14 +277,19 @@ internal class DryPageFileCache(
     }
 
     private fun pruneLocked() {
-        val pngFiles = dir.listFiles { file -> file.isFile && file.name.endsWith(PNG_EXTENSION) } ?: return
+        val children = dir.listFiles() ?: return
+        val pngFiles = children.flatMap { child ->
+            if (child.isDirectory) child.listFiles()?.filter(::isPng).orEmpty() else listOf(child).filter(::isPng)
+        }
         if (pngFiles.size <= maxCachedPages) return
-        pngFiles.sortBy { it.lastModified() }
-        val excess = pngFiles.size - maxCachedPages
-        for (i in 0 until excess) {
-            deleteQuietly(pngFiles[i])
+        val excess = pngFiles.sortedBy { it.lastModified() }.take(pngFiles.size - maxCachedPages)
+        for (file in excess) {
+            deleteQuietly(file)
+            file.parentFile?.takeIf { it != dir && it.list().isNullOrEmpty() }?.let(::deleteQuietly)
         }
     }
+
+    private fun isPng(file: File): Boolean = file.isFile && file.name.endsWith(PNG_EXTENSION)
 
     private fun pngFile(fingerprint: String): File = File(dir, "$fingerprint$PNG_EXTENSION")
 

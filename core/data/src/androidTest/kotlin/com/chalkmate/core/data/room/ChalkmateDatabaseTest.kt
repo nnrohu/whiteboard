@@ -22,6 +22,7 @@ import com.chalkmate.core.model.OpId
 import com.chalkmate.core.model.PageBackground
 import com.chalkmate.core.model.PageId
 import com.chalkmate.core.model.PageSpec
+import com.chalkmate.core.model.derivedFilesFolderName
 import com.chalkmate.core.testing.api.BoardFixtureLogs
 import com.chalkmate.core.testing.api.FakeSessionSettingsRepository
 import com.chalkmate.core.testing.api.FixtureBoards
@@ -36,6 +37,7 @@ import org.junit.runner.RunWith
 import java.io.File
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -228,7 +230,14 @@ class ChalkmateDatabaseTest {
         val dryPagesDir = File(context.cacheDir, "dry_pages_test_${System.nanoTime()}")
         dryPagesDir.mkdirs()
         try {
-            val cachedPng = File(dryPagesDir, "rev_aa_bb.png").apply { writeBytes(byteArrayOf(1, 2, 3)) }
+            val cachedPng = File(dryPagesDir, "${boardA.derivedFilesFolderName()}/rev_aa_bb.png").apply {
+                parentFile?.mkdirs()
+                writeBytes(byteArrayOf(1, 2, 3))
+            }
+            val otherBoardPng = File(dryPagesDir, "${boardB.derivedFilesFolderName()}/rev_cc_dd.png").apply {
+                parentFile?.mkdirs()
+                writeBytes(byteArrayOf(4))
+            }
             repository.appendAll(boardAOps)
             repository.appendAll(boardBOps)
             settings.updateSettings { it.withLastLocation(boardB, pageB).withLastLocation(boardA, pageA) }
@@ -255,7 +264,7 @@ class ChalkmateDatabaseTest {
             assertTrue(cachedPng.exists())
             assertEquals(beforeSettings, settings.getSettings())
 
-            // Happy-path guarded delete removes only board A and clears dry_pages/.
+            // Happy-path guarded delete removes only board A and only board A's saved page images.
             val deleter = RoomBoardDeleter(
                 deleteDao = delegateDao,
                 transactions = OpLogTransactionRunner { block -> db.withTransaction(block) },
@@ -268,7 +277,8 @@ class ChalkmateDatabaseTest {
             assertTrue(db.canvasOpDao().getByBoardId(boardA.value).isEmpty())
             assertNull(summaryReader.getSummary(boardA))
             assertEquals(0, queryGuardCount())
-            assertTrue(dryPagesDir.listFiles().orEmpty().isEmpty())
+            assertFalse(cachedPng.parentFile?.exists() == true)
+            assertTrue(otherBoardPng.exists())
             assertNull(repository.getBoard(boardA))
             assertNull(settings.getSettings().lastBoardId)
             assertTrue(settings.getSettings().startOnHome)

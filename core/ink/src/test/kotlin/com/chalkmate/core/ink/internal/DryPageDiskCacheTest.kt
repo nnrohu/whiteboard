@@ -11,6 +11,8 @@ import com.chalkmate.core.model.Element
 import com.chalkmate.core.model.ElementId
 import com.chalkmate.core.model.PageId
 import com.chalkmate.core.model.StrokePoint
+import com.chalkmate.core.model.UNSCOPED_DERIVED_FILES_FOLDER
+import com.chalkmate.core.model.derivedFilesFolderName
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.io.File
@@ -152,7 +154,12 @@ class DryPageDiskCacheTest {
         val base = dryPageImageKey(board1, page1, pageRevision = 42L, 1280, 720, lightPalette, paletteVersion = "1")
         val baseKey = computeRevisionImageKey(base)
         assertEquals(baseKey, computeRevisionImageKey(base.copy()))
-        assertTrue(baseKey.matches(Regex("rev_[0-9a-f]{16}_[0-9a-f]{16}")))
+        assertTrue(baseKey.matches(Regex("b_[0-9a-f]{32}/rev_[0-9a-f]{16}_[0-9a-f]{16}")))
+        assertTrue(baseKey.startsWith("${board1.derivedFilesFolderName()}/"))
+        assertTrue(
+            computeRevisionImageKey(dryPageImageKey(null, page1, 42L, 1280, 720, lightPalette, "1"))
+                .startsWith("$UNSCOPED_DERIVED_FILES_FOLDER/"),
+        )
 
         val variants = listOf(
             dryPageImageKey(null, page1, 42L, 1280, 720, lightPalette, "1"),
@@ -188,6 +195,28 @@ class DryPageDiskCacheTest {
         assertNull(cache.load(revKey) { it.readBytes() })
         assertTrue(cache.save(revKey) { it.write(byteArrayOf(9)).let { true } })
         assertContentEquals(byteArrayOf(9), cache.load(revKey) { it.readBytes() })
+    }
+
+    @Test
+    fun `prune counts every board folder and loose legacy files, and drops emptied folders`(@TempDir dir: Path) {
+        var now = 1_000L
+        val cache = DryPageFileCache(dir.toFile(), maxCachedPages = 3, clockMs = {
+            now += 1_000L
+            now
+        })
+        val legacy = File(cache.dir, "legacy.png").apply {
+            parentFile?.mkdirs()
+            writeBytes(byteArrayOf(0))
+            setLastModified(1L)
+        }
+        assertTrue(cache.save("b_one/rev_a") { it.write(1).let { true } })
+        assertTrue(cache.save("b_two/rev_b") { it.write(2).let { true } })
+        assertTrue(cache.save("b_two/rev_c") { it.write(3).let { true } })
+        assertFalse(legacy.exists(), "oldest loose file is pruned first")
+
+        assertTrue(cache.save("b_two/rev_d") { it.write(4).let { true } })
+        assertFalse(File(cache.dir, "b_one").exists(), "emptied board folder is removed")
+        assertContentEquals(byteArrayOf(4), cache.load("b_two/rev_d") { it.readBytes() })
     }
 
     private fun stroke(id: String): Element.Stroke = Element.Stroke(

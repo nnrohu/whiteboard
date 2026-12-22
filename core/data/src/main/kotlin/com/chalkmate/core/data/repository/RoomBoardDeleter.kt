@@ -8,6 +8,8 @@ import com.chalkmate.core.domain.api.DispatcherProvider
 import com.chalkmate.core.domain.api.SessionSettings
 import com.chalkmate.core.domain.api.SessionSettingsRepository
 import com.chalkmate.core.model.BoardId
+import com.chalkmate.core.model.UNSCOPED_DERIVED_FILES_FOLDER
+import com.chalkmate.core.model.derivedFilesFolderName
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
@@ -18,27 +20,56 @@ import java.util.concurrent.atomic.AtomicBoolean
 /**
  * Best-effort cleaner for `cacheDir/dry_pages/` (`F7`, `O3`, ADR 0009).
  *
- * `core:ink`'s `DryPageDiskCache` stores opaque-hash PNG filenames without raw `boardId`s for
- * privacy (`#91`), and `core:data` cannot import `core:ink`. Clearing the contents of
- * `cacheDir/dry_pages/` guarantees no deleted board image remains while staying strictly
- * cache-only.
+ * `core:ink`'s `DryPageDiskCache` keeps each board's saved page images in its own folder, named by
+ * [derivedFilesFolderName] so no raw board id is on disk (`#91`). `core:data` cannot import
+ * `core:ink`, so both sides use that `core:model` function. Deleting one board removes only its
+ * folder, the [UNSCOPED_DERIVED_FILES_FOLDER] folder (images that can't be tied to a board) and
+ * loose files from the flat layout used before per-board folders. Other boards keep their images,
+ * so their next open stays fast.
  */
-internal fun interface DryPageCacheCleaner {
+internal interface DryPageCacheCleaner {
+    /** Removes everything under `dry_pages/`. */
     fun clearAll()
+
+    /** Removes [boardId]'s folder, the unscoped folder and loose legacy files. */
+    fun clearBoard(boardId: BoardId)
+
+    /**
+     * Removes every board folder not in [liveBoardIds] and loose legacy files. Keeps the unscoped
+     * folder: a board delete already cleared it, and it may hold live boards' images.
+     */
+    fun clearAllExcept(liveBoardIds: Set<BoardId>)
 }
 
-internal fun fileDryPageCacheCleaner(dryPagesDir: File): DryPageCacheCleaner = DryPageCacheCleaner {
-    if (!dryPagesDir.exists()) return@DryPageCacheCleaner
-    val entries = try {
-        dryPagesDir.listFiles()
-    } catch (_: SecurityException) {
-        null
-    } ?: return@DryPageCacheCleaner
-    for (entry in entries) {
-        try {
-            entry.deleteRecursively()
+internal fun fileDryPageCacheCleaner(dryPagesDir: File): DryPageCacheCleaner = FileDryPageCacheCleaner(dryPagesDir)
+
+private class FileDryPageCacheCleaner(private val dryPagesDir: File) : DryPageCacheCleaner {
+    override fun clearAll() = deleteChildren { true }
+
+    override fun clearBoard(boardId: BoardId) {
+        val folder = boardId.derivedFilesFolderName()
+        deleteChildren { it.name == folder || it.isUnscopedOrLegacy() }
+    }
+
+    override fun clearAllExcept(liveBoardIds: Set<BoardId>) {
+        val liveFolders = liveBoardIds.mapTo(HashSet(liveBoardIds.size)) { it.derivedFilesFolderName() }
+        deleteChildren { !it.isDirectory || (it.name != UNSCOPED_DERIVED_FILES_FOLDER && it.name !in liveFolders) }
+    }
+
+    private fun File.isUnscopedOrLegacy(): Boolean = !isDirectory || name == UNSCOPED_DERIVED_FILES_FOLDER
+
+    private fun deleteChildren(predicate: (File) -> Boolean) {
+        val entries = try {
+            dryPagesDir.listFiles()
         } catch (_: SecurityException) {
-            // Best-effort cache cleanup: never crash on cache deletion failures.
+            null
+        } ?: return
+        for (entry in entries) {
+            try {
+                if (predicate(entry)) entry.deleteRecursively()
+            } catch (_: SecurityException) {
+                // Best-effort cache cleanup: never crash on cache deletion failures.
+            }
         }
     }
 }
@@ -71,7 +102,7 @@ internal class RoomBoardDeleter(
             val shouldCleanDerived = deletedRows > 0 || sessionSettingsRepository.getSettings().containsBoard(boardId)
             if (shouldCleanDerived) {
                 boardRepository.evictBoard(boardId)
-                dryPageCacheCleaner.clearAll()
+                dryPageCacheCleaner.clearBoard(boardId)
                 sessionSettingsRepository.updateSettings { it.withoutBoard(boardId) }
             }
         }
@@ -120,8 +151,10 @@ internal class OrphanDerivedDataCleaner(
                     orphanSessionBoards.fold(current) { acc, id -> acc.withoutBoard(id) }
                 }
             }
-            if (orphanSessionBoards.isNotEmpty() || stats.isEmpty()) {
+            if (stats.isEmpty()) {
                 dryPageCacheCleaner.clearAll()
+            } else {
+                dryPageCacheCleaner.clearAllExcept(liveBoardIds.mapTo(HashSet(liveBoardIds.size)) { BoardId(it) })
             }
         }
     }
