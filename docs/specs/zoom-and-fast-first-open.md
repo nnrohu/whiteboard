@@ -1,14 +1,15 @@
 # Zoom and fast first open
 
-- Status: Draft for the product owner's approval. Every open question has a proposal (see
-  [Open questions](#open-questions)).
+- Status: Approved by the product owner, 2026-12-22, with every open-question proposal (see
+  [Open questions](#open-questions))
 - Owner: product owner (drafted by A0)
 - Sprint: 4 (weeks 7-8)
 - Builds on: [Board core](board-core.md), [Board essentials v2](board-essentials-v2.md) and
   [Boards and fast open](boards-and-fast-open.md). Everything there still holds unless this spec
   changes it.
 - CanvasOp contract: no change. Zoom and pan are view state: they write no ops and change no saved
-  board data. ADR 0010 records that (see [Before builders start](#before-builders-start), item 1).
+  board data. [ADR 0010](../adr/0010-viewport-is-view-state.md) records that (see
+  [Before builders start](#before-builders-start), item 1).
 
 ## User goal
 
@@ -148,7 +149,7 @@ From the [Sprint 3 carry-over table](../tasks/sprint-3/README.md#carried-over-to
 
 These merge before the tasks that need them (plan, section 5: contract first).
 
-1. **ADR 0010: the viewport is view state (A0).** Zoom and pan are held by the board screen as a
+1. **[ADR 0010](../adr/0010-viewport-is-view-state.md): the viewport is view state (A0).** Zoom and pan are held by the board screen as a
    viewport (zoom level and position). They write no ops, have no undo, and are saved only in the
    screen's saved state, never in Room or the session settings. A later Present or Share spec decides
    whether a viewport is ever shared.
@@ -175,40 +176,41 @@ These merge before the tasks that need them (plan, section 5: contract first).
 
 ## Open questions
 
-Each has a proposal. The product owner accepts or changes each one when approving the spec.
+Each had a proposal. On 2026-12-22 the product owner approved the spec and accepted every proposal;
+the decisions are below.
 
-1. **Zoom range.** Proposal: 100% to 400%. At 400% the 4-unit pen is about as thick on screen as a
+1. **Zoom range.** Decided as proposed: 100% to 400%. At 400% the 4-unit pen is about as thick on screen as a
    16-unit pen at 100%, and a phone's page is about 1,440 dp wide, which is enough to write small
    labels. Going below 100% would only add empty space around the page.
-2. **How do fingers, stylus and gestures share the page?** Proposal: two fingers always zoom and pan;
+2. **How do fingers, stylus and gestures share the page?** Decided as proposed: two fingers always zoom and pan;
    one finger draws (or moves the page when stylus-only is on); the stylus always draws and, while it's
    down, fingers do nothing. A finger stroke that turns into a pinch is dropped, because a teacher who
    pinches never wants the mark the first finger started. The alternative, keeping the stroke, leaves a
    stray line to undo after most pinches.
-3. **Moving the page without dragging (WCAG 2.2 2.5.7).** Proposal: four "Move page" buttons, shown
+3. **Moving the page without dragging (WCAG 2.2 2.5.7).** Decided as proposed: four "Move page" buttons, shown
    only while zoomed in. The alternatives are keyboard and TalkBack scroll actions only (not enough
    for 2.5.7, which asks for a single-pointer way), or a minimap (more work, out of scope).
-4. **What is remembered?** Proposal: the zoom level and position survive rotation and process death,
+4. **What is remembered?** Decided as proposed: the zoom level and position survive rotation and process death,
    switching pages keeps the zoom and moves to the top-left (where a teacher starts writing), and a
    board always opens at 100%. Opening at 100% keeps the fast open path, and a teacher opening a
    board wants to see the whole page first. Remembering the zoom per board needs new saved data and
    would skip the saved page image.
-5. **Where do the zoom buttons go?** Proposal: in the page bar after the page buttons on compact
+5. **Where do the zoom buttons go?** Decided as proposed: in the page bar after the page buttons on compact
    widths, and at the bottom of the toolbar rail on wider ones, so the toolbar layout from Sprint 1
    doesn't change. An on-page floating control would cover ink.
-6. **Sharp ink when zoomed.** Proposal: during a pinch, scale the picture already on screen (fast but
+6. **Sharp ink when zoomed.** Decided as proposed: during a pinch, scale the picture already on screen (fast but
    soft); after the fingers lift, draw only the visible part of the page at screen resolution within
    300 ms. Saved page images stay whole-page at 100%, so the disk cache doesn't grow with zoom.
-7. **How to reach 1 s on first open.** Proposal: decode and draw the shown page's ops first (the page
+7. **How to reach 1 s on first open.** Decided as proposed: decode and draw the shown page's ops first (the page
    id column makes that a query), report fully drawn when it's on screen, then load the rest; and
    encode the saved image after fully drawn. The Sprint 3 trace spent about 320 ms decoding the whole
    log and 67 ms encoding before fully drawn. The alternative, tuning the whole-log decode, has less
    room: decoding is already parallel.
-8. **Eraser size when zoomed.** Proposal: about 12 dp on screen at every zoom, so zooming in gives
+8. **Eraser size when zoomed.** Decided as proposed: about 12 dp on screen at every zoom, so zooming in gives
    finer erasing. The alternative, a fixed size in page units, would make the eraser huge at 400%.
-9. **Keyboard and mouse.** Proposal: include the shortcuts above. They are cheap, help tablets with
+9. **Keyboard and mouse.** Decided as proposed: include the shortcuts above. They are cheap, help tablets with
    keyboards and Chromebooks, and follow the usual `Ctrl` shortcuts.
-10. **Summary cost.** Proposal: measure first and change the summary update only if its median is over
+10. **Summary cost.** Decided as proposed: measure first and change the summary update only if its median is over
     2 ms per append on the reference phone. Today it walks the whole board on every append, which is
     fine for small boards.
 
