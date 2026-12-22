@@ -9,17 +9,20 @@ import com.chalkmate.core.data.repository.OrphanDerivedDataCleaner
 import com.chalkmate.core.data.repository.RoomBoardDeleter
 import com.chalkmate.core.data.repository.RoomBoardRepository
 import com.chalkmate.core.data.repository.RoomBoardSummaryReader
+import com.chalkmate.core.data.repository.RoomPageOpReader
 import com.chalkmate.core.data.repository.fileDryPageCacheCleaner
 import com.chalkmate.core.data.room.BoardDeleteDao
 import com.chalkmate.core.data.room.BoardSummaryDao
 import com.chalkmate.core.data.room.CanvasOpDao
 import com.chalkmate.core.data.room.ChalkmateDatabase
+import com.chalkmate.core.domain.api.ApplicationScope
 import com.chalkmate.core.domain.api.BoardDeleter
 import com.chalkmate.core.domain.api.BoardReader
 import com.chalkmate.core.domain.api.BoardSummaryReader
 import com.chalkmate.core.domain.api.DispatcherProvider
 import com.chalkmate.core.domain.api.OpLogReader
 import com.chalkmate.core.domain.api.OpLogWriter
+import com.chalkmate.core.domain.api.PageOpReader
 import com.chalkmate.core.domain.api.PageRevisionReader
 import com.chalkmate.core.domain.api.SessionSettingsRepository
 import dagger.Binds
@@ -30,6 +33,7 @@ import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import java.io.File
 import java.util.Optional
@@ -60,10 +64,18 @@ internal abstract class OpLogDatabaseModule {
 
     @Binds
     @Singleton
+    abstract fun bindPageOpReader(impl: RoomPageOpReader): PageOpReader
+
+    @Binds
+    @Singleton
     abstract fun bindBoardDeleter(impl: RoomBoardDeleter): BoardDeleter
 
     @BindsOptionalOf
     abstract fun bindOptionalDispatcherProvider(): DispatcherProvider
+
+    @BindsOptionalOf
+    @ApplicationScope
+    abstract fun bindOptionalApplicationScope(): CoroutineScope
 
     companion object {
         private const val DRY_PAGES_CACHE_DIR = "dry_pages"
@@ -102,11 +114,23 @@ internal abstract class OpLogDatabaseModule {
             dryPageCacheCleaner: DryPageCacheCleaner,
             sessionSettingsRepository: SessionSettingsRepository,
             optionalDispatchers: Optional<DispatcherProvider>,
+            @ApplicationScope optionalApplicationScope: Optional<CoroutineScope>,
         ): OrphanDerivedDataCleaner = OrphanDerivedDataCleaner(
             summaryDao = summaryDao,
             transactions = transactions,
             dryPageCacheCleaner = dryPageCacheCleaner,
             sessionSettingsRepository = sessionSettingsRepository,
+            dispatchers = optionalDispatchers.orElse(DefaultDataDispatchers),
+            applicationScope = optionalApplicationScope.orElse(null),
+        )
+
+        @Provides
+        @Singleton
+        fun provideRoomPageOpReader(
+            dao: CanvasOpDao,
+            optionalDispatchers: Optional<DispatcherProvider>,
+        ): RoomPageOpReader = RoomPageOpReader(
+            opDao = dao,
             dispatchers = optionalDispatchers.orElse(DefaultDataDispatchers),
         )
 

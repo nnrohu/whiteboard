@@ -5,7 +5,6 @@ import com.chalkmate.core.data.room.BoardSummaryEntity
 import com.chalkmate.core.data.room.CanvasOpDao
 import com.chalkmate.core.data.room.CanvasOpEntity
 import com.chalkmate.core.domain.api.BoardReader
-import com.chalkmate.core.domain.api.CorruptOpLogException
 import com.chalkmate.core.domain.api.DispatcherProvider
 import com.chalkmate.core.domain.api.InvalidCanvasOpException
 import com.chalkmate.core.domain.api.OpLogReader
@@ -16,9 +15,6 @@ import com.chalkmate.core.model.BoardReducer
 import com.chalkmate.core.model.CanvasOp
 import com.chalkmate.core.model.CanvasOpJson
 import com.chalkmate.core.model.UndoRedoHistory
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
@@ -277,37 +273,6 @@ private class BoardOpCache(
         }
     }
 
-    private suspend fun decodeEntities(boardId: BoardId, rows: List<CanvasOpEntity>): List<CanvasOp> {
-        if (rows.size < PARALLEL_DECODE_THRESHOLD) {
-            return rows.map { decodeEntity(boardId, it) }
-        }
-        val chunkCount = Runtime.getRuntime().availableProcessors().coerceIn(MIN_DECODE_CHUNKS, MAX_DECODE_CHUNKS)
-        val chunkSize = (rows.size + chunkCount - 1) / chunkCount
-        return withContext(dispatchers.default) {
-            coroutineScope {
-                rows.chunked(chunkSize)
-                    .map { chunk -> async { chunk.map { decodeEntity(boardId, it) } } }
-                    .awaitAll()
-                    .flatten()
-            }
-        }
-    }
-
-    private fun decodeEntity(boardId: BoardId, entity: CanvasOpEntity): CanvasOp = try {
-        decodeOp(entity.payloadJson)
-    } catch (e: IllegalArgumentException) {
-        // kotlinx.serialization.SerializationException subclasses IllegalArgumentException, so this
-        // covers malformed JSON, schema violations, and core:model init validation failures.
-        throw CorruptOpLogException(
-            boardId = boardId,
-            message = "Failed to decode op row seq=${entity.seq} opId=${entity.opId} for board ${boardId.value}",
-            cause = e,
-        )
-    }
-
-    private companion object {
-        const val PARALLEL_DECODE_THRESHOLD = 128
-        const val MIN_DECODE_CHUNKS = 2
-        const val MAX_DECODE_CHUNKS = 8
-    }
+    private suspend fun decodeEntities(boardId: BoardId, rows: List<CanvasOpEntity>): List<CanvasOp> =
+        decodeCanvasOpEntities(boardId, rows, dispatchers, decodeOp)
 }

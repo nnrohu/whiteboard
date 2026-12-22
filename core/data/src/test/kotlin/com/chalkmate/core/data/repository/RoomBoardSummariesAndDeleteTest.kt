@@ -29,12 +29,16 @@ import com.chalkmate.core.testing.api.FakeDispatcherProvider
 import com.chalkmate.core.testing.api.FakeIdGenerator
 import com.chalkmate.core.testing.api.FakeSessionSettingsRepository
 import com.chalkmate.core.testing.api.FixtureBoards
+import com.chalkmate.core.testing.api.GroupFixtureLogs
+import com.chalkmate.core.testing.api.PageFirstFixtureLogs
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestCoroutineScheduler
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
@@ -385,6 +389,75 @@ class RoomBoardSummariesAndDeleteTest {
         emptyEnv.orphanCleaner.cleanupOrphans()
         assertFalse(staleFile.exists())
         assertEquals(SessionSettings(), emptyEnv.settings.getSettings())
+    }
+
+    @Test
+    fun `RoomPageOpReader matches getBoard on every fixture and decodes only requested page payloads`() = runTest {
+        val decodedPayloads = mutableListOf<String>()
+        val env = testEnv(testScheduler) { json ->
+            decodedPayloads += json
+            CanvasOpJson.decodeOp(json)
+        }
+        val allBoards = linkedMapOf<String, List<CanvasOp>>().apply {
+            putAll(FixtureBoards.allNamed())
+            putAll(GroupFixtureLogs.allValidNamed())
+            putAll(BoardFixtureLogs.allMultiBoardNamed())
+            putAll(PageFirstFixtureLogs.allNamed())
+        }
+        val pageReader = RoomPageOpReader(
+            opDao = env.opDao,
+            dispatchers = FakeDispatcherProvider(testScheduler),
+            decodeOp = { json ->
+                decodedPayloads += json
+                CanvasOpJson.decodeOp(json)
+            },
+        )
+
+        allBoards.forEach { (name, ops) ->
+            val boardId = ops.first().boardId
+            env.repo.appendAll(ops)
+            val fullBoard = checkNotNull(env.repo.getBoard(boardId))
+            val allPageIds = ops.mapNotNull { it.pageId }.distinct()
+            allPageIds.forEach { pageId ->
+                decodedPayloads.clear()
+                val pageOps = pageReader.getPageOps(boardId, pageId)
+                val expectedOpCount = ops.count { it.pageId == pageId }
+                assertEquals(expectedOpCount, decodedPayloads.size, "Decoded payload count for $name/${pageId.value}")
+                val normalized = pageOps.map { op ->
+                    if (op is CanvasOp.CreatePage) op.copy(page = op.page.copy(index = 0)) else op
+                }
+                val isolatedPage = BoardReducer.reduce(boardId, normalized).pages.singleOrNull()
+                assertEquals(fullBoard.pages.find { it.id == pageId }, isolatedPage, "Parity for $name/${pageId.value}")
+            }
+        }
+    }
+
+    @Test
+    fun `OrphanDerivedDataCleaner scheduleCleanupOnce runs in injected scope and finishes`() = runTest {
+        val opDao = FakeCanvasOpDao()
+        val summaryDao = FakeBoardSummaryDao(opDao)
+        val tx = FakeTransactionRunner(opDao, summaryDao)
+        val settings = FakeSessionSettingsRepository()
+        val dryDir = File(tempDir, "scoped_cleanup")
+        val staleFile = File(dryDir, "rev_orphan.png").apply {
+            parentFile?.mkdirs()
+            writeBytes(byteArrayOf(4))
+        }
+        val ownedScope = TestScope(testScheduler)
+        val cleaner = OrphanDerivedDataCleaner(
+            summaryDao = summaryDao,
+            transactions = tx,
+            dryPageCacheCleaner = fileDryPageCacheCleaner(dryDir),
+            sessionSettingsRepository = settings,
+            dispatchers = FakeDispatcherProvider(testScheduler),
+            applicationScope = ownedScope,
+        )
+
+        cleaner.scheduleCleanupOnce()
+        cleaner.scheduleCleanupOnce()
+        ownedScope.advanceUntilIdle()
+
+        assertFalse(staleFile.exists())
     }
 
     private fun testEnv(

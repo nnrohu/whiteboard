@@ -10,6 +10,7 @@ import com.chalkmate.core.data.repository.OpLogTransactionRunner
 import com.chalkmate.core.data.repository.RoomBoardDeleter
 import com.chalkmate.core.data.repository.RoomBoardRepository
 import com.chalkmate.core.data.repository.RoomBoardSummaryReader
+import com.chalkmate.core.data.repository.RoomPageOpReader
 import com.chalkmate.core.data.repository.fileDryPageCacheCleaner
 import com.chalkmate.core.domain.api.DispatcherProvider
 import com.chalkmate.core.domain.api.InvalidCanvasOpException
@@ -26,6 +27,7 @@ import com.chalkmate.core.model.derivedFilesFolderName
 import com.chalkmate.core.testing.api.BoardFixtureLogs
 import com.chalkmate.core.testing.api.FakeSessionSettingsRepository
 import com.chalkmate.core.testing.api.FixtureBoards
+import com.chalkmate.core.testing.api.PageFirstFixtureLogs
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -288,6 +290,41 @@ class ChalkmateDatabaseTest {
         } finally {
             dryPagesDir.deleteRecursively()
         }
+    }
+
+    @Test
+    fun pageOpReaderQueriesIndexedPageRowsAndDecodesOnlyRequestedPage() = runTest {
+        val ops = PageFirstFixtureLogs.deletedPageBoard()
+        val boardId = ops.first().boardId
+        val (p0, p1) = ops.mapNotNull { it.pageId }.distinct()
+        repository.appendAll(ops)
+        val decoded = mutableListOf<String>()
+        val pageReader = RoomPageOpReader(
+            opDao = db.canvasOpDao(),
+            dispatchers = TestIoDispatchers,
+            decodeOp = { json ->
+                decoded += json
+                CanvasOpJson.decodeOp(json)
+            },
+        )
+        val fullBoard = checkNotNull(repository.getBoard(boardId))
+
+        val p0Ops = pageReader.getPageOps(boardId, p0)
+        assertEquals(ops.count { it.pageId == p0 }, decoded.size)
+        val p0Reduced = BoardReducer.reduce(
+            boardId,
+            p0Ops.map { if (it is CanvasOp.CreatePage) it.copy(page = it.page.copy(index = 0)) else it },
+        ).pages.single()
+        assertEquals(fullBoard.pages.single { it.id == p0 }, p0Reduced)
+
+        decoded.clear()
+        val p1Ops = pageReader.getPageOps(boardId, p1)
+        assertEquals(ops.count { it.pageId == p1 }, decoded.size)
+        val p1Reduced = BoardReducer.reduce(
+            boardId,
+            p1Ops.map { if (it is CanvasOp.CreatePage) it.copy(page = it.page.copy(index = 0)) else it },
+        ).pages.singleOrNull()
+        assertNull(p1Reduced)
     }
 
     private fun queryGuardCount(): Int =

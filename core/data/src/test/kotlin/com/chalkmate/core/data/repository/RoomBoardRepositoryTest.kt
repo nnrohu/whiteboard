@@ -467,6 +467,7 @@ class RoomBoardRepositoryTest {
             setOf(
                 "insertAll",
                 "getByBoardId",
+                "getByBoardAndPageId",
                 "getByBoardIdAfter",
                 "observeByBoardId",
                 "observeMaxSeq",
