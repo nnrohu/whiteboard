@@ -70,23 +70,31 @@ internal class AppStartViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
-            _startDestination.value = resolveStartDestination()
+            val destination = resolveStartDestination()
+            if (destination is StartDestination.Board) {
+                persistBoardLocation(destination.boardId, destination.pageId)
+            }
+            _startDestination.value = destination
         }
     }
 
     fun openBoard(boardId: BoardId, pageId: PageId?, onReady: () -> Unit) {
         viewModelScope.launch {
-            settingsMutex.withLock {
-                updateLocationSafely { current ->
-                    val targetPage = pageId ?: current.lastPageFor(boardId)
-                    if (targetPage != null) {
-                        current.withLastLocation(boardId, targetPage)
-                    } else {
-                        current.copy(lastBoardId = boardId, lastPageId = null, startOnHome = false)
-                    }
+            persistBoardLocation(boardId, pageId)
+            onReady()
+        }
+    }
+
+    private suspend fun persistBoardLocation(boardId: BoardId, pageId: PageId?) {
+        settingsMutex.withLock {
+            updateLocationSafely { current ->
+                val targetPage = pageId ?: current.lastPageFor(boardId)
+                if (targetPage != null) {
+                    current.withLastLocation(boardId, targetPage)
+                } else {
+                    current.copy(lastBoardId = boardId, lastPageId = null, startOnHome = false)
                 }
             }
-            onReady()
         }
     }
 
