@@ -16,6 +16,7 @@ always list what was considered and why it lost.
 | [0008](0008-op-groups-and-canvas-ops-1-1.md) | Op groups, group-level undo and canvas-ops 1.1 | Accepted |
 | [0009](0009-board-level-ops-and-board-delete.md) | Board-level ops, canvas-ops 1.2 and deleting a board | Accepted |
 | [0010](0010-viewport-is-view-state.md) | The viewport (zoom and pan) is view state | Accepted |
+| [0011](0011-set-page-background-and-canvas-ops-1-3.md) | `set_page_background` and `canvas-ops` 1.3 | Accepted |
 
 ## Process
 

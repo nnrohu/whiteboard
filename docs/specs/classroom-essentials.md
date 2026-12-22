@@ -1,17 +1,17 @@
 # Classroom essentials (offline)
 
-- Status: **Draft — awaiting product owner approval** (no code before approval)
+- Status: Approved by the product owner, 2026-12-22, with every open-question proposal (see
+  [Open questions](#open-questions))
 - Owner: product owner (drafted by A0)
 - Sprint: 5 (weeks 9-10)
 - Builds on: [Board core](board-core.md), [Board essentials v2](board-essentials-v2.md),
   [Boards and fast open](boards-and-fast-open.md) and
   [Zoom and fast first open](zoom-and-fast-first-open.md). Everything there still holds unless
   this spec changes it.
-- CanvasOp contract: **Open question 1.** `contracts/canvas-ops.schema.json` (`1.2`) already defines
-  `PageBackground` (`plain`, `ruled`, `grid`, `dots`), **only on `create_page`**. Proposal: bump
-  the contract minor version to **`1.3`** via **ADR 0011** to add a page-level
-  `set_page_background` op so teachers can switch an existing page's background offline with
-  undo/redo.
+- CanvasOp contract: bumps `contracts/canvas-ops.schema.json` from `1.2` to `1.3` via
+  [ADR 0011](../adr/0011-set-page-background-and-canvas-ops-1-3.md), adding the undoable page-level
+  `set_page_background` op (`plain`, `ruled`, `grid`, `dots`). Existing ops stay at `1.0`, `1.1`
+  and `1.2`.
 
 ## User goal
 
@@ -209,7 +209,8 @@ These merge before the tasks that need them (plan, section 5: contract first).
 
 ## Open questions
 
-Please confirm or change each proposal before `S5-01` starts.
+Each had a proposal. On 2026-12-22 the product owner approved the spec and accepted every proposal;
+the decisions are below.
 
 1. **`canvas-ops 1.3` (`set_page_background`) vs create-only backgrounds.**
    *Proposal: **(a)** add page-level `set_page_background` in `canvas-ops 1.3` (via ADR 0011).*
