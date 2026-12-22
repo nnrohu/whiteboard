@@ -653,8 +653,12 @@ class InkDrawingSurfaceTest {
         )
         composeRule.waitUntil(WAIT_TIMEOUT_MS) { finished.size == 1 }
 
+        // Advance both clocks: ExpireStaleHandoffs reads real uptimeMillis and suspends via delay()
+        // on v2 createAndroidComposeRule's virtual StandardTestDispatcher clock.
         SystemClock.sleep(HANDOFF_TIMEOUT_MS + RENDER_SETTLE_MS)
+        composeRule.mainClock.advanceTimeBy(HANDOFF_TIMEOUT_MS + RENDER_SETTLE_MS)
         composeRule.waitForIdle()
+        SystemClock.sleep(RENDER_SETTLE_MS)
         val loc = surfaceOriginOnScreen(hostView)
         val rowMinLuma =
             sampleRowLuminance(
