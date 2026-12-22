@@ -90,6 +90,40 @@ that deliver it. The ids are labels for this table; the links go to the spec sec
 - **A8** owns CI. The emulator job for instrumented tests is still open.
 - **A10** updates docs after each merge (module READMEs, glossary, `feature/home/README.md`).
 
+## Sprint 3 closeout status
+
+- **Merged on `main` (`f10b67c`):** `S3-01` to `S3-16` (PRs `#93`–`#111`), plus two device-found fixes (`#112` compact-height toolbar scroll in `MainActivityUiConfigurationTest`; `#114` first-start duplicate-board fix in `AppStartViewModel.init`) and open-source contributor setup (`#113`).
+- **`S3-16`:** `:e2e:connectedDebugAndroidTest` passed **10/10** (0 skipped, 0 failed, `143.6 s`) on physical `SM-M526B` (Android 13 / API 33, USB `RFCR91BNLAF`) when combined with `#114`, including `BoardsNavigationE2eTest` (3/3). `:app:connectedDebugAndroidTest` passed **4/4** (`MainActivityProcessDeathTest` 2/2, `MainActivitySmokeTest` 1/1, `MainActivityUiConfigurationTest` 1/1) with `#112`.
+- **`S3-17`:** Pending manual TalkBack walkthrough (home → open a board → `All boards` → rename → delete) on physical `SM-M526B`.
+- **`S3-15` cold-start Macrobenchmarks, `SM-M526B` (Android 13 / API 33, USB `RFCR91BNLAF`, `n=10` each, `< 1,000 ms` target `F1`):**
+  Profiles generated on `SM-M526B` without root (`baseline-prof.txt`: 26,268 lines / 3,069 `com/chalkmate/` rules; `startup-prof.txt`: 21,841 lines / 2,078 `com/chalkmate/` rules).
+
+  | Case | Mode | TTID median (ms) | TTFD median (ms) | TTFD min–max (ms) | CoV | Target `< 1,000 ms` | Sprint 2 TTFD |
+  | --- | --- | ---: | ---: | --- | ---: | --- | ---: |
+  | Empty board | `Partial(Require)` | 242.5 | **465.4** | 452.9–476.2 | 0.018 | **MET** | 609.1 ms |
+  | Empty board | `None` | 243.5 | 505.8 | 491.3–520.1 | 0.019 | ref | — |
+  | Home (50 boards × 20 strokes) | `Partial(Require)` | 243.2 | **374.1** | 341.6–396.0 | 0.044 | **MET** | new |
+  | Home (50 boards × 20 strokes) | `None` | 240.2 | 434.7 | 397.2–446.8 | 0.041 | ref | — |
+  | Seeded 1,000-stroke reopen | `Partial(Require)` | 245.1 | **454.4** | 448.2–1,258.0* | 0.473 | **MET** | 1,036.3 ms |
+  | Seeded 1,000-stroke reopen | `None` | 254.8 | 501.0 | 478.2–1,317.5* | 0.449 | ref | — |
+  | Seeded 1,000-stroke no page cache | `Partial(Require)` | 249.5 | **1,197.3** | 1,145.8–1,314.0 | 0.044 | **MISS (+197.3 ms)** | 1,511.2 ms |
+  | Seeded 1,000-stroke no page cache | `None` | 248.9 | 1,283.3 | 1,227.9–1,333.3 | 0.025 | ref | — |
+  | Seeded 1,000-stroke TTI (stroke accepted) | `Partial(Require)` | 248.1 | 1,218.4 (TTFD) | 1,167.9–1,364.7 | 0.046 | **TTI: 1,946 ms** (1,850–2,093 ms) | new |
+
+  *Iter 0 of `coldStartupSeededBoard*` writes the dry-page PNG for the first time (`1,258.0 ms` Profile / `1,317.5 ms` None); iters 1–9 run in `448.2–484.7 ms` (Profile) and `478.2–511.9 ms` (None).
+
+  **Fresh Perfetto trace breakdown for the uncached miss (`coldStartupSeededBoardNoPageCacheProfile`, iter 002, `1,202.8 ms`, `F3`):**
+  - Compiled profile active: `oat/arm64/base.odex status=up-to-date filter=speed-profile reason=cmdline`.
+  - Startup to TTID: `bindApplication` `52.5 ms` + `activityStart` `21.8 ms` + `activityResume` `13.2 ms` + first frame `58.6 ms` (~`249.5 ms` TTID).
+  - `arch_disk_io_1` blocked `46.75 ms` on monitor contention with `arch_disk_io_0` in `SQLiteConnection.nativeExecuteForString` (`+150.2 ms`).
+  - `+330 ms → +649 ms` (~`319 ms`): parallel op-log decode on `DefaultDispatcher` (includes 6 JIT code-cache lock waits totalling ~`26.8 ms`).
+  - `+667 ms → +1,069 ms` (~`402 ms`): Ink `Stroke` build + off-screen dry-page render (`6.1 ms` JIT compile at `+831 ms`).
+  - `+1,069 ms → +1,136 ms` (`66.69 ms`): `Bitmap.compress` PNG encode on `DefaultDispatcher` + final frame (`DrawFrames 413864`, `12.8 ms`).
+
+- **Follow-ups:**
+  - Investigate uncached first-open `46.8 ms` SQLite contention, whether `Bitmap.compress` needs to precede `reportFullyDrawn`, and profiling a multi-stroke decode path so those methods are AOT-compiled.
+  - `#63` (active stylus hardware check), `#83` (`A1` tokens/icons), `#84` (`A9` benchmark seed permission), and `#91` (`A9` `cacheDir/dry_pages/` review) remain open.
+
 ## Carried over
 
 - #63 (stylus tablet check) continues on its own; it doesn't block Sprint 3.

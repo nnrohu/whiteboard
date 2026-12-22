@@ -8,13 +8,16 @@ Jetpack Macrobenchmark tests (`S1-21`, `F1`, stretch `F2`) targeting `:app`'s `b
 ## Suites and harness
 All types are `internal` (no public API):
 - `DrawingBenchmark`: `drawPenStrokes` and `drawHighlighterStrokes` (`FrameTimingMetric`, `CompilationMode.DEFAULT`, 5 iterations, 4 strokes per iteration).
-- `StartupBenchmark` (`StartupTimingMetric`, `StartupMode.COLD`, 10 iterations via `STARTUP_BENCHMARK_ITERATIONS`; `S2-16`, `O5`, `O6`):
-  - `coldStartupEmptyBoard`: an empty one-page board.
-  - `coldStartupSeededBoard`: the 1,000-stroke board, seeded once. The first iteration draws the page; the rest reuse its on-disk page cache, like reopening an unchanged board.
-  - `coldStartupSeededBoardNoPageCache`: the same board with app data cleared before every iteration, so every start draws all 1,000 strokes.
-  - Each measure block waits for the platform's `Fully drawn` log line (`awaitFullyDrawn`, one blocking `logcat -e ... -m 1` under `timeout`) and only then checks `'Page 1 of 1, <n> items'`. Without that wait the trace ends before `reportFullyDrawn()` and no `timeToFullDisplayMs` is recorded (#85).
+- `StartupBenchmark` (`StartupTimingMetric`, `StartupMode.COLD`, 10 iterations via `STARTUP_BENCHMARK_ITERATIONS`; `S2-16`, `S3-15`, `F1`–`F4`, `F8`):
+  - Runs 4 startup cases in both `CompilationMode.Partial(BaselineProfileMode.Require)` (fails if the checked-in Baseline Profile is missing from the APK) and `CompilationMode.None()`:
+    - `coldStartupEmptyBoardProfile` / `coldStartupEmptyBoardNone`: empty one-page board.
+    - `coldStartupSeededBoardProfile` / `coldStartupSeededBoardNone`: 1,000-stroke board, seeded once (iter 0 creates the dry-page PNG; iters 1–9 reopen from cache).
+    - `coldStartupSeededBoardNoPageCacheProfile` / `coldStartupSeededBoardNoPageCacheNone`: same 1,000-stroke board with app data cleared before every iteration.
+    - `coldStartupHomeFiftyBoardsProfile` / `coldStartupHomeFiftyBoardsNone`: 50 boards × 20 strokes (`seed_boards`, `S3-14`) opening directly to Home.
+  - `coldStartupSeededBoardTimeToInteractive`: reports `TTI_MEDIAN_MS` (time from cold launch until the seeded board accepts a stroke, `F8`).
+  - Each measure block waits for the platform's `Fully drawn` log line (`awaitFullyDrawn`, one blocking `logcat -e ... -m 1` under `timeout`) and only then checks the active screen (`Page 1 of 1, <n> items` or Home `Boards`). Without that wait the trace ends before `reportFullyDrawn()` and no `timeToFullDisplayMs` is recorded (#85).
   - `prepareScreenForStartup` wakes the screen, dismisses a non-secure keyguard and clears the log before each launch.
-- `BoardBenchmarkHarness`: clears app state + broadcasts `ProfileInstaller` `WRITE_SKIP_FILE` (`resetToCleanBoard`), swipes page strokes (`drawBoardStrokes`), and calls `:app`'s `BenchmarkSeedProvider` (`content://com.advik.whiteboard.benchmark.seed`, method `"seed"`, declared visible via `<queries>` in `AndroidManifest.xml`) to seed 1,000 strokes (1,001 ops) before cold startup.
+- `BoardBenchmarkHarness` / `HomeBenchmarkHarness`: clears app state (`resetToCleanBoard(skipProfileInstall)` — skips `WRITE_SKIP_FILE` when running profile-required benchmarks), swipes page strokes, and calls `:app`'s `BenchmarkSeedProvider` (`seed` for 1,000 strokes / 1,001 ops, `seed_boards` for 50 boards × 20 strokes / 1,100 ops).
 
 ## Allowed dependencies
 `core:testing` and test runner / Macrobenchmark / UI Automator / JUnit4 libraries (`targetProjectPath = ":app"` supplies only the target APK; the `debug` variant is disabled). See [docs/architecture.md](../docs/architecture.md#modules).

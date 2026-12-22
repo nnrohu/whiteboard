@@ -11,13 +11,14 @@ Types other modules may use live in `com.chalkmate.core.testing.api`. Everything
 | Type | What it does |
 | --- | --- |
 | `FakeBoardReader` | Snapshot-backed `BoardReader` fake for UI/rendering tests without an op log |
-| `FakeBoardRepository` | In-memory append-only fake implementing `BoardReader`, `OpLogReader`, and `OpLogWriter`, with `failNextAppendAfter`, `fullReadCount`, `observeEmissionCount`, `writeCount`, and `resetReadCounts` (`S2-04`) |
+| `FakeBoardRepository` | In-memory append-only fake implementing `BoardReader`, `OpLogReader`, `OpLogWriter`, `BoardSummaryReader`, `BoardDeleter`, and `PageRevisionReader`, with `failNextAppendAfter`, `fullReadCount`, `observeEmissionCount`, `writeCount`, and `resetReadCounts` (`S2-04`, `S3-05`) |
 | `FakeTeacherIdProvider` | Lazy deterministic `TeacherIdProvider` fake without disk persistence |
 | `FakeSessionSettingsRepository` | Reactive atomic `SessionSettingsRepository` fake with failure injection and reset |
-| `FakeClock`, `FakeIdGenerator` | Controllable `kotlin.time.Clock` and deterministic ULID-backed `IdGenerator` |
+| `FakeClock`, `FakeIdGenerator`, `FakeBoardTitleFormatter` | Controllable `kotlin.time.Clock`, deterministic ULID-backed `IdGenerator`, and deterministic `BoardTitleFormatter` (`S3-05`) |
 | `FakeDispatcherProvider` | Single-scheduler `TestDispatcher`-backed `DispatcherProvider` for unit tests |
 | `FixtureBoards` | Deterministic fixture op lists (`empty`, `onePageOfStrokes`, `severalPages`, `thousandStrokeBoard`), `fixtures/benchmark-1000-strokes.json` export, and Sprint 2 aliases `allGroupNamed()` / `allRejectedGroupLogs()` |
 | `GroupFixtureLogs`, `RejectedFixtureLog` | Valid and rejected ADR 0008 group and page-delete fixture logs (`S2-04`) |
+| `BoardFixtureLogs` | Sprint 3 multi-board and `canvas-ops` 1.2 fixtures (`titledBoard`, `renamedBoard`, `untitledSprint2Board`, `fiftyBoardsTwentyStrokesEach`, `allMultiBoardNamed`, `S3-05`) |
 
 ## Allowed dependencies
 `core:domain`. See [docs/architecture.md](../../docs/architecture.md#modules); anything else fails the build.
