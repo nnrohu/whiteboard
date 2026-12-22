@@ -12,13 +12,13 @@ import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.Matrix
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.IntSize
 import androidx.ink.rendering.android.canvas.CanvasStrokeRenderer
 import com.chalkmate.core.ink.api.InkSurfacePalette
 import com.chalkmate.core.ink.api.InkSurfaceStateHolder
 import com.chalkmate.core.model.Element
 import com.chalkmate.core.model.Page
+import com.chalkmate.core.model.PageBackground
 import com.chalkmate.core.model.PageId
 import com.chalkmate.core.model.Viewport
 import kotlinx.coroutines.CoroutineDispatcher
@@ -64,6 +64,7 @@ internal data class ZoomedPageCacheKey(
     val heightPx: Int,
     val palette: InkSurfacePalette,
     val viewport: Viewport,
+    val background: PageBackground = PageBackground.PLAIN,
 )
 
 /**
@@ -139,7 +140,14 @@ internal class ZoomedDryPageCache(private val strokeCache: DryStrokeCache) {
     ) {
         val bitmap = obtainZoomBitmap(activeBitmap, key.widthPx, key.heightPx)
         activeBitmap = bitmap
-        bitmap.eraseColor(key.palette.pageColor.toArgb())
+        drawPageBackground(
+            canvas = AndroidCanvas(bitmap),
+            background = key.background,
+            palette = key.palette,
+            widthPx = key.widthPx,
+            heightPx = key.heightPx,
+            viewport = key.viewport,
+        )
         drawStrokeRange(
             canvas = Canvas(bitmap.asImageBitmap()),
             palette = key.palette,
@@ -169,14 +177,21 @@ internal class ZoomedDryPageCache(private val strokeCache: DryStrokeCache) {
         stagingBitmap = bitmap
         stagingKey = null
         stagingStrokes = emptyList()
-        bitmap.eraseColor(key.palette.pageColor.toArgb())
+        drawPageBackground(
+            canvas = AndroidCanvas(bitmap),
+            background = key.background,
+            palette = key.palette,
+            widthPx = key.widthPx,
+            heightPx = key.heightPx,
+            viewport = key.viewport,
+        )
 
         val renderer = stagingRenderer ?: CanvasStrokeRenderer.create().also { stagingRenderer = it }
         val newlyBuilt = ArrayList<BuiltDryStroke>()
         try {
             buildAndRasterizeStrokes(
                 composeCanvas = Canvas(bitmap.asImageBitmap()),
-                targetKey = DryPageCacheKey(key.pageId, key.widthPx, key.heightPx, key.palette),
+                targetKey = DryPageCacheKey(key.pageId, key.widthPx, key.heightPx, key.palette, key.background),
                 strokes = strokes,
                 strokeCache = strokeCache,
                 newlyBuilt = newlyBuilt,
@@ -254,6 +269,7 @@ internal fun SyncZoomedDryPageLayer(
     strokesLoaded: Boolean,
     strokeBuildDispatcher: CoroutineDispatcher,
     layerRevision: MutableIntState,
+    pageBackground: PageBackground = PageBackground.PLAIN,
 ) {
     val latestViewport = rememberUpdatedState(viewport)
     val latestStrokes = rememberUpdatedState(visibleStrokes)
@@ -262,6 +278,7 @@ internal fun SyncZoomedDryPageLayer(
         pageId,
         canvasSize,
         palette,
+        pageBackground,
         gestureViewportState,
         isGestureActiveState,
         strokesLoaded,
@@ -278,7 +295,14 @@ internal fun SyncZoomedDryPageLayer(
             if (input.isGestureActive || input.viewport.isFit || input.strokes.size <= MAX_SYNC_STROKES) {
                 return@collectLatest
             }
-            val key = ZoomedPageCacheKey(pageId, canvasSize.width, canvasSize.height, palette, input.viewport)
+            val key = ZoomedPageCacheKey(
+                pageId,
+                canvasSize.width,
+                canvasSize.height,
+                palette,
+                input.viewport,
+                pageBackground,
+            )
             if (cache.hasExact(key, input.strokes)) return@collectLatest
             val matrix = buildViewportPageToCanvasMatrix(canvasSize, input.viewport)
             val ready = withContext(strokeBuildDispatcher) { cache.rebuildOffThread(key, input.strokes, matrix) }
@@ -303,6 +327,7 @@ internal fun drawActivePageFrame(
     diskImageKey: DryPageImageKey?,
     viewport: Viewport,
     nativeCanvas: AndroidCanvas,
+    pageBackground: PageBackground = PageBackground.PLAIN,
     fillBackground: () -> Unit,
 ): Boolean = if (viewport.isFit) {
     drawDryPageFrame(
@@ -319,6 +344,7 @@ internal fun drawActivePageFrame(
         strokesLoaded = strokesLoaded,
         diskImageKey = diskImageKey,
         nativeCanvas = nativeCanvas,
+        pageBackground = pageBackground,
         fillBackground = fillBackground,
     )
 } else {
@@ -335,6 +361,7 @@ internal fun drawActivePageFrame(
         visibleStrokes = visibleStrokes,
         strokesLoaded = strokesLoaded,
         nativeCanvas = nativeCanvas,
+        pageBackground = pageBackground,
         fillBackground = fillBackground,
     )
 }
@@ -353,18 +380,29 @@ internal fun drawZoomedDryPageFrame(
     visibleStrokes: List<Element.Stroke>,
     strokesLoaded: Boolean,
     nativeCanvas: AndroidCanvas,
+    pageBackground: PageBackground = PageBackground.PLAIN,
     fillBackground: () -> Unit,
 ): Boolean {
     if (widthPx <= 0 || heightPx <= 0) {
         fillBackground()
         return false
     }
-    val key = ZoomedPageCacheKey(pageId, widthPx, heightPx, palette, viewport)
+    val key = ZoomedPageCacheKey(pageId, widthPx, heightPx, palette, viewport, pageBackground)
     val matrix = buildViewportPageToCanvasMatrix(IntSize(widthPx, heightPx), viewport)
     val appendFrom = if (strokesLoaded) zoomCache.canAppend(key, visibleStrokes) else null
     return when {
         !strokesLoaded -> {
-            if (!fitCache.blitScaledRegionTo(nativeCanvas, pageId, palette, viewport, widthPx, heightPx)) {
+            if (
+                !fitCache.blitScaledRegionTo(
+                    nativeCanvas,
+                    pageId,
+                    palette,
+                    viewport,
+                    widthPx,
+                    heightPx,
+                    pageBackground,
+                )
+            ) {
                 fillBackground()
             }
             false
@@ -387,7 +425,17 @@ internal fun drawZoomedDryPageFrame(
         }
 
         else -> {
-            if (!fitCache.blitScaledRegionTo(nativeCanvas, pageId, palette, viewport, widthPx, heightPx)) {
+            if (
+                !fitCache.blitScaledRegionTo(
+                    nativeCanvas,
+                    pageId,
+                    palette,
+                    viewport,
+                    widthPx,
+                    heightPx,
+                    pageBackground,
+                )
+            ) {
                 fillBackground()
             }
             false

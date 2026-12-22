@@ -49,6 +49,7 @@ import com.chalkmate.core.ink.internal.ZoomedDryPageCache
 import com.chalkmate.core.ink.internal.buildPageToCanvasAndroidMatrix
 import com.chalkmate.core.ink.internal.buildPointerToPageMatrix
 import com.chalkmate.core.ink.internal.drawActivePageFrame
+import com.chalkmate.core.ink.internal.drawPageBackground
 import com.chalkmate.core.ink.internal.dryPageImageKey
 import com.chalkmate.core.ink.internal.guardInkAndEraserInput
 import com.chalkmate.core.ink.internal.notifyDryPageDrawn
@@ -57,6 +58,7 @@ import com.chalkmate.core.model.BoardId
 import com.chalkmate.core.model.ColorToken
 import com.chalkmate.core.model.Element
 import com.chalkmate.core.model.ElementId
+import com.chalkmate.core.model.PageBackground
 import com.chalkmate.core.model.PageId
 import com.chalkmate.core.model.Ulid
 import com.chalkmate.core.model.Viewport
@@ -94,7 +96,13 @@ private val DefaultElementIdProvider: () -> ElementId = {
  * `core:designsystem` (`ADR 0007`).
  */
 @Immutable
-data class InkSurfacePalette(val pageColor: Color, val isDarkTheme: Boolean, val strokeColors: Map<String, Color>)
+data class InkSurfacePalette(
+    val pageColor: Color,
+    val isDarkTheme: Boolean,
+    val strokeColors: Map<String, Color>,
+    val patternLineColor: Color = Color.Unspecified,
+    val patternDotColor: Color = Color.Unspecified,
+)
 
 /** Active tool configuration for [InkDrawingSurface]. */
 @Immutable
@@ -159,6 +167,7 @@ fun InkDrawingSurface(
     paletteVersion: String = DEFAULT_PALETTE_VERSION,
     viewport: Viewport = Viewport.FIT,
     onViewportChange: (Viewport) -> Unit = {},
+    pageBackground: PageBackground = PageBackground.PLAIN,
 ) {
     val holder = rememberInkSurfaceHolder()
     val hostView = LocalView.current
@@ -192,26 +201,56 @@ fun InkDrawingSurface(
     )
     val canvasSize = canvasSizeState.value
     val pageToCanvasMatrix = remember(canvasSize) { buildPageToCanvasAndroidMatrix(canvasSize) }
-    val diskImageKey = remember(boardId, pageId, pageRevision, canvasSize, palette, paletteVersion) {
-        pageRevision?.let {
-            dryPageImageKey(boardId, pageId, it, canvasSize.width, canvasSize.height, palette, paletteVersion)
-        }
-    }?.takeUnless { visibleStrokes !== strokes }
+    val diskImageKey = rememberDiskImageKey(
+        boardId,
+        pageId,
+        pageRevision,
+        canvasSize,
+        palette,
+        paletteVersion,
+        pageBackground,
+    )?.takeUnless { visibleStrokes !== strokes }
     if (viewport.isFit) {
         SyncDryPageLayer(
             holder.pageBitmapCache, pageId, canvasSize, palette, pageToCanvasMatrix, diskImageKey,
             visibleStrokes, strokesLoaded, pageRevision == null, strokeBuildDispatcher, layerRevision,
+            pageBackground,
         )
     }
     SyncZoomedDryPageLayer(
         holder.zoomedPageCache, pageId, canvasSize, palette, viewport, gestureViewportState, isGestureActiveState,
-        visibleStrokes, strokesLoaded, strokeBuildDispatcher, layerRevision,
+        visibleStrokes, strokesLoaded, strokeBuildDispatcher, layerRevision, pageBackground,
     )
     InkSurfaceLayout(
         holder, drawNotifier, latestCallbacks, pageId, visibleStrokes, wetBrush, palette, maskPath,
         canvasSizeState, pageToCanvasMatrix, layerRevision, strokesLoaded, diskImageKey, viewport,
-        gestureViewportState, isGestureActiveState, modifier,
+        gestureViewportState, isGestureActiveState, pageBackground, modifier,
     )
+}
+
+@Suppress("LongParameterList")
+@Composable
+private fun rememberDiskImageKey(
+    boardId: BoardId?,
+    pageId: PageId,
+    pageRevision: Long?,
+    canvasSize: IntSize,
+    palette: InkSurfacePalette,
+    paletteVersion: String,
+    pageBackground: PageBackground,
+): DryPageImageKey? = remember(boardId, pageId, pageRevision, canvasSize, palette, paletteVersion, pageBackground) {
+    pageRevision?.let {
+        dryPageImageKey(
+            boardId,
+            pageId,
+            it,
+            canvasSize.width,
+            canvasSize.height,
+            palette,
+            paletteVersion,
+            pageBackground,
+        )
+    }
 }
 
 @Composable
@@ -325,6 +364,7 @@ private fun InkSurfaceLayout(
     viewport: Viewport,
     gestureViewportState: MutableState<Viewport?>,
     isGestureActiveState: MutableState<Boolean>,
+    pageBackground: PageBackground,
     modifier: Modifier = Modifier,
 ) {
     val nextBrushProvider: () -> InkBrush? = remember(holder, callbacks) {
@@ -354,11 +394,13 @@ private fun InkSurfaceLayout(
             .onSizeChanged { canvasSizeState.value = it }
             .drawBehind {
                 val drawVp = gestureViewportState.value ?: viewport
+                val w = size.width.roundToInt()
+                val h = size.height.roundToInt()
+                val nativeCanvas = drawContext.canvas.nativeCanvas
                 if (layerRevision.intValue >= 0 && drawActivePageFrame(
-                        holder, pageId, size.width.roundToInt(), size.height.roundToInt(), palette, visibleStrokes,
-                        canvasSize, pageToCanvasMatrix, strokesLoaded, diskImageKey, drawVp,
-                        drawContext.canvas.nativeCanvas,
-                    ) { drawRect(color = palette.pageColor) }
+                        holder, pageId, w, h, palette, visibleStrokes, canvasSize, pageToCanvasMatrix,
+                        strokesLoaded, diskImageKey, drawVp, nativeCanvas, pageBackground,
+                    ) { drawPageBackground(nativeCanvas, pageBackground, palette, w, h, drawVp) }
                 ) {
                     notifyDryPageDrawn(drawNotifier, holder.pageBitmapCache, pageId, callbacks.onDryPageDrawn, drawVp)
                 }
