@@ -10,6 +10,7 @@ import androidx.ink.rendering.android.canvas.CanvasStrokeRenderer
 import com.chalkmate.core.ink.api.InkSurfacePalette
 import com.chalkmate.core.model.Element
 import com.chalkmate.core.model.Page
+import com.chalkmate.core.model.PageBackground
 import com.chalkmate.core.model.PageId
 import com.chalkmate.core.model.Viewport
 import kotlinx.coroutines.CoroutineDispatcher
@@ -30,9 +31,10 @@ internal fun SyncDryPageLayer(
     allowFingerprintCache: Boolean,
     strokeBuildDispatcher: CoroutineDispatcher,
     layerRevision: MutableIntState,
+    pageBackground: PageBackground = PageBackground.PLAIN,
 ) {
-    val cacheKey = remember(pageId, canvasSize, palette) {
-        DryPageCacheKey(pageId, canvasSize.width, canvasSize.height, palette)
+    val cacheKey = remember(pageId, canvasSize, palette, pageBackground) {
+        DryPageCacheKey(pageId, canvasSize.width, canvasSize.height, palette, pageBackground)
     }
     val effectStrokes = if (strokesLoaded) visibleStrokes else emptyList()
     LaunchedEffect(cacheKey, diskImageKey, effectStrokes, strokesLoaded, allowFingerprintCache, strokeBuildDispatcher) {
@@ -67,9 +69,10 @@ internal fun drawDryPageFrame(
     strokesLoaded: Boolean,
     diskImageKey: DryPageImageKey?,
     nativeCanvas: AndroidCanvas,
+    pageBackground: PageBackground = PageBackground.PLAIN,
     fillBackground: () -> Unit,
 ): Boolean {
-    val key = DryPageCacheKey(pageId, widthPx, heightPx, palette)
+    val key = DryPageCacheKey(pageId, widthPx, heightPx, palette, pageBackground)
     val drawImageKey = diskImageKey?.let {
         if (it.widthPx == widthPx && it.heightPx == heightPx) it else it.copy(widthPx = widthPx, heightPx = heightPx)
     }

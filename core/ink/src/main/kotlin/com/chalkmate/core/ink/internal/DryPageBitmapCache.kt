@@ -5,11 +5,11 @@ import android.graphics.RectF
 import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.toArgb
 import androidx.ink.rendering.android.canvas.CanvasStrokeRenderer
 import com.chalkmate.core.ink.api.InkSurfacePalette
 import com.chalkmate.core.model.Element
 import com.chalkmate.core.model.Page
+import com.chalkmate.core.model.PageBackground
 import com.chalkmate.core.model.PageId
 import com.chalkmate.core.model.Viewport
 import kotlinx.coroutines.CoroutineDispatcher
@@ -38,6 +38,7 @@ internal data class DryPageCacheKey(
     val widthPx: Int,
     val heightPx: Int,
     val palette: InkSurfacePalette,
+    val background: PageBackground = PageBackground.PLAIN,
 )
 
 internal sealed interface DryPageRenderPlan {
@@ -322,6 +323,7 @@ internal class DryPageBitmapCache(
      * Scales the visible [viewport] region from the zoom-1.0 bitmap onto [nativeCanvas] while a
      * sharp zoomed render is pending (`S4-08`, ADR 0010). Returns `false` if no fit bitmap exists.
      */
+    @Suppress("LongParameterList")
     fun blitScaledRegionTo(
         nativeCanvas: AndroidCanvas,
         expectedPageId: PageId,
@@ -329,11 +331,20 @@ internal class DryPageBitmapCache(
         viewport: Viewport,
         dstWidthPx: Int,
         dstHeightPx: Int,
+        expectedBackground: PageBackground = PageBackground.PLAIN,
     ): Boolean {
         val bitmap = liveBitmapOrNull(activeBitmap)
         val key = activeKey
-        val matchesPage = (key == null && activeImageKey?.pageId == expectedPageId) ||
-            (key != null && key.pageId == expectedPageId && key.palette == expectedPalette)
+        val matchesPage = (
+            key == null &&
+                activeImageKey?.pageId == expectedPageId &&
+                activeImageKey?.background == expectedBackground
+            ) || (
+            key != null &&
+                key.pageId == expectedPageId &&
+                key.palette == expectedPalette &&
+                key.background == expectedBackground
+            )
         val hasSize = dstWidthPx > 0 && dstHeightPx > 0
         return if (bitmap != null && matchesPage && hasSize) {
             val bw = bitmap.width.toFloat()
@@ -394,7 +405,13 @@ internal class DryPageBitmapCache(
     ) {
         val bitmap = obtainBitmap(activeBitmap, targetKey.widthPx, targetKey.heightPx)
         activeBitmap = bitmap
-        bitmap.eraseColor(targetKey.palette.pageColor.toArgb())
+        drawPageBackground(
+            canvas = AndroidCanvas(bitmap),
+            background = targetKey.background,
+            palette = targetKey.palette,
+            widthPx = targetKey.widthPx,
+            heightPx = targetKey.heightPx,
+        )
         val composeCanvas = Canvas(bitmap.asImageBitmap())
         drawStrokeRange(
             canvas = composeCanvas,
@@ -486,7 +503,13 @@ internal class DryPageBitmapCache(
         staging.imageKey = null
         staging.strokes = emptyList()
         staging.pendingPersist = null
-        bitmap.eraseColor(targetKey.palette.pageColor.toArgb())
+        drawPageBackground(
+            canvas = AndroidCanvas(bitmap),
+            background = targetKey.background,
+            palette = targetKey.palette,
+            widthPx = targetKey.widthPx,
+            heightPx = targetKey.heightPx,
+        )
 
         val renderer = stagingRenderer ?: CanvasStrokeRenderer.create().also { stagingRenderer = it }
         val composeCanvas = Canvas(bitmap.asImageBitmap())

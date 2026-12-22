@@ -7,6 +7,7 @@ import com.chalkmate.core.ink.api.DEFAULT_PALETTE_VERSION
 import com.chalkmate.core.ink.api.InkSurfacePalette
 import com.chalkmate.core.model.BoardId
 import com.chalkmate.core.model.Element
+import com.chalkmate.core.model.PageBackground
 import com.chalkmate.core.model.PageId
 import com.chalkmate.core.model.UNSCOPED_DERIVED_FILES_FOLDER
 import com.chalkmate.core.model.derivedFilesFolderName
@@ -54,11 +55,13 @@ internal data class DryPageImageKey(
     val heightPx: Int,
     val isDarkTheme: Boolean,
     val paletteTokenHash: String,
+    val background: PageBackground = PageBackground.PLAIN,
 )
 
 /**
- * Computes an order-independent deterministic 128-bit hash of the page background color, all
- * resolved stroke color tokens, and [paletteVersion] so any token-value change misses (`F6`).
+ * Computes an order-independent deterministic 128-bit hash of the page background color, pattern
+ * colors, all resolved stroke color tokens, and [paletteVersion] so any token-value change misses
+ * (`F6`, `BG4`).
  */
 internal fun resolvePaletteTokenHash(
     palette: InkSurfacePalette,
@@ -67,6 +70,8 @@ internal fun resolvePaletteTokenHash(
     val hasher = DualHash64()
     hasher.addString(paletteVersion)
     hasher.addInt(palette.pageColor.toArgb())
+    hasher.addInt(PageBackgroundSpec.resolveLineColorArgb(palette))
+    hasher.addInt(PageBackgroundSpec.resolveDotColorArgb(palette))
     val sortedEntries = palette.strokeColors.entries.sortedBy { it.key }
     hasher.addInt(sortedEntries.size)
     for ((token, color) in sortedEntries) {
@@ -76,6 +81,7 @@ internal fun resolvePaletteTokenHash(
     return hasher.toHexString()
 }
 
+@Suppress("LongParameterList")
 internal fun dryPageImageKey(
     boardId: BoardId?,
     pageId: PageId,
@@ -84,6 +90,7 @@ internal fun dryPageImageKey(
     heightPx: Int,
     palette: InkSurfacePalette,
     paletteVersion: String = DEFAULT_PALETTE_VERSION,
+    background: PageBackground = PageBackground.PLAIN,
 ): DryPageImageKey = DryPageImageKey(
     boardId = boardId,
     pageId = pageId,
@@ -92,6 +99,7 @@ internal fun dryPageImageKey(
     heightPx = heightPx,
     isDarkTheme = palette.isDarkTheme,
     paletteTokenHash = resolvePaletteTokenHash(palette, paletteVersion),
+    background = background,
 )
 
 /**
@@ -110,6 +118,7 @@ internal fun computeRevisionImageKey(key: DryPageImageKey): String {
     hasher.addInt(key.heightPx)
     hasher.addInt(if (key.isDarkTheme) 1 else 0)
     hasher.addString(key.paletteTokenHash)
+    hasher.addInt(key.background.ordinal)
     val folder = key.boardId?.derivedFilesFolderName() ?: UNSCOPED_DERIVED_FILES_FOLDER
     return "$folder/$REVISION_KEY_PREFIX${hasher.toHexString()}"
 }
@@ -144,6 +153,9 @@ internal fun computeDryPageFingerprint(key: DryPageCacheKey, strokes: List<Eleme
     hasher.addInt(key.heightPx)
     hasher.addInt(if (key.palette.isDarkTheme) 1 else 0)
     hasher.addInt(key.palette.pageColor.toArgb())
+    hasher.addInt(key.background.ordinal)
+    hasher.addInt(PageBackgroundSpec.resolveLineColorArgb(key.palette))
+    hasher.addInt(PageBackgroundSpec.resolveDotColorArgb(key.palette))
     hasher.addInt(strokes.size)
 
     for (stroke in strokes) {
