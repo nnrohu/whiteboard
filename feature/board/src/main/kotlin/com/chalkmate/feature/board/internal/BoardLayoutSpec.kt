@@ -29,21 +29,28 @@ internal object BoardLayoutSpec {
     val CompactWidthBreakpoint: Dp = 600.dp
     val CompactHeightBreakpoint: Dp = 480.dp
 
-    private const val NON_PALETTE_CONTROL_COUNT = 7
-    private const val DIVIDER_SLOT_COUNT = 4
+    private const val RAIL_NON_PALETTE_CONTROL_COUNT = 10
+    private const val RAIL_DIVIDER_SLOT_COUNT = 5
+    private const val BOTTOM_NON_PALETTE_CONTROL_COUNT = 6
+    private const val BOTTOM_DIVIDER_SLOT_COUNT = 3
     private const val HORIZONTAL_OR_VERTICAL_BAR_PADDING = 16
     private const val ITEM_SPACING = 4
     private const val DIVIDER_SLOT_DP = 13
     private const val TOP_BAR_ESTIMATED_HEIGHT_DP = 64
     private const val TOUCH_TARGET_DP = 48
 
-    val MinRequiredInlineToolbarLength: Dp = run {
+    val MinRequiredInlineToolbarLength: Dp = requiredInlineLength(
+        nonPaletteControlCount = RAIL_NON_PALETTE_CONTROL_COUNT,
+        dividerSlotCount = RAIL_DIVIDER_SLOT_COUNT,
+    )
+
+    private fun requiredInlineLength(nonPaletteControlCount: Int, dividerSlotCount: Int): Dp {
         val swatchCount = ChalkmateStrokeTokens.penTokens.size
-        val totalControls = NON_PALETTE_CONTROL_COUNT + swatchCount
+        val totalControls = nonPaletteControlCount + swatchCount
         val controlsDp = totalControls * TOUCH_TARGET_DP
         val spacingDp = (totalControls - 1) * ITEM_SPACING
-        val dividersDp = DIVIDER_SLOT_COUNT * DIVIDER_SLOT_DP
-        (controlsDp + spacingDp + dividersDp + HORIZONTAL_OR_VERTICAL_BAR_PADDING).dp
+        val dividersDp = dividerSlotCount * DIVIDER_SLOT_DP
+        return (controlsDp + spacingDp + dividersDp + HORIZONTAL_OR_VERTICAL_BAR_PADDING).dp
     }
 
     fun resolveToolbarPlacement(maxWidth: Dp, maxHeight: Dp): ToolbarPlacement =
@@ -67,19 +74,24 @@ internal object BoardLayoutSpec {
         horizontalSafeInsets: Dp,
         verticalSafeInsets: Dp,
     ): Boolean {
-        val availableLength = when (toolbarPlacement) {
+        val (availableLength, requiredLength) = when (toolbarPlacement) {
             ToolbarPlacement.START_COLUMN -> {
                 val topBarAllowance = if (pageBarPlacement == PageBarPlacement.TOP_BAR) {
                     TOP_BAR_ESTIMATED_HEIGHT_DP.dp
                 } else {
                     0.dp
                 }
-                maxHeight - verticalSafeInsets - topBarAllowance
+                (maxHeight - verticalSafeInsets - topBarAllowance) to MinRequiredInlineToolbarLength
             }
 
-            ToolbarPlacement.BOTTOM_BAR -> maxWidth - horizontalSafeInsets
+            ToolbarPlacement.BOTTOM_BAR -> {
+                (maxWidth - horizontalSafeInsets) to requiredInlineLength(
+                    nonPaletteControlCount = BOTTOM_NON_PALETTE_CONTROL_COUNT,
+                    dividerSlotCount = BOTTOM_DIVIDER_SLOT_COUNT,
+                )
+            }
         }
-        return availableLength >= MinRequiredInlineToolbarLength
+        return availableLength >= requiredLength
     }
 
     fun resolveLayoutConfiguration(

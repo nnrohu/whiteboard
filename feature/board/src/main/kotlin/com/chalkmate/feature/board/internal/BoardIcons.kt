@@ -108,6 +108,59 @@ internal object BoardIcons {
         )
     }
 
+    val ZoomOut: ImageVector by lazy {
+        strokedIcon(
+            name = "BoardZoomOut",
+            strokeWidth = 2f,
+            paths = listOf(
+                "M10.5,4A6.5,6.5 0 1,0 10.5,17A6.5,6.5 0 1,0 10.5,4Z",
+                "M7.5,10.5H13.5",
+                "M15.5,15.5L20,20",
+            ),
+        )
+    }
+
+    val ZoomIn: ImageVector by lazy {
+        strokedIcon(
+            name = "BoardZoomIn",
+            strokeWidth = 2f,
+            paths = listOf(
+                "M10.5,4A6.5,6.5 0 1,0 10.5,17A6.5,6.5 0 1,0 10.5,4Z",
+                "M7.5,10.5H13.5",
+                "M10.5,7.5V13.5",
+                "M15.5,15.5L20,20",
+            ),
+        )
+    }
+
+    val MoveUp: ImageVector by lazy {
+        filledIcon(
+            name = "BoardMoveUp",
+            pathData = "M7.41,15.41L12,10.83L16.59,15.41L18,14L12,8L6,14Z",
+        )
+    }
+
+    val MoveDown: ImageVector by lazy {
+        filledIcon(
+            name = "BoardMoveDown",
+            pathData = "M7.41,8.59L12,13.17L16.59,8.59L18,10L12,16L6,10Z",
+        )
+    }
+
+    val MoveLeft: ImageVector by lazy {
+        filledIcon(
+            name = "BoardMoveLeft",
+            pathData = "M15.41,16.59L10.83,12L15.41,7.41L14,6L8,12L14,18Z",
+        )
+    }
+
+    val MoveRight: ImageVector by lazy {
+        filledIcon(
+            name = "BoardMoveRight",
+            pathData = "M8.59,16.59L13.17,12L8.59,7.41L10,6L16,12L10,18Z",
+        )
+    }
+
     private fun filledIcon(name: String, pathData: String): ImageVector = ImageVector.Builder(
         name = name,
         defaultWidth = IconSize,

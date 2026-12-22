@@ -9,6 +9,7 @@ import com.chalkmate.core.model.ColorToken
 import com.chalkmate.core.model.Element
 import com.chalkmate.core.model.Page
 import com.chalkmate.core.model.PageId
+import com.chalkmate.core.model.Viewport
 
 /**
  * Immutable UI state exposed by [BoardViewModel] for the board screen (`S1-17`, `S2-11`, `S3-10`).
@@ -35,6 +36,7 @@ data class BoardUiState(
     val pendingPageId: PageId? = null,
     val pageRevision: Long? = null,
     val strokesLoaded: Boolean = isReady,
+    val viewport: Viewport = Viewport.FIT,
 ) {
     init {
         require(lastInkingTool != DrawingTool.ERASER) {

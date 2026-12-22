@@ -20,6 +20,7 @@ import com.chalkmate.core.model.BrushFamily
 import com.chalkmate.core.model.ColorToken
 import com.chalkmate.core.model.Element
 import com.chalkmate.core.model.Page
+import com.chalkmate.core.model.Viewport
 import com.chalkmate.core.testing.api.FakeClock
 import com.chalkmate.core.testing.api.FakeIdGenerator
 import com.chalkmate.core.testing.api.FixtureBoards
@@ -44,6 +45,7 @@ internal object BoardScreenTestFixtures {
         deletedPageNumber: Int? = null,
         isCorrupt: Boolean = false,
         canDeletePage: Boolean = isReady && !isCorrupt,
+        viewport: Viewport = Viewport.FIT,
     ): BoardUiState {
         val ids = FakeIdGenerator(FakeClock(), Random(FIXTURE_PAGE_SEED))
         val ops = FixtureBoards.onePageOfStrokesOps()
@@ -72,6 +74,7 @@ internal object BoardScreenTestFixtures {
             showStylusOnlyHint = showStylusOnlyHint,
             deletedPageNumber = deletedPageNumber,
             isCorrupt = isCorrupt,
+            viewport = viewport,
         )
     }
 
@@ -84,28 +87,23 @@ internal fun TestStrokeCanvasStandIn(slotState: BoardPageSlotState, modifier: Mo
         if (size.width <= 0f || size.height <= 0f) return@Canvas
         val scaleX = size.width / Page.WIDTH.toFloat()
         val scaleY = size.height / Page.HEIGHT.toFloat()
-        val scale = minOf(scaleX, scaleY)
+        val scale = minOf(scaleX, scaleY) * slotState.viewport.zoom.toFloat()
         slotState.strokes.forEach { stroke ->
             drawSampleStroke(
                 stroke = stroke,
                 slotState = slotState,
-                scaleX = scaleX,
-                scaleY = scaleY,
                 scale = scale,
             )
         }
     }
 }
 
-private fun DrawScope.drawSampleStroke(
-    stroke: Element.Stroke,
-    slotState: BoardPageSlotState,
-    scaleX: Float,
-    scaleY: Float,
-    scale: Float,
-) {
+private fun DrawScope.drawSampleStroke(stroke: Element.Stroke, slotState: BoardPageSlotState, scale: Float) {
     val points = stroke.points
     if (points.isEmpty()) return
+    val viewport = slotState.viewport
+    val w = size.width.toDouble()
+    val h = size.height.toDouble()
     val token = ChalkmateStrokeTokens.resolveOrFallback(stroke.brush.color.value)
     val isHighlighter = stroke.brush.family == BrushFamily.HIGHLIGHTER
     val strokeColor = slotState.strokeColors[token] ?: fallbackStrokeColor(slotState, isHighlighter)
@@ -116,21 +114,21 @@ private fun DrawScope.drawSampleStroke(
     }
     val widthPx = (stroke.brush.size.toFloat() * scale).coerceAtLeast(1f)
     if (points.size == 1) {
-        val p = points.first()
+        val p = viewport.pageToScreen(points.first().x, points.first().y, w, h)
         drawCircle(
             color = strokeColor,
             radius = widthPx / 2f,
-            center = Offset(p.x.toFloat() * scaleX, p.y.toFloat() * scaleY),
+            center = Offset(p.x.toFloat(), p.y.toFloat()),
             blendMode = blendMode,
         )
         return
     }
     val path = Path().apply {
-        val first = points.first()
-        moveTo(first.x.toFloat() * scaleX, first.y.toFloat() * scaleY)
+        val first = viewport.pageToScreen(points.first().x, points.first().y, w, h)
+        moveTo(first.x.toFloat(), first.y.toFloat())
         for (index in 1 until points.size) {
-            val point = points[index]
-            lineTo(point.x.toFloat() * scaleX, point.y.toFloat() * scaleY)
+            val point = viewport.pageToScreen(points[index].x, points[index].y, w, h)
+            lineTo(point.x.toFloat(), point.y.toFloat())
         }
     }
     drawPath(

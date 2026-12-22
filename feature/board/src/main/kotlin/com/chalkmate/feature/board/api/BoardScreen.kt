@@ -3,6 +3,7 @@ package com.chalkmate.feature.board.api
 import androidx.activity.compose.ReportDrawnWhen
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.WindowInsets
@@ -44,17 +45,22 @@ import com.chalkmate.core.model.ColorToken
 import com.chalkmate.core.model.Element
 import com.chalkmate.core.model.ElementId
 import com.chalkmate.core.model.PageId
+import com.chalkmate.core.model.PanDirection
+import com.chalkmate.core.model.Viewport
 import com.chalkmate.feature.board.R
 import com.chalkmate.feature.board.internal.BoardAnnouncementsOverlay
 import com.chalkmate.feature.board.internal.BoardCorruptErrorContent
 import com.chalkmate.feature.board.internal.BoardLayoutConfiguration
 import com.chalkmate.feature.board.internal.BoardLayoutSpec
+import com.chalkmate.feature.board.internal.BoardMovePageButtons
 import com.chalkmate.feature.board.internal.BoardPageBar
 import com.chalkmate.feature.board.internal.BoardToolbar
 import com.chalkmate.feature.board.internal.LayoutSpacingPx
 import com.chalkmate.feature.board.internal.PageBarPlacement
 import com.chalkmate.feature.board.internal.SafeEdgeInsetsPx
 import com.chalkmate.feature.board.internal.ToolbarPlacement
+import com.chalkmate.feature.board.internal.boardPageScrollSemantics
+import com.chalkmate.feature.board.internal.boardZoomShortcuts
 import com.chalkmate.feature.board.internal.measureAndPositionBoardFrame
 
 private const val TRAVERSAL_INDEX_PAGE_AREA = 2f
@@ -89,6 +95,8 @@ data class BoardPageSlotState(
     val pageRevision: Long? = null,
     val strokesLoaded: Boolean = true,
     val paletteVersion: String = DEFAULT_BOARD_PALETTE_VERSION,
+    val viewport: Viewport = Viewport.FIT,
+    val onViewportChange: (Viewport) -> Unit = {},
 )
 
 /**
@@ -120,6 +128,11 @@ fun BoardRoute(
         onStylusOnlyHintDismissed = viewModel::onStylusOnlyHintDismissed,
         onDeletedPageAnnouncementShown = viewModel::onDeletedPageAnnouncementShown,
         onAllBoardsClick = onAllBoardsClick,
+        onViewportChange = viewModel::onViewportChange,
+        onZoomOut = viewModel::onZoomOut,
+        onFitPage = viewModel::onFitPage,
+        onZoomIn = viewModel::onZoomIn,
+        onMovePage = viewModel::onMovePage,
         pageContent = pageContent,
     )
 }
@@ -148,6 +161,11 @@ fun BoardScreen(
     onStylusOnlyHintDismissed: () -> Unit = {},
     onDeletedPageAnnouncementShown: () -> Unit = {},
     onAllBoardsClick: () -> Unit = {},
+    onViewportChange: (Viewport) -> Unit = {},
+    onZoomOut: () -> Unit = {},
+    onFitPage: () -> Unit = {},
+    onZoomIn: () -> Unit = {},
+    onMovePage: (PanDirection) -> Unit = {},
     pageContent: @Composable (BoardPageSlotState) -> Unit,
 ) {
     val onDryPageDrawn = rememberBoardReadyReporter(uiState = uiState)
@@ -157,6 +175,7 @@ fun BoardScreen(
         onEraseHits = onEraseHits,
         onFingerIgnored = onStylusOnlyFingerIgnored,
         onDryPageDrawn = onDryPageDrawn,
+        onViewportChange = onViewportChange,
     )
     BoardScreenFrame(
         uiState = uiState,
@@ -174,6 +193,11 @@ fun BoardScreen(
         onStylusOnlyHintDismissed = onStylusOnlyHintDismissed,
         onDeletedPageAnnouncementShown = onDeletedPageAnnouncementShown,
         onAllBoardsClick = onAllBoardsClick,
+        onViewportChange = onViewportChange,
+        onZoomOut = onZoomOut,
+        onFitPage = onFitPage,
+        onZoomIn = onZoomIn,
+        onMovePage = onMovePage,
         pageContent = pageContent,
     )
 }
@@ -196,6 +220,11 @@ private fun BoardScreenFrame(
     onStylusOnlyHintDismissed: () -> Unit,
     onDeletedPageAnnouncementShown: () -> Unit,
     onAllBoardsClick: () -> Unit,
+    onViewportChange: (Viewport) -> Unit,
+    onZoomOut: () -> Unit,
+    onFitPage: () -> Unit,
+    onZoomIn: () -> Unit,
+    onMovePage: (PanDirection) -> Unit,
     pageContent: @Composable (BoardPageSlotState) -> Unit,
 ) {
     val colors = ChalkmateTheme.colors
@@ -205,7 +234,14 @@ private fun BoardScreenFrame(
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
-            .background(colors.board.surround),
+            .background(colors.board.surround)
+            .boardZoomShortcuts(
+                enabled = !uiState.isCorrupt,
+                onZoomIn = onZoomIn,
+                onZoomOut = onZoomOut,
+                onFitPage = onFitPage,
+            )
+            .focusable(),
     ) {
         val layoutConfig = BoardLayoutSpec.resolveLayoutConfiguration(
             maxWidth = maxWidth,
@@ -213,51 +249,116 @@ private fun BoardScreenFrame(
             horizontalSafeInsets = safeInsets.start + safeInsets.end,
             verticalSafeInsets = safeInsets.top + safeInsets.bottom,
         )
-        val showAllBoardsInToolbar = layoutConfig.toolbarPlacement == ToolbarPlacement.START_COLUMN
-
-        BoardScreenLayout(
+        BoardScreenContent(
+            uiState = uiState,
+            slotState = slotState,
             layoutConfig = layoutConfig,
             safeInsets = safeInsets,
-            pageBar = {
-                BoardPageBar(
-                    uiState = uiState,
-                    placement = layoutConfig.pageBarPlacement,
-                    onPreviousPage = onPreviousPage,
-                    onNextPage = onNextPage,
-                    onAddPage = onAddPage,
-                    onDeletePage = onDeletePage,
-                    showAllBoardsButton = !showAllBoardsInToolbar,
-                    onAllBoardsClick = onAllBoardsClick,
-                )
-            },
-            toolbar = {
-                BoardToolbar(
-                    uiState = uiState,
-                    placement = layoutConfig.toolbarPlacement,
-                    inlinePalette = layoutConfig.inlinePalette,
-                    hasTopBar = layoutConfig.pageBarPlacement == PageBarPlacement.TOP_BAR,
-                    onSelectTool = onSelectTool,
-                    onSelectColor = onSelectColor,
-                    onToggleStylusOnly = onToggleStylusOnly,
-                    onUndo = onUndo,
-                    onRedo = onRedo,
-                    showAllBoardsButton = showAllBoardsInToolbar,
-                    onAllBoardsClick = onAllBoardsClick,
-                )
-            },
-            page = {
-                BoardPageSurfaceFrame(
-                    uiState = uiState,
-                    slotState = slotState,
-                    pageEdgeColor = colors.board.pageEdge,
-                    pageDescription = pageDescription,
-                    onStylusOnlyHintDismissed = onStylusOnlyHintDismissed,
-                    onDeletedPageAnnouncementShown = onDeletedPageAnnouncementShown,
-                    pageContent = pageContent,
-                )
-            },
+            pageEdgeColor = colors.board.pageEdge,
+            pageDescription = pageDescription,
+            onSelectTool = onSelectTool,
+            onSelectColor = onSelectColor,
+            onToggleStylusOnly = onToggleStylusOnly,
+            onUndo = onUndo,
+            onRedo = onRedo,
+            onPreviousPage = onPreviousPage,
+            onNextPage = onNextPage,
+            onAddPage = onAddPage,
+            onDeletePage = onDeletePage,
+            onStylusOnlyHintDismissed = onStylusOnlyHintDismissed,
+            onDeletedPageAnnouncementShown = onDeletedPageAnnouncementShown,
+            onAllBoardsClick = onAllBoardsClick,
+            onViewportChange = onViewportChange,
+            onZoomOut = onZoomOut,
+            onFitPage = onFitPage,
+            onZoomIn = onZoomIn,
+            onMovePage = onMovePage,
+            pageContent = pageContent,
         )
     }
+}
+
+@Suppress("LongParameterList")
+@Composable
+private fun BoardScreenContent(
+    uiState: BoardUiState,
+    slotState: BoardPageSlotState,
+    layoutConfig: BoardLayoutConfiguration,
+    safeInsets: SafeEdgeInsetsDp,
+    pageEdgeColor: Color,
+    pageDescription: String,
+    onSelectTool: (DrawingTool) -> Unit,
+    onSelectColor: (ColorToken) -> Unit,
+    onToggleStylusOnly: () -> Unit,
+    onUndo: () -> Unit,
+    onRedo: () -> Unit,
+    onPreviousPage: () -> Unit,
+    onNextPage: () -> Unit,
+    onAddPage: () -> Unit,
+    onDeletePage: () -> Unit,
+    onStylusOnlyHintDismissed: () -> Unit,
+    onDeletedPageAnnouncementShown: () -> Unit,
+    onAllBoardsClick: () -> Unit,
+    onViewportChange: (Viewport) -> Unit,
+    onZoomOut: () -> Unit,
+    onFitPage: () -> Unit,
+    onZoomIn: () -> Unit,
+    onMovePage: (PanDirection) -> Unit,
+    pageContent: @Composable (BoardPageSlotState) -> Unit,
+) {
+    val showAllBoardsInToolbar = layoutConfig.toolbarPlacement == ToolbarPlacement.START_COLUMN
+    BoardScreenLayout(
+        layoutConfig = layoutConfig,
+        safeInsets = safeInsets,
+        pageBar = {
+            BoardPageBar(
+                uiState = uiState,
+                placement = layoutConfig.pageBarPlacement,
+                onPreviousPage = onPreviousPage,
+                onNextPage = onNextPage,
+                onAddPage = onAddPage,
+                onDeletePage = onDeletePage,
+                showAllBoardsButton = !showAllBoardsInToolbar,
+                onAllBoardsClick = onAllBoardsClick,
+                showZoomControls = !showAllBoardsInToolbar,
+                onZoomOut = onZoomOut,
+                onFitPage = onFitPage,
+                onZoomIn = onZoomIn,
+            )
+        },
+        toolbar = {
+            BoardToolbar(
+                uiState = uiState,
+                placement = layoutConfig.toolbarPlacement,
+                inlinePalette = layoutConfig.inlinePalette,
+                hasTopBar = layoutConfig.pageBarPlacement == PageBarPlacement.TOP_BAR,
+                onSelectTool = onSelectTool,
+                onSelectColor = onSelectColor,
+                onToggleStylusOnly = onToggleStylusOnly,
+                onUndo = onUndo,
+                onRedo = onRedo,
+                showAllBoardsButton = showAllBoardsInToolbar,
+                onAllBoardsClick = onAllBoardsClick,
+                showZoomControls = showAllBoardsInToolbar,
+                onZoomOut = onZoomOut,
+                onFitPage = onFitPage,
+                onZoomIn = onZoomIn,
+            )
+        },
+        page = {
+            BoardPageSurfaceFrame(
+                uiState = uiState,
+                slotState = slotState,
+                pageEdgeColor = pageEdgeColor,
+                pageDescription = pageDescription,
+                onStylusOnlyHintDismissed = onStylusOnlyHintDismissed,
+                onDeletedPageAnnouncementShown = onDeletedPageAnnouncementShown,
+                onViewportChange = onViewportChange,
+                onMovePage = onMovePage,
+                pageContent = pageContent,
+            )
+        },
+    )
 }
 
 @Composable
@@ -273,6 +374,7 @@ private fun rememberBoardReadyReporter(uiState: BoardUiState): (PageId?) -> Unit
     return remember { { pageId -> drawnPageId = pageId } }
 }
 
+@Suppress("LongParameterList")
 @Composable
 private fun rememberBoardPageSlotState(
     uiState: BoardUiState,
@@ -280,6 +382,7 @@ private fun rememberBoardPageSlotState(
     onEraseHits: (List<ElementId>) -> Unit,
     onFingerIgnored: () -> Unit,
     onDryPageDrawn: (PageId?) -> Unit,
+    onViewportChange: (Viewport) -> Unit,
 ): BoardPageSlotState {
     val colors = ChalkmateTheme.colors
     return BoardPageSlotState(
@@ -299,6 +402,8 @@ private fun rememberBoardPageSlotState(
         pageRevision = uiState.pageRevision,
         strokesLoaded = uiState.strokesLoaded,
         paletteVersion = DEFAULT_BOARD_PALETTE_VERSION,
+        viewport = uiState.viewport,
+        onViewportChange = onViewportChange,
     )
 }
 
@@ -375,6 +480,8 @@ private fun BoardPageSurfaceFrame(
     pageDescription: String,
     onStylusOnlyHintDismissed: () -> Unit,
     onDeletedPageAnnouncementShown: () -> Unit,
+    onViewportChange: (Viewport) -> Unit,
+    onMovePage: (PanDirection) -> Unit,
     pageContent: @Composable (BoardPageSlotState) -> Unit,
 ) {
     val pageEdgeStroke = dimensionResource(R.dimen.board_page_edge_stroke)
@@ -385,6 +492,7 @@ private fun BoardPageSurfaceFrame(
             .border(width = pageEdgeStroke, color = pageEdgeColor)
             .padding(pageEdgeStroke)
             .clipToBounds()
+            .boardPageScrollSemantics(uiState.viewport, onViewportChange)
             .semantics {
                 isTraversalGroup = true
                 traversalIndex = TRAVERSAL_INDEX_PAGE_AREA
@@ -395,6 +503,11 @@ private fun BoardPageSurfaceFrame(
             BoardCorruptErrorContent(modifier = Modifier.align(Alignment.Center))
         } else {
             pageContent(slotState)
+            BoardMovePageButtons(
+                viewport = uiState.viewport,
+                enabled = !uiState.isCorrupt,
+                onMovePage = onMovePage,
+            )
         }
         BoardAnnouncementsOverlay(
             deletedPageNumber = uiState.deletedPageNumber,

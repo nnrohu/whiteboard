@@ -25,7 +25,9 @@ import com.chalkmate.core.model.ColorToken
 import com.chalkmate.core.model.Element
 import com.chalkmate.core.model.ElementId
 import com.chalkmate.core.model.PageId
+import com.chalkmate.core.model.PanDirection
 import com.chalkmate.core.model.UndoRedoHistory
+import com.chalkmate.core.model.Viewport
 import com.chalkmate.feature.board.internal.BoardSavedState
 import com.chalkmate.feature.board.internal.BoardViewModelDependencies
 import com.chalkmate.feature.board.internal.HistoryPageTransition
@@ -96,6 +98,7 @@ class BoardViewModel(
 
     private var currentBoardId: BoardId? = BoardSavedState.readSavedBoardId(savedStateHandle)
     private var selectedPageId: PageId? = BoardSavedState.readSavedPageId(savedStateHandle)
+    private var currentViewport: Viewport = BoardSavedState.readViewport(savedStateHandle)
     private var pendingPageId: PageId? = null
     private var currentPageRevision: Long? = null
     private var pendingCreatedPageId: PageId? = null
@@ -117,6 +120,7 @@ class BoardViewModel(
             selectedPageId = selectedPageId,
             settings = currentSettings,
             isReady = false,
+            viewport = currentViewport,
         ),
     )
 
@@ -311,6 +315,42 @@ class BoardViewModel(
         publishUiState(historySnapshots.value)
     }
 
+    /** Updates the view-only [Viewport] in saved state without writing any op or setting (ADR 0010). */
+    fun onViewportChange(viewport: Viewport) {
+        updateViewport(viewport.clamped())
+    }
+
+    /** Steps to the next higher zoom level around the centre of the visible region (`Z4`). */
+    fun onZoomIn() {
+        if (isCorruptFlow.value) return
+        updateViewport(currentViewport.nextZoomIn())
+    }
+
+    /** Steps to the next lower zoom level around the centre of the visible region (`Z4`). */
+    fun onZoomOut() {
+        if (isCorruptFlow.value) return
+        updateViewport(currentViewport.nextZoomOut())
+    }
+
+    /** Resets the viewport to 100% fit (`Z4`). */
+    fun onFitPage() {
+        if (isCorruptFlow.value) return
+        updateViewport(Viewport.FIT)
+    }
+
+    /** Moves the zoomed viewport by half the visible area in [direction] (`Z5`). */
+    fun onMovePage(direction: PanDirection) {
+        if (isCorruptFlow.value || currentViewport.isFit) return
+        updateViewport(currentViewport.move(direction))
+    }
+
+    private fun updateViewport(next: Viewport) {
+        if (next == currentViewport) return
+        currentViewport = next
+        BoardSavedState.writeViewport(savedStateHandle, next)
+        publishUiState(historySnapshots.value)
+    }
+
     private suspend fun applyHistoryStep(
         snapshot: UndoRedoHistory.Snapshot,
         targetGroup: UndoRedoHistory.PendingGroup,
@@ -380,11 +420,28 @@ class BoardViewModel(
             showStylusOnlyHint = false
         }
 
+        startObservingHistory(openedBoard.id)
+
+        val (initialSnapshot, corrupt) = combine(historySnapshots, isCorruptFlow) { snap, isCorrupt ->
+            snap to isCorrupt
+        }.first { (snap, isCorrupt) -> isCorrupt || snap != null }
+        if (corrupt || initialSnapshot == null) return
+
+        finishInitialization(
+            initialSnapshot = initialSnapshot,
+            savedBoardId = savedBoardId,
+            savedPageId = savedPageId,
+            persisted = persisted,
+            resolvedToolSettings = resolvedToolSettings,
+        )
+    }
+
+    private fun startObservingHistory(boardId: BoardId) {
         viewModelScope.launch {
-            observeBoardHistory(openedBoard.id)
+            observeBoardHistory(boardId)
                 .catch { error ->
                     if (error is CorruptOpLogException) {
-                        markCorrupt(openedBoard.id)
+                        markCorrupt(boardId)
                     } else {
                         throw error
                     }
@@ -393,17 +450,24 @@ class BoardViewModel(
                     onHistoryCollected(snapshot)
                 }
         }
+    }
 
-        val (initialSnapshot, corrupt) = combine(historySnapshots, isCorruptFlow) { snap, isCorrupt ->
-            snap to isCorrupt
-        }.first { (snap, isCorrupt) -> isCorrupt || snap != null }
-        if (corrupt || initialSnapshot == null) return
-
+    private suspend fun finishInitialization(
+        initialSnapshot: UndoRedoHistory.Snapshot,
+        savedBoardId: BoardId?,
+        savedPageId: PageId?,
+        persisted: SessionSettings,
+        resolvedToolSettings: SessionSettings,
+    ) {
         val resolvedPageId = resolvePageIdForBoard(initialSnapshot.board, savedPageId, persisted)
         val latestToolSettings = toolEditsBeforeInit.fold(resolvedToolSettings) { settings, edit -> edit(settings) }
         toolEditsBeforeInit.clear()
         val resolvedSettings = latestToolSettings.withLastLocation(initialSnapshot.board.id, resolvedPageId)
 
+        if (savedBoardId != initialSnapshot.board.id) {
+            currentViewport = Viewport.FIT
+            BoardSavedState.writeViewport(savedStateHandle, currentViewport)
+        }
         currentBoardId = initialSnapshot.board.id
         selectedPageId = resolvedPageId
         pendingPageId = null
@@ -471,8 +535,13 @@ class BoardViewModel(
     }
 
     private fun selectPage(boardId: BoardId, pageId: PageId) {
+        val pageChanged = selectedPageId != null && selectedPageId != pageId
         selectedPageId = pageId
         currentPageRevision = null
+        if (pageChanged) {
+            currentViewport = currentViewport.forPageSwitch()
+            BoardSavedState.writeViewport(savedStateHandle, currentViewport)
+        }
         val updated = currentSettings.withLastLocation(boardId, pageId)
         currentSettings = updated
         BoardSavedState.writeAll(savedStateHandle, updated)
@@ -526,6 +595,7 @@ class BoardViewModel(
             isCorrupt = isCorruptFlow.value,
             pendingPageId = pendingPageId,
             pageRevision = currentPageRevision,
+            viewport = currentViewport,
         )
     }
 

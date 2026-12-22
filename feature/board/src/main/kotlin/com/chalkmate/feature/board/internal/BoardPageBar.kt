@@ -2,6 +2,7 @@ package com.chalkmate.feature.board.internal
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -55,6 +56,10 @@ internal fun BoardPageBar(
     modifier: Modifier = Modifier,
     showAllBoardsButton: Boolean = false,
     onAllBoardsClick: () -> Unit = {},
+    showZoomControls: Boolean = false,
+    onZoomOut: () -> Unit = {},
+    onFitPage: () -> Unit = {},
+    onZoomIn: () -> Unit = {},
 ) {
     val groupModifier = modifier.semantics {
         isTraversalGroup = true
@@ -70,6 +75,10 @@ internal fun BoardPageBar(
             onDeletePage = onDeletePage,
             showAllBoardsButton = showAllBoardsButton,
             onAllBoardsClick = onAllBoardsClick,
+            showZoomControls = showZoomControls,
+            onZoomOut = onZoomOut,
+            onFitPage = onFitPage,
+            onZoomIn = onZoomIn,
             modifier = groupModifier,
         )
 
@@ -81,6 +90,10 @@ internal fun BoardPageBar(
             onDeletePage = onDeletePage,
             showAllBoardsButton = showAllBoardsButton,
             onAllBoardsClick = onAllBoardsClick,
+            showZoomControls = showZoomControls,
+            onZoomOut = onZoomOut,
+            onFitPage = onFitPage,
+            onZoomIn = onZoomIn,
             modifier = groupModifier,
         )
 
@@ -122,6 +135,10 @@ private fun TopPageBar(
     onDeletePage: () -> Unit,
     showAllBoardsButton: Boolean,
     onAllBoardsClick: () -> Unit,
+    showZoomControls: Boolean,
+    onZoomOut: () -> Unit,
+    onFitPage: () -> Unit,
+    onZoomIn: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val barSurface = ChalkmateTheme.colors.board.toolbarSurface
@@ -160,12 +177,19 @@ private fun TopPageBar(
                     onAddPage = onAddPage,
                     onDeletePage = onDeletePage,
                     pageCounter = {
-                        PageCounterText(
-                            pageNumber = uiState.pageNumber,
-                            pageCount = uiState.pageCount,
-                            modifier = Modifier.weight(1f, fill = false),
-                        )
+                        PageCounterText(uiState.pageNumber, uiState.pageCount, Modifier.weight(1f, fill = false))
                     },
+                )
+            }
+            if (showZoomControls) {
+                BoardZoomControls(
+                    viewport = uiState.viewport,
+                    enabled = !uiState.isCorrupt,
+                    isVertical = false,
+                    onZoomOut = onZoomOut,
+                    onFitPage = onFitPage,
+                    onZoomIn = onZoomIn,
+                    modifier = Modifier.align(Alignment.CenterEnd),
                 )
             }
         }
@@ -186,6 +210,10 @@ private fun BelowPagePillBar(
     onDeletePage: () -> Unit,
     showAllBoardsButton: Boolean,
     onAllBoardsClick: () -> Unit,
+    showZoomControls: Boolean,
+    onZoomOut: () -> Unit,
+    onFitPage: () -> Unit,
+    onZoomIn: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = ChalkmateTheme.colors
@@ -206,6 +234,10 @@ private fun BelowPagePillBar(
             itemSpacing = itemSpacing,
             showAllBoardsButton = showAllBoardsButton,
             onAllBoardsClick = onAllBoardsClick,
+            showZoomControls = showZoomControls,
+            onZoomOut = onZoomOut,
+            onFitPage = onFitPage,
+            onZoomIn = onZoomIn,
             onPreviousPage = onPreviousPage,
             onNextPage = onNextPage,
             onAddPage = onAddPage,
@@ -222,6 +254,10 @@ private fun BelowPagePillContent(
     itemSpacing: androidx.compose.ui.unit.Dp,
     showAllBoardsButton: Boolean,
     onAllBoardsClick: () -> Unit,
+    showZoomControls: Boolean,
+    onZoomOut: () -> Unit,
+    onFitPage: () -> Unit,
+    onZoomIn: () -> Unit,
     onPreviousPage: () -> Unit,
     onNextPage: () -> Unit,
     onAddPage: () -> Unit,
@@ -233,10 +269,27 @@ private fun BelowPagePillContent(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(itemSpacing),
         ) {
-            if (uiState.pageCount > 0) {
-                PageCounterText(pageNumber = uiState.pageNumber, pageCount = uiState.pageCount)
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(itemSpacing, Alignment.CenterHorizontally),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (uiState.pageCount > 0) {
+                    PageCounterText(pageNumber = uiState.pageNumber, pageCount = uiState.pageCount)
+                }
+                if (showZoomControls) {
+                    BoardZoomControls(
+                        viewport = uiState.viewport,
+                        enabled = !uiState.isCorrupt,
+                        isVertical = false,
+                        onZoomOut = onZoomOut,
+                        onFitPage = onFitPage,
+                        onZoomIn = onZoomIn,
+                    )
+                }
             }
             Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(itemSpacing, Alignment.CenterHorizontally),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
