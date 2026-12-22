@@ -6,9 +6,12 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.input.pointer.PointerEvent
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.changedToDownIgnoreConsumed
+import androidx.compose.ui.input.pointer.isCtrlPressed
+import androidx.compose.ui.input.pointer.isShiftPressed
 import androidx.compose.ui.unit.IntSize
 import com.chalkmate.core.ink.api.EraserHitTester
 import com.chalkmate.core.ink.api.InkPageTransform
@@ -18,9 +21,22 @@ import com.chalkmate.core.model.Element
 import com.chalkmate.core.model.ElementId
 import com.chalkmate.core.model.PageId
 import com.chalkmate.core.model.Viewport
+import com.chalkmate.core.model.ViewportPoint
 import androidx.ink.strokes.Stroke as InkStroke
 
-private data class ActivePointer(val composeId: PointerId, val rawId: Int)
+private data class ActivePointer(val composeId: PointerId, val rawId: Int, val toolType: Int)
+
+internal interface ViewportGestureCallbacks {
+    fun onViewportUpdate(viewport: Viewport)
+
+    fun onGestureEnd()
+}
+
+private val NoOpViewportGestureCallbacks = object : ViewportGestureCallbacks {
+    override fun onViewportUpdate(viewport: Viewport) = Unit
+
+    override fun onGestureEnd() = Unit
+}
 
 internal data class EraseSnapshot(
     val pageId: PageId,
@@ -150,10 +166,13 @@ private class EraserSweepTracker(
     }
 }
 
+@Suppress("LongParameterList", "TooManyFunctions")
 private class PointerGuardSession(
     private val toolProvider: () -> InkSurfaceTool,
     private val stylusOnlyProvider: () -> Boolean,
     private val inputEnabledProvider: () -> Boolean,
+    private val viewportProvider: () -> Viewport,
+    private val gestureCallbacks: ViewportGestureCallbacks,
     private val onFingerIgnored: () -> Unit,
     private val eraserTracker: EraserSweepTracker,
 ) {
@@ -163,20 +182,38 @@ private class PointerGuardSession(
     private var activePointer: ActivePointer? = null
     private var activeIsEraser: Boolean = false
     private var lockedOut: Boolean = false
+    private var pinchIds: Pair<PointerId, PointerId>? = null
+    private var pinchPrevPoints: Pair<ViewportPoint, ViewportPoint>? = null
+    private var panPointerId: PointerId? = null
+    private var panPrevPoint: ViewportPoint? = null
+    private var activeGestureViewport: Viewport? = null
 
     fun onInitialEvent(event: PointerEvent, pageSize: IntSize) {
+        if (event.type == PointerEventType.Scroll) {
+            handleScrollEvent(event, pageSize)
+            return
+        }
         val raw = event.motionEvent
         recordNewlyDownRawIds(event, raw, composeIdToRawId)
 
         val anyPressed = event.changes.any { it.pressed }
         when {
-            !inputEnabledProvider() || raw == null || raw.actionMasked == MotionEvent.ACTION_CANCEL -> {
+            raw == null -> {
                 consumeAll(event)
                 resetActiveGesture()
+                endViewportGestureIfActive()
+            }
+
+            !inputEnabledProvider() || raw.actionMasked == MotionEvent.ACTION_CANCEL -> {
+                consumeAll(event)
+                resetActiveGesture()
+                endViewportGestureIfActive()
                 lockedOut = anyPressed
             }
 
             isUpWithCancelFlag(raw) -> handleFlagCanceled(event, raw, anyPressed)
+
+            pinchIds != null -> handlePinchEvent(event, pageSize, anyPressed)
 
             lockedOut -> {
                 consumeAll(event)
@@ -185,7 +222,26 @@ private class PointerGuardSession(
 
             else -> handleNormalEvent(event, raw, pageSize)
         }
-        cleanupReleasedPointers(event)
+        if (raw != null) cleanupReleasedPointers(event)
+    }
+
+    private fun handleScrollEvent(event: PointerEvent, pageSize: IntSize) {
+        if (!inputEnabledProvider()) return
+        val change = event.changes.firstOrNull { it.scrollDelta != Offset.Zero } ?: return
+        val next = applyMouseWheel(
+            current = viewportProvider(),
+            scrollX = change.scrollDelta.x,
+            scrollY = change.scrollDelta.y,
+            pointerX = change.position.x.toDouble(),
+            pointerY = change.position.y.toDouble(),
+            ctrlPressed = event.keyboardModifiers.isCtrlPressed,
+            shiftPressed = event.keyboardModifiers.isShiftPressed,
+            windowWidth = pageSize.width.toDouble(),
+            windowHeight = pageSize.height.toDouble(),
+        )
+        gestureCallbacks.onViewportUpdate(next)
+        gestureCallbacks.onGestureEnd()
+        change.consume()
     }
 
     private fun handleFlagCanceled(event: PointerEvent, raw: MotionEvent, anyPressed: Boolean) {
@@ -212,6 +268,16 @@ private class PointerGuardSession(
                 change.consume()
             }
         }
+        val pressedFingers = pressedFingerChanges(event, raw, composeIdToRawId)
+        val shouldStartPinch = shouldEnterPinch(pressedFingers, raw)
+        if (shouldStartPinch) {
+            enterPinch(event, pressedFingers, pageSize)
+            return
+        }
+        if (panPointerId != null) {
+            handleSingleFingerPanEvent(event, raw, pageSize)
+            return
+        }
         if (activePointer == null) {
             tryStartActivePointer(event, raw, pageSize)
         } else {
@@ -220,20 +286,158 @@ private class PointerGuardSession(
         consumeExtraDownPointers(event, activePointer?.composeId, rejectedComposeIds)
     }
 
+    private fun shouldEnterPinch(
+        pressedFingers: List<androidx.compose.ui.input.pointer.PointerInputChange>,
+        raw: MotionEvent?,
+    ): Boolean {
+        val active = activePointer
+        val pressedCount = pressedFingers.size
+        val hasStylus = raw != null && (0 until raw.pointerCount).any { isStylusToolType(raw.getToolType(it)) }
+        val decision = if (hasStylus && active != null && isStylusToolType(active.toolType)) {
+            MultiTouchRuleDecision.IGNORE_PALM_WHILE_STYLUS_DOWN
+        } else {
+            evaluateMultiTouchRule(
+                activeToolType = active?.toolType,
+                incomingToolType = if (pressedCount >= 2) {
+                    MotionEvent.TOOL_TYPE_FINGER
+                } else {
+                    MotionEvent.TOOL_TYPE_UNKNOWN
+                },
+                stylusOnly = stylusOnlyProvider(),
+                pressedFingerCount = pressedCount,
+            )
+        }
+        return pressedCount >= 2 && decision == MultiTouchRuleDecision.CANCEL_STROKE_AND_PINCH
+    }
+
+    private fun enterPinch(
+        event: PointerEvent,
+        pressedFingers: List<androidx.compose.ui.input.pointer.PointerInputChange>,
+        pageSize: IntSize,
+    ) {
+        // Cancel any active finger stroke through the same consumeAll/ACTION_CANCEL path.
+        consumeAll(event)
+        resetActiveGesture()
+        panPointerId = null
+        panPrevPoint = null
+        val first = pressedFingers[0]
+        val second = pressedFingers[1]
+        pinchIds = first.id to second.id
+        pinchPrevPoints = first.position.toViewportPoint() to second.position.toViewportPoint()
+        rejectedComposeIds += event.changes.filter { it.pressed }.map { it.id }
+        val startViewport = activeGestureViewport ?: viewportProvider()
+        activeGestureViewport = startViewport
+        if (pageSize.width > 0 && pageSize.height > 0) {
+            gestureCallbacks.onViewportUpdate(startViewport)
+        }
+    }
+
+    private fun handlePinchEvent(event: PointerEvent, pageSize: IntSize, anyPressed: Boolean) {
+        consumeAll(event)
+        val ids = pinchIds ?: return
+        val prev = pinchPrevPoints
+        val first = event.changes.firstOrNull { it.id == ids.first && it.pressed }
+        val second = event.changes.firstOrNull { it.id == ids.second && it.pressed }
+        if (first == null || second == null) {
+            pinchIds = null
+            pinchPrevPoints = null
+            activeGestureViewport = null
+            gestureCallbacks.onGestureEnd()
+            lockedOut = anyPressed
+            return
+        }
+        val currA = first.position.toViewportPoint()
+        val currB = second.position.toViewportPoint()
+        if (prev != null) {
+            val base = activeGestureViewport ?: viewportProvider()
+            val next = applyTwoFingerGesture(
+                current = base,
+                prevA = prev.first,
+                prevB = prev.second,
+                currA = currA,
+                currB = currB,
+                windowWidth = pageSize.width.toDouble(),
+                windowHeight = pageSize.height.toDouble(),
+            )
+            activeGestureViewport = next
+            gestureCallbacks.onViewportUpdate(next)
+        }
+        pinchPrevPoints = currA to currB
+    }
+
+    private fun handleSingleFingerPanEvent(event: PointerEvent, raw: MotionEvent?, pageSize: IntSize) {
+        val stylusCandidate = event.changes.firstOrNull { change ->
+            change.changedToDownIgnoreConsumed() &&
+                isStylusToolType(toolTypeFor(raw, composeIdToRawId[change.id] ?: INVALID_RAW_ID))
+        }
+        val panId = panPointerId
+        val panChange = if (panId != null) event.changes.firstOrNull { it.id == panId } else null
+        when {
+            stylusCandidate != null -> {
+                if (panId != null) rejectedComposeIds += panId
+                clearPanState()
+                tryStartActivePointer(event, raw, pageSize)
+            }
+
+            panId == null -> Unit
+
+            panChange == null || !panChange.pressed -> {
+                panChange?.consume()
+                clearPanState()
+            }
+
+            else -> {
+                panChange.consume()
+                val curr = panChange.position.toViewportPoint()
+                val prev = panPrevPoint
+                if (prev != null) {
+                    val base = activeGestureViewport ?: viewportProvider()
+                    val next = applySingleFingerPan(
+                        base,
+                        prev,
+                        curr,
+                        pageSize.width.toDouble(),
+                        pageSize.height.toDouble(),
+                    )
+                    activeGestureViewport = next
+                    gestureCallbacks.onViewportUpdate(next)
+                }
+                panPrevPoint = curr
+            }
+        }
+    }
+
+    private fun clearPanState() {
+        panPointerId = null
+        panPrevPoint = null
+        activeGestureViewport = null
+        gestureCallbacks.onGestureEnd()
+    }
+
     private fun tryStartActivePointer(event: PointerEvent, raw: MotionEvent?, pageSize: IntSize) {
         val candidate = event.changes.firstOrNull {
             it.changedToDownIgnoreConsumed() && it.id !in rejectedComposeIds
         } ?: return
         val rawId = composeIdToRawId[candidate.id] ?: INVALID_RAW_ID
+        val toolType = toolTypeFor(raw, rawId)
         val inBounds = isPressAction(raw) && isWithinBounds(candidate.position, pageSize)
         val allowed = inBounds &&
-            decidePointerStart(stylusOnlyProvider(), toolTypeFor(raw, rawId)) == PointerStartDecision.ALLOW
-        if (!allowed) {
+            decidePointerStart(stylusOnlyProvider(), toolType) == PointerStartDecision.ALLOW
+        val stylusOnlyFinger = stylusOnlyProvider() && isFingerToolType(toolType)
+        if (!allowed && inBounds && stylusOnlyFinger) {
+            candidate.consume()
+            panPointerId = candidate.id
+            panPrevPoint = candidate.position.toViewportPoint()
+            val startViewport = viewportProvider()
+            activeGestureViewport = startViewport
+            if (startViewport.isFit) onFingerIgnored()
+            gestureCallbacks.onViewportUpdate(startViewport)
+        } else if (!allowed) {
             rejectedComposeIds += candidate.id
             candidate.consume()
             if (inBounds) onFingerIgnored()
         } else {
-            activePointer = ActivePointer(composeId = candidate.id, rawId = rawId)
+            activePointer = ActivePointer(composeId = candidate.id, rawId = rawId, toolType = toolType)
             activeIsEraser = toolProvider() is InkSurfaceTool.Eraser
             if (activeIsEraser) {
                 candidate.consume()
@@ -276,14 +480,27 @@ private class PointerGuardSession(
         if (stillPressed.isEmpty()) {
             lockedOut = false
             resetActiveGesture()
+            endViewportGestureIfActive()
         }
     }
 
     private fun resetAllTracking() {
         resetActiveGesture()
+        endViewportGestureIfActive()
         lockedOut = false
         rejectedComposeIds.clear()
         composeIdToRawId.clear()
+    }
+
+    private fun endViewportGestureIfActive() {
+        if (pinchIds != null || panPointerId != null) {
+            pinchIds = null
+            pinchPrevPoints = null
+            panPointerId = null
+            panPrevPoint = null
+            activeGestureViewport = null
+            gestureCallbacks.onGestureEnd()
+        }
     }
 
     private fun resetActiveGesture() {
@@ -380,6 +597,7 @@ internal suspend fun PointerInputScope.guardInkAndEraserInput(
     eraseListener: EraseGestureListener,
     inputEnabledProvider: () -> Boolean = { true },
     viewportProvider: () -> Viewport = { Viewport.FIT },
+    gestureCallbacks: ViewportGestureCallbacks = NoOpViewportGestureCallbacks,
 ) {
     val eraserTracker = EraserSweepTracker(
         density = density,
@@ -392,6 +610,8 @@ internal suspend fun PointerInputScope.guardInkAndEraserInput(
         toolProvider = toolProvider,
         stylusOnlyProvider = stylusOnlyProvider,
         inputEnabledProvider = inputEnabledProvider,
+        viewportProvider = viewportProvider,
+        gestureCallbacks = gestureCallbacks,
         onFingerIgnored = onFingerIgnored,
         eraserTracker = eraserTracker,
     )

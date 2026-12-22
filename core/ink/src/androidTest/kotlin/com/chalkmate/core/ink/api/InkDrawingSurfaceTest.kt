@@ -123,7 +123,7 @@ class InkDrawingSurfaceTest {
         val p0X = PAGE_OFFSET_X + 100f
         val p0Y = PAGE_OFFSET_Y + 90f
         val p1Y = PAGE_OFFSET_Y + 270f
-        val touch = TouchSession(hostView)
+        val touch = TouchSession(hostView, toolTypeById = mapOf(0 to MotionEvent.TOOL_TYPE_STYLUS))
 
         composeRule.runOnUiThread {
             touch.down(0, p0X, p0Y)
@@ -305,7 +305,7 @@ class InkDrawingSurfaceTest {
         }
         composeRule.waitForIdle()
 
-        val touch = TouchSession(hostView)
+        val touch = TouchSession(hostView, toolTypeById = mapOf(0 to MotionEvent.TOOL_TYPE_STYLUS))
         composeRule.runOnUiThread {
             touch.down(0, PAGE_OFFSET_X + 100f, PAGE_OFFSET_Y + 180f)
             touch.move(16, Pt(0, PAGE_OFFSET_X + 260f, PAGE_OFFSET_Y + 180f))
@@ -351,7 +351,7 @@ class InkDrawingSurfaceTest {
         val xPx = PAGE_OFFSET_X + (400f / Page.WIDTH.toFloat()) * PAGE_W_PX
         val aboveYPx = PAGE_OFFSET_Y + (100f / Page.HEIGHT.toFloat()) * PAGE_H_PX
         val belowYPx = PAGE_OFFSET_Y + (300f / Page.HEIGHT.toFloat()) * PAGE_H_PX
-        val touch = TouchSession(hostView)
+        val touch = TouchSession(hostView, toolTypeById = mapOf(0 to MotionEvent.TOOL_TYPE_STYLUS))
         composeRule.runOnUiThread {
             touch.down(0, xPx, aboveYPx)
             touch.move(16, Pt(0, xPx, belowYPx))
@@ -392,7 +392,7 @@ class InkDrawingSurfaceTest {
         composeRule.waitForIdle()
 
         val y = PAGE_OFFSET_Y + 180f
-        val touch = TouchSession(hostView)
+        val touch = TouchSession(hostView, toolTypeById = mapOf(0 to MotionEvent.TOOL_TYPE_STYLUS))
         composeRule.runOnUiThread {
             touch.down(0, PAGE_OFFSET_X + 100f, y)
             touch.move(16, Pt(0, PAGE_OFFSET_X + 200f, y))
@@ -433,7 +433,7 @@ class InkDrawingSurfaceTest {
         val p0X = PAGE_OFFSET_X + 100f
         val p0Y = PAGE_OFFSET_Y + 90f
         val p1Y = PAGE_OFFSET_Y + 270f
-        val touch = TouchSession(hostView)
+        val touch = TouchSession(hostView, toolTypeById = mapOf(0 to MotionEvent.TOOL_TYPE_STYLUS))
 
         composeRule.runOnUiThread {
             touch.down(0, p0X, p0Y)
@@ -508,7 +508,7 @@ class InkDrawingSurfaceTest {
         val p1BelowY = PAGE_OFFSET_Y + (300f / Page.HEIGHT.toFloat()) * PAGE_H_PX
         val p2TopY = PAGE_OFFSET_Y + (500f / Page.HEIGHT.toFloat()) * PAGE_H_PX
         val p2BelowY = PAGE_OFFSET_Y + (700f / Page.HEIGHT.toFloat()) * PAGE_H_PX
-        val touch = TouchSession(hostView)
+        val touch = TouchSession(hostView, toolTypeById = mapOf(0 to MotionEvent.TOOL_TYPE_STYLUS))
 
         composeRule.runOnUiThread {
             touch.down(0, xPx, p1TopY)
@@ -691,7 +691,7 @@ class InkDrawingSurfaceTest {
         composeRule.waitForIdle()
 
         // Order A: pointer 0 starts; pointer 1 goes down then cancels via FLAG_CANCELED; pointer 0 finishes -> 1 stroke.
-        val orderA = TouchSession(hostView)
+        val orderA = TouchSession(hostView, toolTypeById = mapOf(0 to MotionEvent.TOOL_TYPE_STYLUS))
         composeRule.runOnUiThread {
             orderA.down(0, PAGE_OFFSET_X + 100f, PAGE_OFFSET_Y + 100f)
             orderA.move(16, Pt(0, PAGE_OFFSET_X + 200f, PAGE_OFFSET_Y + 100f))
@@ -716,7 +716,7 @@ class InkDrawingSurfaceTest {
 
         // Order B: pointer 0 cancels via FLAG_CANCELED while pointer 1 stays down
         // (and pointer 2 presses) -> lockout until all lift.
-        val orderB = TouchSession(hostView)
+        val orderB = TouchSession(hostView, toolTypeById = mapOf(0 to MotionEvent.TOOL_TYPE_STYLUS))
         composeRule.runOnUiThread {
             orderB.down(0, PAGE_OFFSET_X + 100f, PAGE_OFFSET_Y + 200f)
             orderB.move(16, Pt(0, PAGE_OFFSET_X + 220f, PAGE_OFFSET_Y + 200f))
@@ -925,7 +925,11 @@ class InkDrawingSurfaceTest {
 
     private data class Pt(val id: Int, val x: Float, val y: Float)
 
-    private class TouchSession(private val targetView: View, private val downTime: Long = SystemClock.uptimeMillis()) {
+    private class TouchSession(
+        private val targetView: View,
+        private val downTime: Long = SystemClock.uptimeMillis(),
+        private val toolTypeById: Map<Int, Int> = emptyMap(),
+    ) {
         fun down(id: Int, x: Float, y: Float) = send(0L, MotionEvent.ACTION_DOWN, 0, Pt(id, x, y))
 
         fun move(offsetMs: Long, vararg pts: Pt) = send(offsetMs, MotionEvent.ACTION_MOVE, 0, *pts)
@@ -952,7 +956,7 @@ class InkDrawingSurfaceTest {
             val props = Array(pts.size) { i ->
                 MotionEvent.PointerProperties().apply {
                     id = pts[i].id
-                    toolType = MotionEvent.TOOL_TYPE_FINGER
+                    toolType = toolTypeById[pts[i].id] ?: MotionEvent.TOOL_TYPE_FINGER
                 }
             }
             val coords = Array(pts.size) { i ->
