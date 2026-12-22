@@ -9,11 +9,19 @@ import com.chalkmate.core.model.PageId
 import com.chalkmate.core.model.RunId
 import com.chalkmate.core.model.Ulid
 import com.chalkmate.core.model.UserId
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withTimeout
 import org.junit.jupiter.api.Test
 import java.time.ZoneOffset
 import java.util.Locale
@@ -84,5 +92,20 @@ class AppModuleTest {
 
         val defaultFormatted = AppModule.provideBoardTitleFormatter().formatDefaultTitle(sampleInstant)
         CanvasOp.requireValidBoardTitle(defaultFormatted)
+    }
+
+    @Test
+    fun `provideApplicationScope uses SupervisorJob on default dispatcher and survives child failure`() = runBlocking {
+        val dispatchers = AppModule.provideDispatcherProvider()
+        val scope = AppModule.provideApplicationScope(dispatchers)
+        assertTrue(scope.isActive)
+        val captured = CompletableDeferred<Throwable>()
+        scope.launch(CoroutineExceptionHandler { _, error -> captured.complete(error) }) {
+            throw IllegalStateException("isolated child failure")
+        }
+        val error = withTimeout(1_000L) { captured.await() }
+        assertTrue(scope.isActive, "SupervisorJob scope must remain active after a child fails")
+        assertEquals("isolated child failure", error.message)
+        scope.coroutineContext[Job]?.cancel(CancellationException("test cleanup"))
     }
 }

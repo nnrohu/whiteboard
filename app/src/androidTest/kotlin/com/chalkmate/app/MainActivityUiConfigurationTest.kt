@@ -85,9 +85,9 @@ class MainActivityUiConfigurationTest {
             verifyResize(density, workPage, workTotal)
             verifyThemeAndUndo(workPage, workTotal)
         } finally {
-            runCatching { uiAutomation.setRotation(UiAutomation.ROTATION_UNFREEZE) }
-            runCatching { runShell("wm size reset") }
-            runCatching { setNightMode(dark = false) }
+            runSafely { uiAutomation.setRotation(UiAutomation.ROTATION_UNFREEZE) }
+            runSafely { runShell("wm size reset") }
+            runSafely { setNightMode(dark = false) }
         }
     }
 
@@ -264,5 +264,14 @@ private val uiAutomation: UiAutomation get() = InstrumentationRegistry.getInstru
 
 private fun runShell(command: String) {
     ParcelFileDescriptor.AutoCloseInputStream(uiAutomation.executeShellCommand(command))
-        .bufferedReader().use { it.readText() }
+        .bufferedReader().use { reader -> reader.forEachLine {} }
+}
+
+@Suppress("TooGenericExceptionCaught") // Best-effort test teardown must not mask the original failure.
+private inline fun runSafely(block: () -> Unit) {
+    try {
+        block()
+    } catch (_: RuntimeException) {
+        // Ignore teardown errors when resetting device rotation, size, or theme.
+    }
 }

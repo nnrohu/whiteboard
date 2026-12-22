@@ -3,7 +3,10 @@ package com.chalkmate.app
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
@@ -20,6 +23,7 @@ import org.junit.runner.Description
 import org.junit.runner.RunWith
 import org.junit.runners.model.Statement
 import java.io.File
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import com.chalkmate.feature.board.R as BoardR
 import com.chalkmate.feature.home.R as HomeR
@@ -107,6 +111,54 @@ class MainActivityProcessDeathTest {
                     .fetchSemanticsNodes().isNotEmpty()
             }
             composeTestRule.onNodeWithText(boardsTitle).assertIsDisplayed()
+        }
+    }
+
+    @Test
+    fun zoomAndPanSurviveActivityRecreation() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val zoomInDesc = context.getString(BoardR.string.board_zoom_in)
+        val fitDesc = context.getString(BoardR.string.board_zoom_fit)
+        val moveRightDesc = context.getString(BoardR.string.board_move_right)
+        val moveLeftDesc = context.getString(BoardR.string.board_move_left)
+
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            composeTestRule.waitUntil(WAIT_TIMEOUT_MS) {
+                composeTestRule.onAllNodesWithContentDescription(zoomInDesc)
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+            // Step 100% -> 150% -> 200%, then pan right until reaching the right edge.
+            composeTestRule.onNodeWithContentDescription(zoomInDesc).performClick()
+            composeTestRule.onNodeWithContentDescription(zoomInDesc).performClick()
+            composeTestRule.waitUntil(WAIT_TIMEOUT_MS) {
+                composeTestRule.onAllNodesWithContentDescription(moveRightDesc)
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+            composeTestRule.onNodeWithContentDescription(moveRightDesc).performClick()
+            composeTestRule.onNodeWithContentDescription(moveRightDesc).performClick()
+            composeTestRule.waitForIdle()
+            composeTestRule.onNodeWithContentDescription(moveLeftDesc).assertIsEnabled()
+            composeTestRule.onNodeWithContentDescription(moveRightDesc).assertIsNotEnabled()
+            val expectedState = context.getString(BoardR.string.board_zoom_state, 200)
+            assertEquals(
+                expectedState,
+                composeTestRule.onNodeWithContentDescription(fitDesc)
+                    .fetchSemanticsNode().config[SemanticsProperties.StateDescription],
+            )
+
+            // Recreate Activity (simulates rotation / saved-state restore) and verify zoom & pan persist.
+            scenario.recreate()
+            composeTestRule.waitUntil(WAIT_TIMEOUT_MS) {
+                composeTestRule.onAllNodesWithContentDescription(moveLeftDesc)
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+            assertEquals(
+                expectedState,
+                composeTestRule.onNodeWithContentDescription(fitDesc)
+                    .fetchSemanticsNode().config[SemanticsProperties.StateDescription],
+            )
+            composeTestRule.onNodeWithContentDescription(moveLeftDesc).assertIsEnabled()
+            composeTestRule.onNodeWithContentDescription(moveRightDesc).assertIsNotEnabled()
         }
     }
 

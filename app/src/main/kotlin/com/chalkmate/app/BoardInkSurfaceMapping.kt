@@ -35,6 +35,8 @@ internal fun BoardInkPageSlot(slotState: BoardPageSlotState, idGenerator: IdGene
         pageRevision = slotState.pageRevision,
         strokesLoaded = slotState.strokesLoaded,
         paletteVersion = slotState.paletteVersion,
+        viewport = slotState.viewport,
+        onViewportChange = slotState.onViewportChange,
     )
 }
 
