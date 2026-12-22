@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.preferencesDataStoreFile
 import com.chalkmate.core.data.settings.DataStoreSessionSettingsRepository
 import com.chalkmate.core.data.settings.DataStoreTeacherIdProvider
+import com.chalkmate.core.domain.api.ApplicationScope
 import com.chalkmate.core.domain.api.DispatcherProvider
 import com.chalkmate.core.domain.api.IdGenerator
 import com.chalkmate.core.domain.api.SessionSettingsRepository
@@ -30,6 +31,7 @@ import dagger.hilt.components.SingletonComponent
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import java.security.SecureRandom
 import java.util.Optional
@@ -70,11 +72,12 @@ internal abstract class SettingsModule {
         fun provideTeacherIdDataStore(
             @ApplicationContext context: Context,
             optionalDispatchers: Optional<DispatcherProvider>,
+            @ApplicationScope optionalApplicationScope: Optional<CoroutineScope>,
         ): DataStore<Preferences> {
             val dispatchers = optionalDispatchers.orElse(DefaultSettingsDispatchers)
             return PreferenceDataStoreFactory.create(
                 corruptionHandler = ReplaceFileCorruptionHandler { emptyPreferences() },
-                scope = CoroutineScope(SupervisorJob() + dispatchers.io),
+                scope = dataStoreScope(optionalApplicationScope.orElse(null), dispatchers),
                 produceFile = { context.preferencesDataStoreFile(TEACHER_ID_FILE) },
             )
         }
@@ -85,11 +88,12 @@ internal abstract class SettingsModule {
         fun provideSessionSettingsDataStore(
             @ApplicationContext context: Context,
             optionalDispatchers: Optional<DispatcherProvider>,
+            @ApplicationScope optionalApplicationScope: Optional<CoroutineScope>,
         ): DataStore<Preferences> {
             val dispatchers = optionalDispatchers.orElse(DefaultSettingsDispatchers)
             return PreferenceDataStoreFactory.create(
                 corruptionHandler = ReplaceFileCorruptionHandler { emptyPreferences() },
-                scope = CoroutineScope(SupervisorJob() + dispatchers.io),
+                scope = dataStoreScope(optionalApplicationScope.orElse(null), dispatchers),
                 produceFile = { context.preferencesDataStoreFile(SESSION_SETTINGS_FILE) },
             )
         }
@@ -122,6 +126,11 @@ private object DefaultSettingsDispatchers : DispatcherProvider {
     override val main: CoroutineDispatcher = Dispatchers.Main.immediate
     override val io: CoroutineDispatcher = Dispatchers.IO
     override val default: CoroutineDispatcher = Dispatchers.Default
+}
+
+internal fun dataStoreScope(applicationScope: CoroutineScope?, dispatchers: DispatcherProvider): CoroutineScope {
+    val parentJob = applicationScope?.coroutineContext?.get(Job)
+    return CoroutineScope(SupervisorJob(parentJob) + dispatchers.io)
 }
 
 private object DefaultSecureIdGenerator : IdGenerator {
