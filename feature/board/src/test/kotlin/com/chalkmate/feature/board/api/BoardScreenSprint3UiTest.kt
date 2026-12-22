@@ -1,15 +1,19 @@
 package com.chalkmate.feature.board.api
 
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
@@ -104,6 +108,50 @@ class BoardScreenSprint3UiTest {
         composeTestRule.runOnIdle { requireNotNull(capturedSlot).onDryPageDrawn(pageId) }
         dispatchDrawAndWait()
         assertTrue(composeTestRule.activity.fullyDrawnReporter.isFullyDrawnReported)
+    }
+
+    @Test
+    fun `page first preview draws strokes reports fully drawn and blocks page touches until ready`() {
+        var ready by mutableStateOf(false)
+        var childClicks = 0
+        var capturedSlot: BoardPageSlotState? = null
+        val preview = BoardScreenTestFixtures.sampleUiState(isReady = false)
+        val pageId = requireNotNull(preview.currentPage).id
+        composeTestRule.setContent {
+            ChalkmateTheme(darkTheme = false) {
+                BoardScreen(
+                    uiState = preview.copy(
+                        isReady = ready,
+                        pageRevision = 7L,
+                        strokesLoaded = true,
+                    ),
+                ) { slotState ->
+                    capturedSlot = slotState
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .testTag("page_preview_target")
+                            .clickable { childClicks++ },
+                    ) {
+                        TestStrokeCanvasStandIn(slotState)
+                    }
+                }
+            }
+        }
+        assertTrue(requireNotNull(capturedSlot).strokesLoaded)
+        assertFalse(requireNotNull(capturedSlot).inputEnabled)
+        composeTestRule.onNodeWithTag("page_preview_target").performClick()
+        assertEquals(0, childClicks)
+
+        composeTestRule.runOnIdle { requireNotNull(capturedSlot).onDryPageDrawn(pageId) }
+        dispatchDrawAndWait()
+        assertTrue(composeTestRule.activity.fullyDrawnReporter.isFullyDrawnReported)
+
+        ready = true
+        composeTestRule.waitForIdle()
+        assertTrue(requireNotNull(capturedSlot).inputEnabled)
+        composeTestRule.onNodeWithTag("page_preview_target").performClick()
+        assertEquals(1, childClicks)
     }
 
     private fun dispatchDrawAndWait() {

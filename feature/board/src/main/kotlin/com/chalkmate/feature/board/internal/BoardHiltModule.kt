@@ -12,12 +12,14 @@ import com.chalkmate.core.domain.api.OpLogReader
 import com.chalkmate.core.domain.api.OpLogWriter
 import com.chalkmate.core.domain.api.OpenOrCreateBoardUseCase
 import com.chalkmate.core.domain.api.PageDeleter
+import com.chalkmate.core.domain.api.PageOpReader
 import com.chalkmate.core.domain.api.PageRevisionReader
 import com.chalkmate.core.domain.api.RedoUseCase
 import com.chalkmate.core.domain.api.SessionSettingsRepository
 import com.chalkmate.core.domain.api.TeacherIdProvider
 import com.chalkmate.core.domain.api.UndoUseCase
 import com.chalkmate.core.model.BoardId
+import com.chalkmate.core.model.CanvasOp
 import com.chalkmate.core.model.ElementId
 import com.chalkmate.core.model.GroupId
 import com.chalkmate.core.model.OpId
@@ -45,6 +47,7 @@ internal class BoardViewModelDependencies(
     val addPage: AddPageUseCase,
     val deletePage: PageDeleter,
     val pageRevisionReader: PageRevisionReader,
+    val pageOpReader: PageOpReader,
     val undo: UndoUseCase,
     val redo: RedoUseCase,
     val observeBoardHistory: ObserveBoardHistoryUseCase,
@@ -61,6 +64,9 @@ internal abstract class BoardHiltModule {
     @BindsOptionalOf
     abstract fun bindOptionalIdGenerator(): IdGenerator
 
+    @BindsOptionalOf
+    abstract fun bindOptionalPageOpReader(): PageOpReader
+
     companion object {
         @Suppress("LongParameterList") // Hilt factory method assembling domain use cases from bound interfaces.
         @Provides
@@ -73,9 +79,11 @@ internal abstract class BoardHiltModule {
             sessionSettingsRepository: SessionSettingsRepository,
             optionalDispatchers: Optional<DispatcherProvider>,
             optionalIdGenerator: Optional<IdGenerator>,
+            optionalPageOpReader: Optional<PageOpReader>,
         ): BoardViewModelDependencies {
             val dispatchers = optionalDispatchers.orElse(DefaultBoardDispatchers)
             val ids = optionalIdGenerator.orElseGet { DefaultBoardIdGenerator }
+            val pageOpReader = optionalPageOpReader.orElse(NoOpPageOpReader)
             return BoardViewModelDependencies(
                 openOrCreateBoard = OpenOrCreateBoardUseCase(boardReader, opLogWriter, ids),
                 addStroke = AddStrokeUseCase(opLogWriter, teacherIdProvider, ids),
@@ -83,6 +91,7 @@ internal abstract class BoardHiltModule {
                 addPage = AddPageUseCase(boardReader, opLogWriter, teacherIdProvider, ids),
                 deletePage = DeletePageUseCase(boardReader, opLogWriter, teacherIdProvider, ids),
                 pageRevisionReader = pageRevisionReader,
+                pageOpReader = pageOpReader,
                 undo = UndoUseCase(opLogReader, opLogWriter, ids, dispatchers),
                 redo = RedoUseCase(opLogReader, opLogWriter, ids, dispatchers),
                 observeBoardHistory = ObserveBoardHistoryUseCase(opLogReader, dispatchers),
@@ -117,4 +126,8 @@ private object DefaultBoardIdGenerator : IdGenerator {
     override fun nextUserId(): UserId = ulid.nextUserId()
 
     override fun nextRunId(): RunId = ulid.nextRunId()
+}
+
+internal object NoOpPageOpReader : PageOpReader {
+    override suspend fun getPageOps(boardId: BoardId, pageId: PageId): List<CanvasOp> = emptyList()
 }
