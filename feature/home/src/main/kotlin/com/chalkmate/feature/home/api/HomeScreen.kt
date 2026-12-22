@@ -3,7 +3,6 @@ package com.chalkmate.feature.home.api
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
@@ -36,6 +35,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -46,6 +46,7 @@ import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.window.core.layout.WindowSizeClass
 import com.chalkmate.core.model.BoardId
 import com.chalkmate.core.model.PageId
 import com.chalkmate.feature.home.R
@@ -98,8 +99,9 @@ fun HomeRoute(
 /**
  * Adaptive, stateless boards home screen (`S3-11`, `H1`–`H5`, `BH1`–`BH5`, `X1`–`X3`).
  *
- * Uses a single-column list on compact widths (`< 600 dp`) and a grid of cards (~240 dp minimum)
- * on medium and expanded widths (`Q7`).
+ * Uses a single-column list on compact widths (`WindowSizeClass` below
+ * [WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND]) and a grid of cards (~240 dp minimum) on medium
+ * and expanded widths (`Q7`, `C5`, `S4-14`).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Suppress("LongParameterList")
@@ -131,6 +133,8 @@ fun HomeScreen(
         }
     }
 
+    val useGridLayout = currentWindowAdaptiveInfoV2().windowSizeClass
+        .isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND)
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = MaterialTheme.colorScheme.background,
@@ -145,6 +149,7 @@ fun HomeScreen(
     ) { innerPadding ->
         HomeContent(
             uiState = uiState,
+            useGridLayout = useGridLayout,
             listState = listState,
             gridState = gridState,
             onNewBoardClick = onNewBoardClick,
@@ -224,6 +229,7 @@ private fun HomeTopBar(isCreatingBoard: Boolean, onNewBoardClick: () -> Unit) {
 @Composable
 private fun HomeContent(
     uiState: HomeUiState,
+    useGridLayout: Boolean,
     listState: LazyListState,
     gridState: LazyGridState,
     onNewBoardClick: () -> Unit,
@@ -243,47 +249,44 @@ private fun HomeContent(
     }
     val screenPadding = dimensionResource(R.dimen.home_screen_padding)
     val itemSpacing = dimensionResource(R.dimen.home_item_spacing)
-    val gridBreakpoint = dimensionResource(R.dimen.home_grid_breakpoint)
     val minCardWidth = dimensionResource(R.dimen.home_grid_min_card_width)
 
-    BoxWithConstraints(modifier = modifier) {
-        if (maxWidth < gridBreakpoint) {
-            LazyColumn(
-                state = listState,
-                contentPadding = PaddingValues(screenPadding),
-                verticalArrangement = Arrangement.spacedBy(itemSpacing),
-                modifier = Modifier.fillMaxSize(),
-            ) {
-                items(items = uiState.items, key = { it.id.value }) { item ->
-                    HomeBoardItemCard(
-                        item = item,
-                        shouldRestoreFocus = uiState.focusReturnBoardId == item.id,
-                        onFocusRestored = onFocusReturnConsumed,
-                        onClick = { onBoardClick(item.id) },
-                        onRenameClick = { onOpenRename(item.id) },
-                        onDeleteClick = { onOpenDelete(item.id) },
-                    )
-                }
+    if (!useGridLayout) {
+        LazyColumn(
+            state = listState,
+            contentPadding = PaddingValues(screenPadding),
+            verticalArrangement = Arrangement.spacedBy(itemSpacing),
+            modifier = modifier,
+        ) {
+            items(items = uiState.items, key = { it.id.value }) { item ->
+                HomeBoardItemCard(
+                    item = item,
+                    shouldRestoreFocus = uiState.focusReturnBoardId == item.id,
+                    onFocusRestored = onFocusReturnConsumed,
+                    onClick = { onBoardClick(item.id) },
+                    onRenameClick = { onOpenRename(item.id) },
+                    onDeleteClick = { onOpenDelete(item.id) },
+                )
             }
-        } else {
-            LazyVerticalGrid(
-                columns = GridCells.Adaptive(minSize = minCardWidth),
-                state = gridState,
-                contentPadding = PaddingValues(screenPadding),
-                horizontalArrangement = Arrangement.spacedBy(itemSpacing),
-                verticalArrangement = Arrangement.spacedBy(itemSpacing),
-                modifier = Modifier.fillMaxSize(),
-            ) {
-                items(items = uiState.items, key = { it.id.value }) { item ->
-                    HomeBoardItemCard(
-                        item = item,
-                        shouldRestoreFocus = uiState.focusReturnBoardId == item.id,
-                        onFocusRestored = onFocusReturnConsumed,
-                        onClick = { onBoardClick(item.id) },
-                        onRenameClick = { onOpenRename(item.id) },
-                        onDeleteClick = { onOpenDelete(item.id) },
-                    )
-                }
+        }
+    } else {
+        LazyVerticalGrid(
+            columns = GridCells.Adaptive(minSize = minCardWidth),
+            state = gridState,
+            contentPadding = PaddingValues(screenPadding),
+            horizontalArrangement = Arrangement.spacedBy(itemSpacing),
+            verticalArrangement = Arrangement.spacedBy(itemSpacing),
+            modifier = modifier,
+        ) {
+            items(items = uiState.items, key = { it.id.value }) { item ->
+                HomeBoardItemCard(
+                    item = item,
+                    shouldRestoreFocus = uiState.focusReturnBoardId == item.id,
+                    onFocusRestored = onFocusReturnConsumed,
+                    onClick = { onBoardClick(item.id) },
+                    onRenameClick = { onOpenRename(item.id) },
+                    onDeleteClick = { onOpenDelete(item.id) },
+                )
             }
         }
     }

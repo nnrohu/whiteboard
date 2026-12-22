@@ -39,6 +39,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 private val COMPACT_PORTRAIT = DpSize(360.dp, 800.dp)
+private val FOLDABLE_MEDIUM = DpSize(673.dp, 841.dp)
 private val COMPACT_HEIGHT = DpSize(800.dp, 360.dp)
 private val TABLET_LANDSCAPE = DpSize(1280.dp, 800.dp)
 private const val MIN_TOUCH_TARGET_DP = 48f
@@ -101,13 +102,47 @@ class HomeScreenUiTest {
         assertTrue((firstMoreBounds.right - firstMoreBounds.left).value >= MIN_TOUCH_TARGET_DP)
         assertTrue((firstMoreBounds.bottom - firstMoreBounds.top).value >= MIN_TOUCH_TARGET_DP)
 
-        listOf(COMPACT_PORTRAIT, COMPACT_HEIGHT, TABLET_LANDSCAPE).forEach { size ->
+        listOf(COMPACT_PORTRAIT, FOLDABLE_MEDIUM, COMPACT_HEIGHT, TABLET_LANDSCAPE).forEach { size ->
             listOf(false, true).forEach { dark ->
                 windowSize = size
                 darkTheme = dark
                 composeTestRule.waitForIdle()
                 composeTestRule.onAllNodes(isRoot()).tryPerformAccessibilityChecks()
             }
+        }
+    }
+
+    @Config(qualifiers = "w360dp-h800dp-port-xhdpi")
+    @Test
+    fun `compact portrait window passes accessibility checks in light and dark themes`() {
+        composeTestRule.enableAccessibilityChecks()
+        var darkTheme by mutableStateOf(false)
+        composeTestRule.setContent {
+            ChalkmateTheme(darkTheme = darkTheme) {
+                HomeScreen(uiState = HomeScreenTestFixtures.populatedState())
+            }
+        }
+        listOf(false, true).forEach { dark ->
+            darkTheme = dark
+            composeTestRule.waitForIdle()
+            composeTestRule.onAllNodes(isRoot()).tryPerformAccessibilityChecks()
+        }
+    }
+
+    @Config(qualifiers = "w673dp-h841dp-port-xhdpi")
+    @Test
+    fun `foldable medium width window passes accessibility checks in light and dark themes`() {
+        composeTestRule.enableAccessibilityChecks()
+        var darkTheme by mutableStateOf(false)
+        composeTestRule.setContent {
+            ChalkmateTheme(darkTheme = darkTheme) {
+                HomeScreen(uiState = HomeScreenTestFixtures.populatedState())
+            }
+        }
+        listOf(false, true).forEach { dark ->
+            darkTheme = dark
+            composeTestRule.waitForIdle()
+            composeTestRule.onAllNodes(isRoot()).tryPerformAccessibilityChecks()
         }
     }
 

@@ -38,6 +38,16 @@ class HomeScreenScreenshotTest {
     fun `compact portrait list dark`() =
         capture("home_compact_portrait_dark", true, HomeScreenTestFixtures.populatedState())
 
+    @Config(qualifiers = "w673dp-h841dp-port-xhdpi")
+    @Test
+    fun `foldable medium width grid light`() =
+        capture("home_foldable_medium_light", false, HomeScreenTestFixtures.populatedState())
+
+    @Config(qualifiers = "w673dp-h841dp-port-xhdpi")
+    @Test
+    fun `foldable medium width grid dark`() =
+        capture("home_foldable_medium_dark", true, HomeScreenTestFixtures.populatedState())
+
     @Config(qualifiers = "w800dp-h360dp-land-xhdpi")
     @Test
     fun `compact height landscape grid light`() =
