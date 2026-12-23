@@ -27,6 +27,13 @@ class ChalkmateTokensAndIconsTest {
         assertTrue(ChalkmateDimensions.ListItemHorizontalPadding > 0.dp)
         assertTrue(ChalkmateDimensions.ListItemVerticalPadding > 0.dp)
         assertTrue(ChalkmateDimensions.SectionSpacing > 0.dp)
+        assertTrue(ChalkmateDimensions.LassoDashLength > 0.dp)
+        assertTrue(ChalkmateDimensions.LassoDashGap > 0.dp)
+        assertTrue(ChalkmateDimensions.SelectionStrokeWidth > 0.dp)
+        assertTrue(ChalkmateDimensions.LaserCoreWidth > 0.dp)
+        assertTrue(ChalkmateDimensions.LaserGlowWidth > ChalkmateDimensions.LaserCoreWidth)
+        assertTrue(ChalkmateDimensions.PresentHudCornerRadius > 0.dp)
+        assertTrue(ChalkmateDimensions.PresentHudPadding > 0.dp)
     }
 
     @Test
@@ -58,6 +65,13 @@ class ChalkmateTokensAndIconsTest {
             ChalkmateIcons.BackgroundRuled,
             ChalkmateIcons.BackgroundGrid,
             ChalkmateIcons.BackgroundDots,
+            ChalkmateIcons.Present,
+            ChalkmateIcons.Lasso,
+            ChalkmateIcons.Duplicate,
+            ChalkmateIcons.EditTitle,
+            ChalkmateIcons.LaserPointer,
+            ChalkmateIcons.ExportImage,
+            ChalkmateIcons.Close,
         ).forEach { icon ->
             assertEquals(24.dp, icon.defaultWidth)
             assertEquals(24.dp, icon.defaultHeight)

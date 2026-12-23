@@ -10,7 +10,7 @@ import androidx.compose.ui.graphics.vector.addPathNodes
 private const val VIEWPORT_SIZE: Float = 24f
 private const val STROKE_WIDTH_DEFAULT: Float = 2f
 
-/** Shared 24x24 vector icons exposed by `core:designsystem` (`#83`, `S5-03`). */
+/** Shared 24x24 vector icons exposed by `core:designsystem` (`#83`, `S5-03`, `S6-03`). */
 object ChalkmateIcons {
     val DeletePage: ImageVector by lazy {
         filledIcon(
@@ -234,6 +234,88 @@ object ChalkmateIcons {
                 "M6.5,18.5A1,1 0 1,0 6.5,16.5A1,1 0 1,0 6.5,18.5Z" +
                 "M12,18.5A1,1 0 1,0 12,16.5A1,1 0 1,0 12,18.5Z" +
                 "M17.5,18.5A1,1 0 1,0 17.5,16.5A1,1 0 1,0 17.5,18.5Z",
+        )
+    }
+
+    val Present: ImageVector by lazy {
+        strokedIcon(
+            name = "ChalkmatePresent",
+            paths = listOf(
+                "M3,5H21V17H3Z",
+                "M10,8.5L15.5,11L10,13.5Z",
+                "M12,17V20",
+                "M8,20H16",
+            ),
+        )
+    }
+
+    val Lasso: ImageVector by lazy {
+        strokedIcon(
+            name = "ChalkmateLasso",
+            paths = listOf(
+                "M8.5,5.5Q12,4.5 15.5,5.5",
+                "M18.2,7.5Q20,10.5 18.8,13.8",
+                "M16.2,16.2Q13.2,17.8 9.8,17.2",
+                "M5.8,7.5Q4,10.5 5.2,13.8",
+                "M7.5,16.2L5.8,19.5",
+            ),
+        )
+    }
+
+    val Duplicate: ImageVector by lazy {
+        strokedIcon(
+            name = "ChalkmateDuplicate",
+            paths = listOf(
+                "M9,9H19V19H9Z",
+                "M15,9V5H5V15H9",
+            ),
+        )
+    }
+
+    val EditTitle: ImageVector by lazy {
+        strokedIcon(
+            name = "ChalkmateEditTitle",
+            paths = listOf(
+                "M5,12.5L13.5,4L17,7.5L8.5,16H5V12.5Z",
+                "M11.5,6L15,9.5",
+                "M4,20H20",
+            ),
+        )
+    }
+
+    val LaserPointer: ImageVector by lazy {
+        strokedIcon(
+            name = "ChalkmateLaserPointer",
+            paths = listOf(
+                "M19,19L12.5,12.5",
+                "M9,7.5A1.5,1.5 0 1,0 9,10.5A1.5,1.5 0 1,0 9,7.5Z",
+                "M9,3.5V5",
+                "M3.5,9H5",
+                "M5.1,5.1L6.2,6.2",
+                "M12.9,5.1L11.8,6.2",
+                "M5.1,12.9L6.2,11.8",
+            ),
+        )
+    }
+
+    val ExportImage: ImageVector by lazy {
+        strokedIcon(
+            name = "ChalkmateExportImage",
+            paths = listOf(
+                "M4,5H20V19H4Z",
+                "M4,16L9,11L13.5,15.5L16,13L20,17",
+                "M14.5,7.5A1,1 0 1,0 14.5,9.5A1,1 0 1,0 14.5,7.5Z",
+            ),
+        )
+    }
+
+    val Close: ImageVector by lazy {
+        strokedIcon(
+            name = "ChalkmateClose",
+            paths = listOf(
+                "M6,6L18,18",
+                "M18,6L6,18",
+            ),
         )
     }
 

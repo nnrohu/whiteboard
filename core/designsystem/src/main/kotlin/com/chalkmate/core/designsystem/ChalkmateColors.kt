@@ -3,6 +3,24 @@ package com.chalkmate.core.designsystem
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 
+private val DefaultLightLaser: Color = Color(0xFFDC2626)
+private val DefaultLightLaserGlow: Color = DefaultLightLaser.copy(alpha = 0.35f)
+private val DefaultLightLassoStroke: Color = Color(0xFF2563EB)
+private val DefaultLightLassoFill: Color = DefaultLightLassoStroke.copy(alpha = 0.12f)
+private val DefaultLightSelectionStroke: Color = Color(0xFF1D4ED8)
+private val DefaultLightSelectionFill: Color = DefaultLightSelectionStroke.copy(alpha = 0.08f)
+private val DefaultLightPresentHudSurface: Color = Color(0xF0FFFFFF)
+private val DefaultLightPresentHudBorder: Color = Color(0xFF7B8494)
+
+private val DarkLaser: Color = Color(0xFFFF6B6B)
+private val DarkLaserGlow: Color = DarkLaser.copy(alpha = 0.40f)
+private val DarkLassoStroke: Color = Color(0xFF93C5FD)
+private val DarkLassoFill: Color = DarkLassoStroke.copy(alpha = 0.16f)
+private val DarkSelectionStroke: Color = Color(0xFF60A5FA)
+private val DarkSelectionFill: Color = DarkSelectionStroke.copy(alpha = 0.12f)
+private val DarkPresentHudSurface: Color = Color(0xF0151B26)
+private val DarkPresentHudBorder: Color = Color(0xFF64748B)
+
 /**
  * Board surface and chrome tokens outside Material's [ColorScheme].
  */
@@ -16,6 +34,14 @@ data class ChalkmateBoardColors(
     val swatchOutline: Color,
     val patternLine: Color,
     val patternDot: Color,
+    val laser: Color = DefaultLightLaser,
+    val laserGlow: Color = DefaultLightLaserGlow,
+    val lassoStroke: Color = DefaultLightLassoStroke,
+    val lassoFill: Color = DefaultLightLassoFill,
+    val selectionStroke: Color = DefaultLightSelectionStroke,
+    val selectionFill: Color = DefaultLightSelectionFill,
+    val presentHudSurface: Color = DefaultLightPresentHudSurface,
+    val presentHudBorder: Color = DefaultLightPresentHudBorder,
 )
 
 /**
@@ -69,6 +95,14 @@ val LightChalkmateColors: ChalkmateColors = ChalkmateColors(
         swatchOutline = Color(0xFF7C8594),
         patternLine = Color(0xFFD5DCE6),
         patternDot = Color(0xFFBAC4D4),
+        laser = DefaultLightLaser,
+        laserGlow = DefaultLightLaserGlow,
+        lassoStroke = DefaultLightLassoStroke,
+        lassoFill = DefaultLightLassoFill,
+        selectionStroke = DefaultLightSelectionStroke,
+        selectionFill = DefaultLightSelectionFill,
+        presentHudSurface = DefaultLightPresentHudSurface,
+        presentHudBorder = DefaultLightPresentHudBorder,
     ),
     inkColors = mapOf(
         ChalkmateStrokeTokens.INK_DEFAULT to Color(0xFF111827),
@@ -96,6 +130,14 @@ val DarkChalkmateColors: ChalkmateColors = ChalkmateColors(
         swatchOutline = Color(0xFF64748B),
         patternLine = Color(0xFF2D3748),
         patternDot = Color(0xFF3E4B61),
+        laser = DarkLaser,
+        laserGlow = DarkLaserGlow,
+        lassoStroke = DarkLassoStroke,
+        lassoFill = DarkLassoFill,
+        selectionStroke = DarkSelectionStroke,
+        selectionFill = DarkSelectionFill,
+        presentHudSurface = DarkPresentHudSurface,
+        presentHudBorder = DarkPresentHudBorder,
     ),
     inkColors = mapOf(
         ChalkmateStrokeTokens.INK_DEFAULT to Color(0xFFF1F5F9),

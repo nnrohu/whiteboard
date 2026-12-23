@@ -34,4 +34,12 @@ object ChalkmateDimensions {
     val ListItemHorizontalPadding: Dp = 16.dp
     val ListItemVerticalPadding: Dp = 12.dp
     val SectionSpacing: Dp = 24.dp
+
+    val LassoDashLength: Dp = 8.dp
+    val LassoDashGap: Dp = 6.dp
+    val SelectionStrokeWidth: Dp = 2.dp
+    val LaserCoreWidth: Dp = 4.dp
+    val LaserGlowWidth: Dp = 14.dp
+    val PresentHudCornerRadius: Dp = 999.dp
+    val PresentHudPadding: Dp = 8.dp
 }
