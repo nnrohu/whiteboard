@@ -19,6 +19,7 @@ always list what was considered and why it lost.
 | [0011](0011-set-page-background-and-canvas-ops-1-3.md) | `set_page_background` and `canvas-ops` 1.3 | Accepted |
 | [0012](0012-set-page-title-and-canvas-ops-1-4.md) | `set_page_title` and `canvas-ops` 1.4 | Accepted |
 | [0013](0013-reorder-pages-and-canvas-ops-1-5.md) | `reorder_pages` and `canvas-ops` 1.5 | Accepted |
+| [0014](0014-reorder-elements-and-canvas-ops-1-6.md) | `reorder_elements` and `canvas-ops` 1.6 | Accepted |
 
 ## Process
 
