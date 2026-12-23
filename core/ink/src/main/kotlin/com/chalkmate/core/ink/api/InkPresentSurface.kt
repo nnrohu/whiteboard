@@ -55,6 +55,7 @@ import com.chalkmate.core.ink.internal.drawDryPageFrame
 import com.chalkmate.core.ink.internal.drawPageBackground
 import com.chalkmate.core.ink.internal.dryPageImageKey
 import com.chalkmate.core.ink.internal.notifyDryPageDrawn
+import com.chalkmate.core.ink.internal.resolveDryPageBitmapSize
 import com.chalkmate.core.model.BoardId
 import com.chalkmate.core.model.Element
 import com.chalkmate.core.model.Page
@@ -119,8 +120,9 @@ fun InkPresentSurface(
     }
 
     val canvasSize = canvasSizeState.value
-    val pageToCanvasMatrix = remember(canvasSize) { buildPageToCanvasAndroidMatrix(canvasSize) }
-    val diskImageKey = rememberPresentDiskImageKey(boardId, page, pageRevision, canvasSize, palette, paletteVersion)
+    val bitmapSize = remember(canvasSize) { resolveDryPageBitmapSize(canvasSize.width, canvasSize.height) }
+    val pageToCanvasMatrix = remember(bitmapSize) { buildPageToCanvasAndroidMatrix(bitmapSize) }
+    val diskImageKey = rememberPresentDiskImageKey(boardId, page, pageRevision, bitmapSize, palette, paletteVersion)
     SyncDryPageLayer(
         cache = holder.pageBitmapCache,
         pageId = page.id,

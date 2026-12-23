@@ -91,16 +91,19 @@ internal fun dryPageImageKey(
     palette: InkSurfacePalette,
     paletteVersion: String = DEFAULT_PALETTE_VERSION,
     background: PageBackground = PageBackground.PLAIN,
-): DryPageImageKey = DryPageImageKey(
-    boardId = boardId,
-    pageId = pageId,
-    pageRevision = pageRevision,
-    widthPx = widthPx,
-    heightPx = heightPx,
-    isDarkTheme = palette.isDarkTheme,
-    paletteTokenHash = resolvePaletteTokenHash(palette, paletteVersion),
-    background = background,
-)
+): DryPageImageKey {
+    val bitmapSize = resolveDryPageBitmapSize(widthPx, heightPx)
+    return DryPageImageKey(
+        boardId = boardId,
+        pageId = pageId,
+        pageRevision = pageRevision,
+        widthPx = bitmapSize.width,
+        heightPx = bitmapSize.height,
+        isDarkTheme = palette.isDarkTheme,
+        paletteTokenHash = resolvePaletteTokenHash(palette, paletteVersion),
+        background = background,
+    )
+}
 
 /**
  * Computes a deterministic relative path (`<board folder>/rev_<h1_hex>_<h2_hex>`) for [key] without
