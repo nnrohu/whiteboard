@@ -61,10 +61,10 @@ class PresentAndEditingE2eTest {
         selectTool(TOOL_LASSO)
 
         drawLassoAroundCenterStroke()
-        assertNotNull("Expected 1 stroke selected", waitText("1 stroke selected"))
+        assertNotNull("Expected 1 item selected", waitText("1 item selected"))
 
         findActionScrollable(ACTION_DUPLICATE_SELECTION).click()
-        assertNotNull("Expected 1 duplicated stroke selected", waitText("1 stroke selected"))
+        assertNotNull("Expected 1 duplicated item selected", waitText("1 item selected"))
         waitForPage(pageNumber = 1, pageCount = 1, itemCount = 2)
 
         findActionScrollable(ACTION_DELETE_SELECTION).click()

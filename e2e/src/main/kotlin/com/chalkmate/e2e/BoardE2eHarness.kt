@@ -232,9 +232,12 @@ internal class BoardE2eDriver(val scope: UiAutomatorTestScope) {
     }
 
     fun selectTool(label: String) {
-        scope.onElement(timeoutMs = UI_TIMEOUT_MS) { isCheckable && hasDesc(label) }.also {
-            if (!it.isChecked) it.click()
+        val findTool: () -> UiObject2? = {
+            scope.onElementOrNull(timeoutMs = SCROLL_PROBE_MS) { isCheckable && hasDesc(label) }
         }
+        val tool = findTool() ?: scrollAnyContainerFor(findTool)
+            ?: scope.onElement(timeoutMs = UI_TIMEOUT_MS) { isCheckable && hasDesc(label) }
+        if (!tool.isChecked) tool.click()
         assertToolSelected(label)
     }
 
@@ -250,9 +253,16 @@ internal class BoardE2eDriver(val scope: UiAutomatorTestScope) {
         if (inline != null) {
             if (!inline.isChecked) inline.click()
         } else {
-            // hasDesc also matches a parent whose child has the description (the toolbar's scroll
-            // container on phones); tapping that parent's centre misses the button. Match the button.
-            scope.onElement(timeoutMs = UI_TIMEOUT_MS) { isClickable && hasDesc(COLOR_PREFIX, prefix = true) }.click()
+            val findColorButton: () -> UiObject2? = {
+                scope.onElementOrNull(timeoutMs = SCROLL_PROBE_MS) {
+                    isClickable && hasDesc(COLOR_PREFIX, prefix = true)
+                }
+            }
+            val colorBtn = findColorButton() ?: scrollAnyContainerFor(findColorButton)
+                ?: scope.onElement(timeoutMs = UI_TIMEOUT_MS) {
+                    isClickable && hasDesc(COLOR_PREFIX, prefix = true)
+                }
+            colorBtn.click()
             // On compact layouts the swatches live in a popup, which is its own window: search all windows.
             val swatch = scope.device.wait(Until.findObject(By.checkable(true).desc(colorName)), UI_TIMEOUT_MS)
             assertNotNull("Expected swatch '$colorName' in the palette popup", swatch)
@@ -261,13 +271,17 @@ internal class BoardE2eDriver(val scope: UiAutomatorTestScope) {
         assertColorSelected(colorName)
     }
 
-    fun assertColorSelected(colorName: String) = assertTrue(
-        "Expected colour '$colorName' selected",
-        awaitCondition(UI_TIMEOUT_MS) {
-            scope.onElementOrNull(timeoutMs = FAST_PROBE_MS) { isCheckable && hasDesc(colorName) }?.isChecked == true ||
-                scope.onElementOrNull(timeoutMs = FAST_PROBE_MS) { hasDesc("$COLOR_PREFIX$colorName") } != null
-        },
-    )
+    fun assertColorSelected(colorName: String) {
+        val findSelected: () -> UiObject2? = {
+            scope.onElementOrNull(timeoutMs = FAST_PROBE_MS) { isCheckable && hasDesc(colorName) }
+                ?.takeIf(UiObject2::isChecked)
+                ?: scope.onElementOrNull(timeoutMs = FAST_PROBE_MS) { hasDesc("$COLOR_PREFIX$colorName") }
+        }
+        assertNotNull(
+            "Expected colour '$colorName' selected",
+            findSelected() ?: scrollAnyContainerFor(findSelected),
+        )
+    }
 
     fun clickAction(label: String) = findActionButton(label, expectedEnabled = true).click()
 
@@ -288,17 +302,20 @@ internal class BoardE2eDriver(val scope: UiAutomatorTestScope) {
                 isClickable && hasDesc(label) && isEnabled == expectedEnabled
             }
         }
-        return quickProbe() ?: scope.device.findObjects(By.scrollable(true)).firstNotNullOfOrNull { container ->
-            // On compact phones (360-411 dp), toolbar/page-bar buttons (Undo/Redo/Zoom) can scroll off-screen.
+        return quickProbe() ?: scrollAnyContainerFor(quickProbe)
+    }
+
+    private fun scrollAnyContainerFor(probe: () -> UiObject2?): UiObject2? =
+        scope.device.findObjects(By.scrollable(true)).firstNotNullOfOrNull { container ->
+            // On compact phones (360-411 dp), toolbar/page-bar buttons (Undo/Redo/Zoom/Colour) can scroll off-screen.
             val bounds = container.visibleBounds
             val dirs = if (bounds.height() > bounds.width()) {
                 listOf(Direction.DOWN, Direction.UP)
             } else {
                 listOf(Direction.RIGHT, Direction.LEFT)
             }
-            dirs.firstNotNullOfOrNull { dir -> scrollContainerFor(container, dir, quickProbe) }
+            dirs.firstNotNullOfOrNull { dir -> scrollContainerFor(container, dir, probe) }
         }
-    }
 
     private fun scrollContainerFor(container: UiObject2, direction: Direction, probe: () -> UiObject2?): UiObject2? {
         var found: UiObject2? = null
