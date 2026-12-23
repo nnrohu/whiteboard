@@ -2,6 +2,9 @@ package com.chalkmate.app.navigation
 
 import android.os.Bundle
 import androidx.activity.compose.ReportDrawnWhen
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -10,6 +13,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSerializable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -29,11 +33,14 @@ import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
+import com.chalkmate.app.AppInkImageProvider
 import com.chalkmate.app.BoardInkPageSlot
 import com.chalkmate.app.PresentInkSurface
+import com.chalkmate.app.normalizePickedImage
 import com.chalkmate.app.pdf.launchImageShareChooser
 import com.chalkmate.app.pdf.launchPdfShareChooser
 import com.chalkmate.core.designsystem.ChalkmateTheme
+import com.chalkmate.core.domain.api.DispatcherProvider
 import com.chalkmate.core.domain.api.IdGenerator
 import com.chalkmate.core.domain.api.ResolveStartDestinationUseCase
 import com.chalkmate.core.domain.api.SessionSettings
@@ -155,6 +162,8 @@ internal class AppStartViewModel @Inject constructor(
 @Composable
 internal fun ChalkmateNavHost(
     idGenerator: IdGenerator,
+    imageProvider: AppInkImageProvider,
+    dispatchers: DispatcherProvider,
     modifier: Modifier = Modifier,
     startViewModel: AppStartViewModel = hiltViewModel(),
 ) {
@@ -197,6 +206,8 @@ internal fun ChalkmateNavHost(
             resolveChalkmateNavEntry(
                 key = key,
                 idGenerator = idGenerator,
+                imageProvider = imageProvider,
+                dispatchers = dispatchers,
                 homeListState = homeListState,
                 homeGridState = homeGridState,
                 onOpenBoard = { boardId, pageId ->
@@ -245,6 +256,8 @@ private fun rememberChalkmateBackStack(startDestination: StartDestination?): Nav
 private fun resolveChalkmateNavEntry(
     key: ChalkmateRoute,
     idGenerator: IdGenerator,
+    imageProvider: AppInkImageProvider,
+    dispatchers: DispatcherProvider,
     homeListState: androidx.compose.foundation.lazy.LazyListState,
     homeGridState: androidx.compose.foundation.lazy.grid.LazyGridState,
     onOpenBoard: (BoardId, PageId?) -> Unit,
@@ -272,13 +285,15 @@ private fun resolveChalkmateNavEntry(
     is ChalkmateRoute.Board -> boardNavEntry(
         key = key,
         idGenerator = idGenerator,
+        imageProvider = imageProvider,
+        dispatchers = dispatchers,
         onAllBoardsClick = onAllBoardsClick,
         onOpenPresent = onOpenPresent,
         onOpenShare = onOpenShare,
         onOpenSettings = onOpenSettings,
     )
 
-    is ChalkmateRoute.Present -> presentNavEntry(key = key, onBack = onBack)
+    is ChalkmateRoute.Present -> presentNavEntry(key = key, imageProvider = imageProvider, onBack = onBack)
 
     is ChalkmateRoute.Settings -> NavEntry(key) {
         SettingsRoute(onBackClick = onBack)
@@ -287,15 +302,31 @@ private fun resolveChalkmateNavEntry(
     is ChalkmateRoute.Share -> shareNavEntry(key = key, onBack = onBack)
 }
 
+@Suppress("LongParameterList")
 private fun boardNavEntry(
     key: ChalkmateRoute.Board,
     idGenerator: IdGenerator,
+    imageProvider: AppInkImageProvider,
+    dispatchers: DispatcherProvider,
     onAllBoardsClick: () -> Unit,
     onOpenPresent: (String, String?) -> Unit,
     onOpenShare: (String, String?) -> Unit,
     onOpenSettings: () -> Unit,
 ): NavEntry<ChalkmateRoute> = NavEntry(key) {
     val boardViewModel: BoardViewModel = hiltViewModel()
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val photoPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia(),
+    ) { pickedUri ->
+        if (pickedUri != null) {
+            scope.launch {
+                normalizePickedImage(context, pickedUri, dispatchers.io).onSuccess { normalized ->
+                    boardViewModel.onImagePicked(normalized.pngBytes, normalized.widthPx, normalized.heightPx)
+                }
+            }
+        }
+    }
     BoardRoute(
         viewModel = boardViewModel,
         onAllBoardsClick = onAllBoardsClick,
@@ -308,15 +339,23 @@ private fun boardNavEntry(
             onOpenShare(state.boardId?.value ?: key.boardId, state.activePageId?.value)
         },
         onSettingsClick = onOpenSettings,
+        onInsertImageClick = {
+            photoPickerLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+        },
     ) { slotState ->
         BoardInkPageSlot(
             slotState = slotState,
             idGenerator = idGenerator,
+            imageProvider = imageProvider,
         )
     }
 }
 
-private fun presentNavEntry(key: ChalkmateRoute.Present, onBack: () -> Unit): NavEntry<ChalkmateRoute> = NavEntry(key) {
+private fun presentNavEntry(
+    key: ChalkmateRoute.Present,
+    imageProvider: AppInkImageProvider?,
+    onBack: () -> Unit,
+): NavEntry<ChalkmateRoute> = NavEntry(key) {
     val presentViewModel: PresentViewModel = hiltViewModelWithArgs {
         putString(PRESENT_BOARD_ID_ARG, key.boardId)
         key.initialPageId?.let { putString(PRESENT_INITIAL_PAGE_ID_ARG, it) }
@@ -324,7 +363,7 @@ private fun presentNavEntry(key: ChalkmateRoute.Present, onBack: () -> Unit): Na
     PresentRoute(
         onExitClick = onBack,
         pageSurface = { slotState, slotModifier ->
-            PresentInkSurface(slot = slotState, modifier = slotModifier)
+            PresentInkSurface(slot = slotState, modifier = slotModifier, imageProvider = imageProvider)
         },
         viewModel = presentViewModel,
     )

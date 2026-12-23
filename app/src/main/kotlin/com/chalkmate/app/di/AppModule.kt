@@ -1,6 +1,7 @@
 package com.chalkmate.app.di
 
 import android.content.Context
+import com.chalkmate.app.AppInkImageProvider
 import com.chalkmate.app.pdf.AppBoardImageExporter
 import com.chalkmate.app.pdf.AppBoardPdfExporter
 import com.chalkmate.core.domain.api.ApplicationScope
@@ -12,6 +13,7 @@ import com.chalkmate.core.domain.api.BoardTitleFormatter
 import com.chalkmate.core.domain.api.CreateBoardUseCase
 import com.chalkmate.core.domain.api.DispatcherProvider
 import com.chalkmate.core.domain.api.IdGenerator
+import com.chalkmate.core.domain.api.LocalImageAssetStore
 import com.chalkmate.core.domain.api.OpLogWriter
 import com.chalkmate.core.domain.api.ResolveStartDestinationUseCase
 import com.chalkmate.core.domain.api.SessionSettingsRepository
@@ -93,12 +95,24 @@ internal object AppModule {
 
     @Provides
     @Singleton
+    fun provideAppInkImageProvider(
+        localImageAssetStore: LocalImageAssetStore,
+        dispatcherProvider: DispatcherProvider,
+    ): AppInkImageProvider = AppInkImageProvider(
+        assetStore = localImageAssetStore,
+        dispatchers = dispatcherProvider,
+    )
+
+    @Provides
+    @Singleton
     fun provideBoardPdfExporter(
         @ApplicationContext context: Context,
         dispatcherProvider: DispatcherProvider,
+        localImageAssetStore: LocalImageAssetStore,
     ): BoardPdfExporter = AppBoardPdfExporter(
         context = context,
         dispatchers = dispatcherProvider,
+        assetStore = localImageAssetStore,
     )
 
     @Provides
@@ -107,10 +121,12 @@ internal object AppModule {
         @ApplicationContext context: Context,
         boardReader: BoardReader,
         dispatcherProvider: DispatcherProvider,
+        localImageAssetStore: LocalImageAssetStore,
     ): BoardImageExporter = AppBoardImageExporter(
         context = context,
         boardReader = boardReader,
         dispatchers = dispatcherProvider,
+        assetStore = localImageAssetStore,
     )
 }
 
