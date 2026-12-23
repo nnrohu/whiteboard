@@ -6,11 +6,32 @@ import androidx.activity.ComponentActivity
 import androidx.activity.FullyDrawnReporter
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.getValue
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewModelScope
 import com.chalkmate.app.navigation.ChalkmateNavHost
 import com.chalkmate.core.designsystem.ChalkmateTheme
 import com.chalkmate.core.domain.api.IdGenerator
+import com.chalkmate.core.domain.api.ObserveThemeModeUseCase
+import com.chalkmate.core.domain.api.SessionSettingsRepository
+import com.chalkmate.core.domain.api.ThemeMode
 import dagger.hilt.android.AndroidEntryPoint
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.stateIn
 import javax.inject.Inject
+
+/** Observes persisted [ThemeMode] without blocking cold-start frame 1 (`ST2`, Q6). */
+@HiltViewModel
+internal class AppThemeViewModel @Inject constructor(sessionSettingsRepository: SessionSettingsRepository) :
+    ViewModel() {
+    val themeMode: StateFlow<ThemeMode> = ObserveThemeModeUseCase(sessionSettingsRepository)()
+        .stateIn(viewModelScope, SharingStarted.Eagerly, ThemeMode.SYSTEM)
+}
 
 /**
  * Single activity hosting the Navigation 3 graph between `feature:home` and `feature:board`
@@ -40,7 +61,14 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            ChalkmateTheme {
+            val themeViewModel: AppThemeViewModel = hiltViewModel()
+            val themeMode by themeViewModel.themeMode.collectAsStateWithLifecycle()
+            val darkTheme = when (themeMode) {
+                ThemeMode.SYSTEM -> isSystemInDarkTheme()
+                ThemeMode.LIGHT -> false
+                ThemeMode.DARK -> true
+            }
+            ChalkmateTheme(darkTheme = darkTheme) {
                 ChalkmateNavHost(idGenerator = idGenerator)
             }
         }
