@@ -59,6 +59,8 @@ internal fun BoardPageBar(
     onAllBoardsClick: () -> Unit = {},
     onPageBackgroundSelected: (PageBackground) -> Unit = {},
     onJumpToPage: (PageId) -> Unit = {},
+    onSetPageTitle: (PageId, String?) -> Unit = { _, _ -> },
+    onPresentClick: () -> Unit = {},
     onShareClick: () -> Unit = {},
     onSettingsClick: () -> Unit = {},
     showZoomControls: Boolean = false,
@@ -68,8 +70,10 @@ internal fun BoardPageBar(
 ) {
     var showBackgroundMenu by remember { mutableStateOf(false) }
     var showPageListSheet by remember { mutableStateOf(false) }
+    var editingTitlePageId by remember { mutableStateOf<PageId?>(null) }
     LaunchedEffect(uiState.canChangeBackground) { if (!uiState.canChangeBackground) showBackgroundMenu = false }
     LaunchedEffect(uiState.canJumpToPage) { if (!uiState.canJumpToPage) showPageListSheet = false }
+    LaunchedEffect(uiState.canEditPageTitle) { if (!uiState.canEditPageTitle) editingTitlePageId = null }
 
     val actions = PageBarActions(
         onPreviousPage = onPreviousPage,
@@ -81,6 +85,7 @@ internal fun BoardPageBar(
         onDismissBackgroundMenu = { showBackgroundMenu = false },
         onPageBackgroundSelected = onPageBackgroundSelected,
         onOpenPageList = { showPageListSheet = true },
+        onPresentClick = onPresentClick,
         onShareClick = onShareClick,
         onSettingsClick = onSettingsClick,
         onZoomOut = onZoomOut,
@@ -104,7 +109,19 @@ internal fun BoardPageBar(
             pages = uiState.pages,
             currentPageId = uiState.activePageId,
             onSelectPage = onJumpToPage,
+            onEditTitle = { pageId -> editingTitlePageId = pageId },
             onDismiss = { showPageListSheet = false },
+        )
+    }
+    val editingIndex = editingTitlePageId?.let { target -> uiState.pages.indexOfFirst { it.id == target } } ?: -1
+    if (editingIndex >= 0 && uiState.canEditPageTitle) {
+        val editingPage = uiState.pages[editingIndex]
+        EditPageTitleDialog(
+            pageId = editingPage.id,
+            pageNumber = editingIndex + 1,
+            currentTitle = editingPage.title,
+            onSave = { title -> onSetPageTitle(editingPage.id, title) },
+            onDismiss = { editingTitlePageId = null },
         )
     }
 }
@@ -155,6 +172,7 @@ private data class PageBarActions(
     val onDismissBackgroundMenu: () -> Unit,
     val onPageBackgroundSelected: (PageBackground) -> Unit,
     val onOpenPageList: () -> Unit,
+    val onPresentClick: () -> Unit,
     val onShareClick: () -> Unit,
     val onSettingsClick: () -> Unit,
     val onZoomOut: () -> Unit,
@@ -236,7 +254,11 @@ private fun TopPageBarRow(
                 onZoomIn = actions.onZoomIn,
             )
         }
-        PageBarUtilityButtons(onShareClick = actions.onShareClick, onSettingsClick = actions.onSettingsClick)
+        PageBarUtilityButtons(
+            onPresentClick = actions.onPresentClick,
+            onShareClick = actions.onShareClick,
+            onSettingsClick = actions.onSettingsClick,
+        )
     }
 }
 
@@ -305,7 +327,11 @@ private fun BelowPageCompactRows(
         ) {
             AllBoardsIconButton(onClick = actions.onAllBoardsClick)
             PageBarControls(uiState, actions, showBackgroundMenu, pageCounter = null)
-            PageBarUtilityButtons(onShareClick = actions.onShareClick, onSettingsClick = actions.onSettingsClick)
+            PageBarUtilityButtons(
+                onPresentClick = actions.onPresentClick,
+                onShareClick = actions.onShareClick,
+                onSettingsClick = actions.onSettingsClick,
+            )
         }
     }
 }
@@ -323,7 +349,11 @@ private fun BelowPageSingleRow(uiState: BoardUiState, actions: PageBarActions, s
         PageBarControls(uiState, actions, showBackgroundMenu) {
             PageCounterButton(uiState.pageNumber, uiState.pageCount, uiState.canJumpToPage, actions.onOpenPageList)
         }
-        PageBarUtilityButtons(onShareClick = actions.onShareClick, onSettingsClick = actions.onSettingsClick)
+        PageBarUtilityButtons(
+            onPresentClick = actions.onPresentClick,
+            onShareClick = actions.onShareClick,
+            onSettingsClick = actions.onSettingsClick,
+        )
     }
 }
 
@@ -364,7 +394,11 @@ private fun EndColumnPageBar(
                     modifier = Modifier.widthIn(max = maxWidth - barPadding * 2),
                 )
             }
-            PageBarUtilityButtons(onShareClick = actions.onShareClick, onSettingsClick = actions.onSettingsClick)
+            PageBarUtilityButtons(
+                onPresentClick = actions.onPresentClick,
+                onShareClick = actions.onShareClick,
+                onSettingsClick = actions.onSettingsClick,
+            )
         }
     }
 }

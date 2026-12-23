@@ -11,6 +11,7 @@ import com.chalkmate.core.model.BoardId
 import com.chalkmate.core.model.BoardReducer
 import com.chalkmate.core.model.CanvasOp
 import com.chalkmate.core.model.ColorToken
+import com.chalkmate.core.model.ElementId
 import com.chalkmate.core.model.Page
 import com.chalkmate.core.model.PageId
 import com.chalkmate.core.model.UndoRedoHistory
@@ -164,6 +165,8 @@ internal fun projectBoardUiState(
     viewport: Viewport = Viewport.FIT,
     pageFirstPreview: Page? = null,
     showPageJumpAnnouncement: Boolean = false,
+    isLassoActive: Boolean = false,
+    selectedElementIds: List<ElementId> = emptyList(),
 ): BoardUiState {
     val showPreview = snapshot == null && pageFirstPreview != null && !isCorrupt
     val (pages, resolvedIndex) = resolveVisiblePages(snapshot, pageFirstPreview, showPreview, selectedPageId)
@@ -192,6 +195,8 @@ internal fun projectBoardUiState(
         viewport = viewport,
         defaultPageBackground = settings.defaultPageBackground,
         showPageJumpAnnouncement = showPageJumpAnnouncement,
+        isLassoActive = isLassoActive,
+        selectedElementIds = selectedElementIds,
     )
 }
 

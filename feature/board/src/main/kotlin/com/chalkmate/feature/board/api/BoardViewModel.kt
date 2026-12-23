@@ -6,10 +6,13 @@ import androidx.lifecycle.viewModelScope
 import com.chalkmate.core.domain.api.AddPageUseCase
 import com.chalkmate.core.domain.api.AddStrokeUseCase
 import com.chalkmate.core.domain.api.CorruptOpLogException
+import com.chalkmate.core.domain.api.DeleteElementsUseCase
 import com.chalkmate.core.domain.api.DispatcherProvider
 import com.chalkmate.core.domain.api.DrawingTool
+import com.chalkmate.core.domain.api.DuplicateElementsUseCase
 import com.chalkmate.core.domain.api.EraseStrokesUseCase
 import com.chalkmate.core.domain.api.InvalidCanvasOpException
+import com.chalkmate.core.domain.api.MoveElementsUseCase
 import com.chalkmate.core.domain.api.ObserveBoardHistoryUseCase
 import com.chalkmate.core.domain.api.OpenOrCreateBoardUseCase
 import com.chalkmate.core.domain.api.PageDeleter
@@ -20,6 +23,7 @@ import com.chalkmate.core.domain.api.RedoUseCase
 import com.chalkmate.core.domain.api.SessionSettings
 import com.chalkmate.core.domain.api.SessionSettingsRepository
 import com.chalkmate.core.domain.api.SetPageBackgroundUseCase
+import com.chalkmate.core.domain.api.SetPageTitleUseCase
 import com.chalkmate.core.domain.api.UndoUseCase
 import com.chalkmate.core.model.BoardId
 import com.chalkmate.core.model.CanvasOp
@@ -32,14 +36,11 @@ import com.chalkmate.core.model.PageId
 import com.chalkmate.core.model.PanDirection
 import com.chalkmate.core.model.UndoRedoHistory
 import com.chalkmate.core.model.Viewport
+import com.chalkmate.feature.board.internal.BoardLassoController
 import com.chalkmate.feature.board.internal.BoardSavedState
+import com.chalkmate.feature.board.internal.BoardSessionHelpers
 import com.chalkmate.feature.board.internal.BoardViewModelDependencies
-import com.chalkmate.feature.board.internal.HistoryPageTransition
 import com.chalkmate.feature.board.internal.NoOpPageOpReader
-import com.chalkmate.feature.board.internal.applyBoardOwnedSettingsOnto
-import com.chalkmate.feature.board.internal.mergeExternalSessionSettings
-import com.chalkmate.feature.board.internal.pageBeforeRemovedPage
-import com.chalkmate.feature.board.internal.planHistoryPageTransition
 import com.chalkmate.feature.board.internal.projectBoardUiState
 import com.chalkmate.feature.board.internal.readPageFirstPreviewSafely
 import com.chalkmate.feature.board.internal.readPageRevisionSafely
@@ -53,11 +54,11 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.yield
 import javax.inject.Inject
 
 /**
@@ -81,6 +82,10 @@ class BoardViewModel(
     private val pageRevisionReader: PageRevisionReader = NoOpPageRevisionReader,
     private val pageOpReader: PageOpReader = NoOpPageOpReader,
     private val setPageBackground: SetPageBackgroundUseCase? = null,
+    private val setPageTitle: SetPageTitleUseCase? = null,
+    private val moveElements: MoveElementsUseCase? = null,
+    private val duplicateElements: DuplicateElementsUseCase? = null,
+    private val deleteElements: DeleteElementsUseCase? = null,
 ) : ViewModel(CoroutineScope(SupervisorJob() + dispatchers.main)) {
 
     @Inject
@@ -102,6 +107,10 @@ class BoardViewModel(
         pageRevisionReader = dependencies.pageRevisionReader,
         pageOpReader = dependencies.pageOpReader,
         setPageBackground = dependencies.setPageBackground,
+        setPageTitle = dependencies.setPageTitle,
+        moveElements = dependencies.moveElements,
+        duplicateElements = dependencies.duplicateElements,
+        deleteElements = dependencies.deleteElements,
     )
 
     private val computeDispatcher = dispatchers.default
@@ -123,6 +132,7 @@ class BoardViewModel(
     private var showStylusOnlyHint: Boolean = false
     private var deletedPageNumber: Int? = null
     private var showPageJumpAnnouncement: Boolean = false
+    private val lasso = BoardLassoController()
     private var hintBoardId: BoardId? = null
     private var currentSettings: SessionSettings = BoardSavedState.readInitialSettings(savedStateHandle)
 
@@ -151,75 +161,48 @@ class BoardViewModel(
 
     /** Appends finished wet strokes immediately onto [pageId] reported by the ink surface (`D4`). */
     fun onStrokesFinished(pageId: PageId, strokes: List<Element.Stroke>) {
-        if (!initialized || strokes.isEmpty() || isCorruptFlow.value) return
-        launchCommand {
-            if (!initialized || isCorruptFlow.value) return@launchCommand
-            val boardId = currentBoardId ?: return@launchCommand
-            val previousSnapshot = historySnapshots.value
-            if (previousSnapshot?.board?.pages?.none { it.id == pageId } == true) return@launchCommand
-            runGroupWrite {
-                val appended = addStroke(boardId, pageId, strokes)
-                if (appended.isNotEmpty()) {
-                    historySnapshots.first { it != null && it !== previousSnapshot }
-                }
+        if (strokes.isEmpty()) return
+        runReadyGroupCommand { boardId, previous ->
+            if (previous?.board?.pages?.none { it.id == pageId } != true &&
+                addStroke(boardId, pageId, strokes).isNotEmpty()
+            ) {
+                waitForNextSnapshot(previous)
             }
         }
     }
 
     /** Appends one `remove_element` op per distinct erased id on the active page (`E1`, `G1`). */
     fun onEraseHits(elementIds: List<ElementId>) {
-        if (!initialized || elementIds.isEmpty() || isCorruptFlow.value) return
-        val capturedPageId = _uiState.value.currentPage?.id ?: return
-        launchCommand {
-            if (!initialized || isCorruptFlow.value) return@launchCommand
-            val boardId = currentBoardId ?: return@launchCommand
-            val previousSnapshot = historySnapshots.value
-            if (previousSnapshot?.board?.pages?.none { it.id == capturedPageId } == true) return@launchCommand
-            runGroupWrite {
-                val appended = eraseStrokes(boardId, capturedPageId, elementIds)
-                if (appended.isNotEmpty()) {
-                    historySnapshots.first { it != null && it !== previousSnapshot }
-                }
+        val pageId = _uiState.value.currentPage?.id ?: return
+        if (elementIds.isEmpty()) return
+        runReadyGroupCommand { boardId, previous ->
+            if (previous?.board?.pages?.none { it.id == pageId } != true &&
+                eraseStrokes(boardId, pageId, elementIds).isNotEmpty()
+            ) {
+                waitForNextSnapshot(previous)
             }
         }
     }
 
     /** Inserts a new page using [SessionSettings.defaultPageBackground] after the active page (`P2`, `Q3`). */
     fun onAddPage() {
-        if (!initialized || isCorruptFlow.value) return
-        launchCommand {
-            if (!initialized || isCorruptFlow.value) return@launchCommand
-            val boardId = currentBoardId ?: return@launchCommand
-            val afterPageId = selectedPageId
-                ?: historySnapshots.value?.board?.pages?.lastOrNull()?.id
-                ?: return@launchCommand
-            runGroupWrite {
-                val createdOp = addPage(boardId, afterPageId, background = currentSettings.defaultPageBackground)
-                pendingCreatedPageId = createdOp.pageId
-                selectPage(boardId, createdOp.pageId)
-                historySnapshots.first { snap ->
-                    snap != null && snap.board.pages.any { page -> page.id == createdOp.pageId }
-                }
-            }
+        runReadyGroupCommand { boardId, previous ->
+            val afterPageId = selectedPageId ?: previous?.board?.pages?.lastOrNull()?.id ?: return@runReadyGroupCommand
+            val createdOp = addPage(boardId, afterPageId, background = currentSettings.defaultPageBackground)
+            pendingCreatedPageId = createdOp.pageId
+            selectPage(boardId, createdOp.pageId)
+            historySnapshots.first { snap -> snap != null && snap.board.pages.any { it.id == createdOp.pageId } }
         }
     }
 
     /** Changes the active page's paper background via `set_page_background` (`1.3`, ADR 0011). */
     fun onPageBackgroundSelected(background: PageBackground) {
-        if (!initialized || isCorruptFlow.value) return
-        launchCommand {
-            if (!initialized || isCorruptFlow.value) return@launchCommand
-            val boardId = currentBoardId ?: return@launchCommand
-            val pageId = selectedPageId ?: return@launchCommand
-            val useCase = setPageBackground ?: return@launchCommand
-            val previousSnapshot = historySnapshots.value
-            val currentPage = previousSnapshot?.board?.pages?.firstOrNull { it.id == pageId } ?: return@launchCommand
-            if (currentPage.background == background) return@launchCommand
-            runGroupWrite {
-                val appended = useCase(boardId, pageId, background)
-                if (appended != null) {
-                    historySnapshots.first { it != null && it !== previousSnapshot }
-                }
+        val useCase = setPageBackground ?: return
+        val pageId = selectedPageId ?: return
+        runReadyGroupCommand { boardId, previous ->
+            val currentPage = previous?.board?.pages?.firstOrNull { it.id == pageId } ?: return@runReadyGroupCommand
+            if (currentPage.background != background && useCase(boardId, pageId, background) != null) {
+                waitForNextSnapshot(previous)
             }
         }
     }
@@ -250,7 +233,13 @@ class BoardViewModel(
     }
 
     private suspend fun deleteCurrentPage() {
-        val plan = resolveDeletePlan() ?: return
+        val plan = BoardSessionHelpers.resolveDeletePagePlan(
+            boardId = currentBoardId,
+            snapshot = historySnapshots.value,
+            selectedPageId = selectedPageId,
+            isCorrupt = isCorruptFlow.value,
+            isWritingGroup = isWritingGroup,
+        ) ?: return
         pendingDeleteTargetPageId = plan.targetAfterDeleteId
         try {
             runGroupWrite {
@@ -267,28 +256,6 @@ class BoardViewModel(
             pendingDeleteTargetPageId = null
         }
     }
-
-    private fun resolveDeletePlan(): DeletePagePlan? {
-        val boardId = currentBoardId
-        val snapshot = historySnapshots.value
-        val pages = snapshot?.board?.pages.orEmpty()
-        val deletedIndex = pages.indexOfFirst { it.id == selectedPageId }
-        val eligible = !isCorruptFlow.value && !isWritingGroup &&
-            boardId != null && snapshot != null && pages.size > 1 && deletedIndex >= 0
-        if (!eligible) return null
-        val deletedPageId = pages[deletedIndex].id
-        return pageBeforeRemovedPage(pages, deletedPageId)?.let { targetId ->
-            DeletePagePlan(boardId, snapshot, deletedIndex, deletedPageId, targetId)
-        }
-    }
-
-    private data class DeletePagePlan(
-        val boardId: BoardId,
-        val snapshot: UndoRedoHistory.Snapshot,
-        val deletedIndex: Int,
-        val deletedPageId: PageId,
-        val targetAfterDeleteId: PageId,
-    )
 
     /** Moves to the previous page without writing an op (`P3`, `P4`). */
     fun onPreviousPage() {
@@ -330,13 +297,94 @@ class BoardViewModel(
         }
     }
 
+    /** Sets or clears [pageId]'s title via `set_page_title` (`1.4`, ADR 0012, `PT2`). */
+    fun onSetPageTitle(pageId: PageId, rawTitle: String?) {
+        val useCase = setPageTitle ?: return
+        runReadyGroupCommand { boardId, previous ->
+            lasso.setPageTitleIfChanged(useCase, boardId, pageId, rawTitle, previous) { waitForNextSnapshot(previous) }
+        }
+    }
+
+    /** Activates Lasso mode without mutating persisted `SessionSettings.selectedTool`. */
+    fun onSelectLasso() {
+        if (!isCorruptFlow.value && lasso.activate()) publishUiState(historySnapshots.value)
+    }
+
+    /** Replaces the active lasso selection with distinct element IDs currently on the active page. */
+    fun onSelectionChanged(elementIds: List<ElementId>) {
+        if (initialized && !isCorruptFlow.value &&
+            lasso.updateSelection(elementIds, historySnapshots.value, selectedPageId)
+        ) {
+            publishUiState(historySnapshots.value)
+        }
+    }
+
+    /** Clears the current lasso selection without leaving Lasso mode. */
+    fun onClearSelection() {
+        if (lasso.clearSelection()) publishUiState(historySnapshots.value)
+    }
+
+    /** Commits a dragged lasso selection translation as one undoable batch (`LS2`, `LS4`). */
+    fun onMoveSelectionCommit(elementIds: List<ElementId>, dx: Double, dy: Double) {
+        val useCase = moveElements?.takeIf { elementIds.isNotEmpty() } ?: return
+        val pageId = selectedPageId ?: return
+        runReadyGroupCommand { boardId, previous ->
+            lasso.moveSelection(useCase, boardId, pageId, elementIds, dx, dy, previous) {
+                waitForNextSnapshot(previous)
+            }
+        }
+    }
+
+    /** Duplicates the selected strokes and moves selection onto the newly created copies (`LS3`, `LS4`). */
+    fun onDuplicateSelection() {
+        val useCase = duplicateElements
+        val targetIds = lasso.selectedElementIds
+        val pageId = selectedPageId
+        if (!isWritingGroup) {
+            if (useCase != null && targetIds.isNotEmpty() && pageId != null) {
+                runReadyGroupCommand { boardId, previous ->
+                    lasso.duplicateSelection(useCase, boardId, pageId, targetIds, previous, ::markCorrupt) {
+                        awaitNextSnapshot(previous)
+                    }
+                }
+            }
+        }
+    }
+
+    /** Deletes the selected elements in one undoable batch and clears selection (`LS3`, `LS4`). */
+    fun onDeleteSelection() {
+        val useCase = deleteElements
+        val targetIds = lasso.selectedElementIds
+        val pageId = selectedPageId
+        if (!isWritingGroup) {
+            if (useCase != null && targetIds.isNotEmpty() && pageId != null) {
+                runReadyGroupCommand { boardId, previous ->
+                    lasso.deleteSelection(useCase, boardId, pageId, targetIds, previous) {
+                        waitForNextSnapshot(previous)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun runReadyGroupCommand(block: suspend (BoardId, UndoRedoHistory.Snapshot?) -> Unit) {
+        if (!initialized || isCorruptFlow.value) return
+        launchCommand {
+            val boardId = currentBoardId?.takeIf { initialized && !isCorruptFlow.value } ?: return@launchCommand
+            val previous = historySnapshots.value
+            runGroupWrite { block(boardId, previous) }
+        }
+    }
+
     /** Switches the active [DrawingTool], keeping each inking tool's remembered colour (`C4`). */
     fun onSelectTool(tool: DrawingTool) {
+        lasso.exit()
         updateToolSettings { settings -> settings.withSelectedTool(tool) }
     }
 
     /** Selects the active palette's inking tool together with [color] (`C4`, palette rule). */
     fun onSelectColor(color: ColorToken) {
+        lasso.exit()
         updateToolSettings { settings -> settings.selectInkingToolAndColor(settings.activePaletteTool, color) }
     }
 
@@ -406,6 +454,7 @@ class BoardViewModel(
     private fun updateViewport(next: Viewport) {
         if (next == currentViewport) return
         currentViewport = next
+        lasso.clearSelection()
         BoardSavedState.writeViewport(savedStateHandle, next)
         publishUiState(historySnapshots.value)
     }
@@ -416,25 +465,20 @@ class BoardViewModel(
         mutate: suspend (BoardId) -> List<CanvasOp>,
     ) {
         val boardId = currentBoardId ?: return
-        val transition = planHistoryPageTransition(targetGroup, snapshot.board.pages, selectedPageId)
-        if (transition is HistoryPageTransition.SwitchBeforeMutation) {
-            selectPage(boardId, transition.pageId)
-            yield()
-        }
-        runGroupWrite {
-            val written = mutate(boardId)
-            if (written.isNotEmpty()) {
-                if (transition is HistoryPageTransition.ShowAfterMutation) {
-                    pendingCreatedPageId = transition.pageId
-                    selectPage(boardId, transition.pageId)
-                    historySnapshots.first { snap ->
-                        snap != null && snap !== snapshot && snap.board.pages.any { it.id == transition.pageId }
-                    }
-                } else {
-                    historySnapshots.first { it != null && it !== snapshot }
-                }
-            }
-        }
+        BoardSessionHelpers.runHistoryStepTransition(
+            boardId = boardId,
+            snapshot = snapshot,
+            targetGroup = targetGroup,
+            selectedPageId = selectedPageId,
+            onSelectPage = { pageId -> selectPage(boardId, pageId) },
+            onPendingCreatedPage = { pageId -> pendingCreatedPageId = pageId },
+            runWrite = ::runGroupWrite,
+            mutate = mutate,
+            awaitPageVisible = { pageId ->
+                historySnapshots.first { s -> s != null && s !== snapshot && s.board.pages.any { it.id == pageId } }
+            },
+            awaitNext = { waitForNextSnapshot(snapshot) },
+        )
     }
 
     private suspend fun <T> runGroupWrite(block: suspend () -> T): T {
@@ -449,7 +493,7 @@ class BoardViewModel(
     }
 
     private suspend fun initialize() {
-        val persisted = readSettingsSafely() ?: SessionSettings()
+        val persisted = BoardSessionHelpers.readSettingsSafely(sessionSettingsRepository) ?: SessionSettings()
         val savedBoardId = BoardSavedState.readSavedBoardId(savedStateHandle)
         val savedPageId = BoardSavedState.readSavedPageId(savedStateHandle)
         val resolvedToolSettings = toolEditsBeforeInit.fold(
@@ -465,14 +509,10 @@ class BoardViewModel(
             publishPageFirstPreviewIfAvailable(targetBoardId, targetPageId)
         }
 
-        val openedBoard = try {
-            openOrCreateBoard(targetBoardId)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: CorruptOpLogException) {
-            markCorrupt(targetBoardId)
-            return
-        }
+        val openedBoard = BoardSessionHelpers.openBoardOrNull(
+            open = { openOrCreateBoard(targetBoardId) },
+            onCorrupt = { markCorrupt(targetBoardId) },
+        ) ?: return
 
         if (hintBoardId != openedBoard.id) {
             hintBoardId = openedBoard.id
@@ -547,21 +587,15 @@ class BoardViewModel(
 
     private fun startObservingSettings() {
         viewModelScope.launch {
-            var lastObservedStylusOnly: Boolean? = null
-            sessionSettingsRepository.observeSettings()
-                .catch { error ->
-                    if (error is CancellationException) throw error
-                }
-                .collect { emitted ->
-                    val updated = mergeExternalSessionSettings(currentSettings, emitted, lastObservedStylusOnly)
-                    lastObservedStylusOnly = emitted.stylusOnly
-                    if (updated != currentSettings) {
-                        val stylusChanged = updated.stylusOnly != currentSettings.stylusOnly
-                        currentSettings = updated
-                        if (stylusChanged) BoardSavedState.writeAll(savedStateHandle, currentSettings)
-                        publishUiState(historySnapshots.value)
-                    }
-                }
+            BoardSessionHelpers.collectExternalSettings(
+                repository = sessionSettingsRepository,
+                getCurrent = { currentSettings },
+                onUpdated = { updated, stylusChanged ->
+                    currentSettings = updated
+                    if (stylusChanged) BoardSavedState.writeAll(savedStateHandle, currentSettings)
+                    publishUiState(historySnapshots.value)
+                },
+            )
         }
     }
 
@@ -593,7 +627,7 @@ class BoardViewModel(
         val pending = pendingCreatedPageId
         if (pending != null && snapshot.board.pages.any { it.id == pending }) {
             pendingCreatedPageId = null
-        } else if (shouldFallbackStalePage(snapshot)) {
+        } else if (BoardSessionHelpers.shouldFallbackFromStalePage(snapshot, selectedPageId, pendingCreatedPageId)) {
             val fallbackId = pendingDeleteTargetPageId
                 ?.takeIf { target -> snapshot.board.pages.any { it.id == target } }
                 ?: snapshot.board.pages.first().id
@@ -602,28 +636,17 @@ class BoardViewModel(
             BoardSavedState.writeAll(savedStateHandle, currentSettings)
         }
         val activePageId = selectedPageId?.takeIf { id -> snapshot.board.pages.any { it.id == id } }
+        lasso.clearIfAnyMissing(snapshot, activePageId)
         currentPageRevision =
             activePageId?.let { readPageRevisionSafely(pageRevisionReader, snapshot.board.id, it)?.lastSeq }
         publishUiState(snapshot)
     }
 
-    private fun shouldFallbackStalePage(snapshot: UndoRedoHistory.Snapshot): Boolean {
-        val pages = snapshot.board.pages
-        val currentId = selectedPageId
-        return pendingCreatedPageId == null &&
-            currentId != null &&
-            pages.isNotEmpty() &&
-            pages.none { it.id == currentId }
-    }
-
     private fun stepPage(delta: Int) {
         val boardId = currentBoardId ?: return
-        val pages = historySnapshots.value?.board?.pages.orEmpty()
-        val currentIndex = pages.indexOfFirst { it.id == selectedPageId }.coerceAtLeast(0)
-        val nextPage = pages.getOrNull(currentIndex + delta)
-        if (nextPage != null && nextPage.id != selectedPageId) {
-            selectPage(boardId, nextPage.id)
-        }
+        val nextPageId = BoardSessionHelpers.resolveSteppedPageId(historySnapshots.value, selectedPageId, delta)
+            ?: return
+        selectPage(boardId, nextPageId)
     }
 
     private fun selectPage(boardId: BoardId, pageId: PageId) {
@@ -632,6 +655,7 @@ class BoardViewModel(
         currentPageRevision = null
         showPageJumpAnnouncement = false
         if (pageChanged) {
+            lasso.clearSelection()
             currentViewport = currentViewport.forPageSwitch()
             BoardSavedState.writeViewport(savedStateHandle, currentViewport)
         }
@@ -670,6 +694,7 @@ class BoardViewModel(
             currentSettings = currentSettings.copy(lastBoardId = boardId)
         }
         isCorruptFlow.value = true
+        lasso.exit()
         pendingPageId = null
         pageFirstPreview = null
         currentPageRevision = null
@@ -692,7 +717,16 @@ class BoardViewModel(
             viewport = currentViewport,
             pageFirstPreview = pageFirstPreview,
             showPageJumpAnnouncement = showPageJumpAnnouncement,
+            isLassoActive = lasso.isLassoActive,
+            selectedElementIds = lasso.selectedElementIds,
         )
+    }
+
+    private suspend fun awaitNextSnapshot(previousSnapshot: UndoRedoHistory.Snapshot?): UndoRedoHistory.Snapshot =
+        historySnapshots.filterNotNull().first { it !== previousSnapshot }
+
+    private suspend fun waitForNextSnapshot(previousSnapshot: UndoRedoHistory.Snapshot?) {
+        historySnapshots.first { it != null && it !== previousSnapshot }
     }
 
     private fun launchSerialized(block: suspend () -> Unit) {
@@ -724,26 +758,9 @@ class BoardViewModel(
         }
     }
 
-    @Suppress("TooGenericExceptionCaught") // Non-cancellation storage failures must not tear down active board session.
-    private suspend fun readSettingsSafely(): SessionSettings? = try {
-        sessionSettingsRepository.getSettings()
-    } catch (e: CancellationException) {
-        throw e
-    } catch (_: Exception) {
-        null
-    }
-
-    @Suppress("TooGenericExceptionCaught") // Non-cancellation storage failures must not tear down active board session.
     private suspend fun persistLatestSettings() {
         settingsWriteMutex.withLock {
-            val latest = currentSettings
-            try {
-                sessionSettingsRepository.updateSettings { existing -> applyBoardOwnedSettingsOnto(existing, latest) }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                // SavedStateHandle retains latest UI state for the current session even if disk persistence fails.
-            }
+            BoardSessionHelpers.persistBoardSettingsSafely(sessionSettingsRepository, currentSettings)
         }
     }
 }

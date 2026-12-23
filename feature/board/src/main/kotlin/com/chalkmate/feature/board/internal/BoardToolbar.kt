@@ -78,6 +78,7 @@ internal fun BoardToolbar(
     onZoomOut: () -> Unit = {},
     onFitPage: () -> Unit = {},
     onZoomIn: () -> Unit = {},
+    onSelectLasso: () -> Unit = {},
 ) {
     var isPopupOpen by remember { mutableStateOf(false) }
     LaunchedEffect(inlinePalette) {
@@ -110,6 +111,7 @@ internal fun BoardToolbar(
             onZoomOut = onZoomOut,
             onFitPage = onFitPage,
             onZoomIn = onZoomIn,
+            onSelectLasso = onSelectLasso,
         )
     }
 
@@ -196,6 +198,7 @@ private fun ToolbarItemsContent(
     onZoomOut: () -> Unit,
     onFitPage: () -> Unit,
     onZoomIn: () -> Unit,
+    onSelectLasso: () -> Unit,
 ) {
     val isVertical = placement == ToolbarPlacement.START_COLUMN
     if (showAllBoardsButton) {
@@ -204,8 +207,10 @@ private fun ToolbarItemsContent(
     }
     ToolSelectionGroup(
         selectedTool = uiState.selectedTool,
+        isLassoActive = uiState.isLassoActive,
         isVertical = isVertical,
         onSelectTool = onSelectTool,
+        onSelectLasso = onSelectLasso,
     )
     ToolbarDivider(isVertical = isVertical)
     StylusOnlyToggle(
@@ -243,27 +248,39 @@ private fun ToolbarItemsContent(
 }
 
 @Composable
-private fun ToolSelectionGroup(selectedTool: DrawingTool, isVertical: Boolean, onSelectTool: (DrawingTool) -> Unit) {
+private fun ToolSelectionGroup(
+    selectedTool: DrawingTool,
+    isLassoActive: Boolean,
+    isVertical: Boolean,
+    onSelectTool: (DrawingTool) -> Unit,
+    onSelectLasso: () -> Unit,
+) {
     val itemSpacing = ChalkmateDimensions.BarItemSpacing
     val groupModifier = Modifier.selectableGroup()
     val tools: @Composable () -> Unit = {
         ToolToggleButton(
             icon = ChalkmateIcons.Pen,
             label = stringResource(R.string.board_tool_pen),
-            selected = selectedTool == DrawingTool.PEN,
+            selected = !isLassoActive && selectedTool == DrawingTool.PEN,
             onClick = { onSelectTool(DrawingTool.PEN) },
         )
         ToolToggleButton(
             icon = ChalkmateIcons.Highlighter,
             label = stringResource(R.string.board_tool_highlighter),
-            selected = selectedTool == DrawingTool.HIGHLIGHTER,
+            selected = !isLassoActive && selectedTool == DrawingTool.HIGHLIGHTER,
             onClick = { onSelectTool(DrawingTool.HIGHLIGHTER) },
         )
         ToolToggleButton(
             icon = ChalkmateIcons.Eraser,
             label = stringResource(R.string.board_tool_eraser),
-            selected = selectedTool == DrawingTool.ERASER,
+            selected = !isLassoActive && selectedTool == DrawingTool.ERASER,
             onClick = { onSelectTool(DrawingTool.ERASER) },
+        )
+        ToolToggleButton(
+            icon = ChalkmateIcons.Lasso,
+            label = stringResource(R.string.board_tool_lasso),
+            selected = isLassoActive,
+            onClick = onSelectLasso,
         )
     }
 

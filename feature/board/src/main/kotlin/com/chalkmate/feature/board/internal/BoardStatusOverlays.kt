@@ -23,7 +23,21 @@ import androidx.compose.ui.text.style.TextAlign
 import com.chalkmate.core.designsystem.ChalkmateDimensions
 import com.chalkmate.core.designsystem.ChalkmateTheme
 import com.chalkmate.feature.board.R
+import com.chalkmate.feature.board.api.BoardUiState
 import kotlinx.coroutines.delay
+
+@Composable
+internal fun boardPageAreaDescription(uiState: BoardUiState): String = if (uiState.pageCount > 0) {
+    pluralStringResource(
+        R.plurals.board_page_area_description,
+        uiState.itemCount,
+        uiState.pageNumber,
+        uiState.pageCount,
+        uiState.itemCount,
+    )
+} else {
+    stringResource(R.string.board_page_area_empty)
+}
 
 private const val ANNOUNCEMENT_DURATION_MS = 3_000L
 
