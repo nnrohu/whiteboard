@@ -13,6 +13,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -128,8 +129,8 @@ class MainActivityProcessDeathTest {
                     .fetchSemanticsNodes().isNotEmpty()
             }
             // Step 100% -> 150% -> 200%, then pan right until reaching the right edge.
-            composeTestRule.onNodeWithContentDescription(zoomInDesc).performClick()
-            composeTestRule.onNodeWithContentDescription(zoomInDesc).performClick()
+            composeTestRule.onNodeWithContentDescription(zoomInDesc).performScrollTo().performClick()
+            composeTestRule.onNodeWithContentDescription(zoomInDesc).performScrollTo().performClick()
             composeTestRule.waitUntil(WAIT_TIMEOUT_MS) {
                 composeTestRule.onAllNodesWithContentDescription(moveRightDesc)
                     .fetchSemanticsNodes().isNotEmpty()
