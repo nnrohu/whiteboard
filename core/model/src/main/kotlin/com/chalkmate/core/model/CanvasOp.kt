@@ -49,7 +49,7 @@ data class ElementChanges(
     }
 }
 
-/** Single append-only whiteboard operation matching `contracts/canvas-ops.schema.json` (1.0–1.5). */
+/** Single append-only whiteboard operation matching `contracts/canvas-ops.schema.json` (1.0–1.6). */
 @OptIn(ExperimentalSerializationApi::class)
 @Serializable
 @JsonClassDiscriminator("type")
@@ -264,6 +264,35 @@ sealed interface CanvasOp {
         }
     }
 
+    /** Page-level undoable op setting the exact z-order of live elements (`canvas-ops` 1.6, ADR 0014). */
+    @Serializable
+    @SerialName("reorder_elements")
+    data class ReorderElements(
+        override val opId: OpId,
+        override val boardId: BoardId,
+        override val pageId: PageId,
+        override val author: Author,
+        val elementIds: List<ElementId>,
+        @Serializable(with = UtcInstantSerializer::class)
+        override val createdAt: Instant,
+        override val revertsOpId: OpId? = null,
+        @Required @EncodeDefault override val schemaVersion: String = SCHEMA_VERSION_1_6,
+    ) : CanvasOp {
+        override val groupId: GroupId? get() = null
+
+        init {
+            require(schemaVersion == SCHEMA_VERSION_1_6) {
+                "reorder_elements requires schemaVersion '$SCHEMA_VERSION_1_6', got '$schemaVersion'"
+            }
+            require(elementIds.size >= MIN_REORDER_ELEMENTS) {
+                "reorder_elements requires at least $MIN_REORDER_ELEMENTS elementIds, got ${elementIds.size}"
+            }
+            require(elementIds.toSet().size == elementIds.size) {
+                "reorder_elements elementIds must be unique: ${elementIds.map(ElementId::value)}"
+            }
+        }
+    }
+
     companion object {
         const val SCHEMA_VERSION_1_0: String = "1.0"
         const val SCHEMA_VERSION_1_1: String = "1.1"
@@ -271,9 +300,11 @@ sealed interface CanvasOp {
         const val SCHEMA_VERSION_1_3: String = "1.3"
         const val SCHEMA_VERSION_1_4: String = "1.4"
         const val SCHEMA_VERSION_1_5: String = "1.5"
+        const val SCHEMA_VERSION_1_6: String = "1.6"
         const val SCHEMA_VERSION: String = SCHEMA_VERSION_1_0
         const val BOARD_TITLE_MAX_CODE_POINTS: Int = 80
         const val MIN_REORDER_PAGES: Int = 2
+        const val MIN_REORDER_ELEMENTS: Int = 2
         private val PAGE_OP_SCHEMA_VERSIONS: Set<String> = setOf(SCHEMA_VERSION_1_0, SCHEMA_VERSION_1_1)
         private const val MAX_ASCII_CONTROL: Char = '\u001F'
         private const val DELETE_CONTROL: Char = '\u007F'

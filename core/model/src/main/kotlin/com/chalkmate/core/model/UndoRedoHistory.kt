@@ -415,6 +415,8 @@ private class GroupStager(
 
                 is CanvasOp.SetPageTitle -> stageSetPageTitle(op)
 
+                is CanvasOp.ReorderElements -> stageReorderElements(op)
+
                 is CanvasOp.SetBoardTitle,
                 is CanvasOp.ReorderPages,
                 -> error("Board-level op ${op.opId.value} cannot enter page group staging")
@@ -502,6 +504,18 @@ private class GroupStager(
         val inverse = if (computeInverses) InverseSpec.SetPageTitle(op.pageId, current.title) else null
         pageSpec = current.copy(title = op.title)
         return inverse
+    }
+
+    private fun stageReorderElements(op: CanvasOp.ReorderElements): InverseSpec? {
+        require(pageSpec != null) {
+            "Page ${op.pageId.value} does not exist on board ${boardSession.boardId.value}"
+        }
+        val liveOrder = boardSession.currentElementOrder(op.pageId)
+        require(op.elementIds.size == liveOrder.size && op.elementIds.toSet() == liveOrder.toSet()) {
+            "reorder_elements elementIds must be an exact permutation of live elements " +
+                "${liveOrder.map(ElementId::value)}, got ${op.elementIds.map(ElementId::value)}"
+        }
+        return if (computeInverses) InverseSpec.ReorderElements(op.pageId, liveOrder) else null
     }
 
     private fun requireActiveElement(targetPageId: PageId, elementId: ElementId): Element {

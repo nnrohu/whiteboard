@@ -11,6 +11,7 @@ internal sealed interface InverseSpec {
     data class SetPageBackground(val pageId: PageId, val background: PageBackground) : InverseSpec
     data class SetPageTitle(val pageId: PageId, val title: String?) : InverseSpec
     data class ReorderPages(val pageIds: List<PageId>) : InverseSpec
+    data class ReorderElements(val pageId: PageId, val elementIds: List<ElementId>) : InverseSpec
 
     fun toCanvasOp(
         opId: OpId,
@@ -42,50 +43,31 @@ internal sealed interface InverseSpec {
         is RemovePage ->
             CanvasOp.RemovePage(opId, boardId, pageId, author, createdAt, revertsOpId, groupId, schemaVersion)
 
-        is UpdateElement -> CanvasOp.UpdateElement(
-            opId,
-            boardId,
-            pageId,
-            author,
-            elementId,
-            changes,
-            createdAt,
-            revertsOpId,
-            groupId,
-            schemaVersion,
-        )
+        is UpdateElement ->
+            CanvasOp.UpdateElement(
+                opId,
+                boardId,
+                pageId,
+                author,
+                elementId,
+                changes,
+                createdAt,
+                revertsOpId,
+                groupId,
+                schemaVersion,
+            )
 
-        is SetPageBackground -> CanvasOp.SetPageBackground(
-            opId = opId,
-            boardId = boardId,
-            pageId = pageId,
-            author = author,
-            background = background,
-            createdAt = createdAt,
-            revertsOpId = revertsOpId,
-            schemaVersion = CanvasOp.SCHEMA_VERSION_1_3,
-        )
+        is SetPageBackground ->
+            CanvasOp.SetPageBackground(opId, boardId, pageId, author, background, createdAt, revertsOpId)
 
-        is SetPageTitle -> CanvasOp.SetPageTitle(
-            opId = opId,
-            boardId = boardId,
-            pageId = pageId,
-            author = author,
-            title = title,
-            createdAt = createdAt,
-            revertsOpId = revertsOpId,
-            schemaVersion = CanvasOp.SCHEMA_VERSION_1_4,
-        )
+        is SetPageTitle ->
+            CanvasOp.SetPageTitle(opId, boardId, pageId, author, title, createdAt, revertsOpId)
 
-        is ReorderPages -> CanvasOp.ReorderPages(
-            opId = opId,
-            boardId = boardId,
-            author = author,
-            pageIds = pageIds,
-            createdAt = createdAt,
-            revertsOpId = revertsOpId,
-            schemaVersion = CanvasOp.SCHEMA_VERSION_1_5,
-        )
+        is ReorderPages ->
+            CanvasOp.ReorderPages(opId, boardId, author, pageIds, createdAt, revertsOpId)
+
+        is ReorderElements ->
+            CanvasOp.ReorderElements(opId, boardId, pageId, author, elementIds, createdAt, revertsOpId)
     }
 
     fun matches(op: CanvasOp): Boolean {
@@ -143,6 +125,8 @@ internal fun computeInverseSpec(session: BoardReducer.Session, op: CanvasOp): In
     }
 
     is CanvasOp.ReorderPages -> InverseSpec.ReorderPages(session.currentPageOrder)
+
+    is CanvasOp.ReorderElements -> InverseSpec.ReorderElements(op.pageId, session.currentElementOrder(op.pageId))
 
     is CanvasOp.SetBoardTitle -> error("Board-level op ${op.opId.value} has no inverse (ADR 0009)")
 }
