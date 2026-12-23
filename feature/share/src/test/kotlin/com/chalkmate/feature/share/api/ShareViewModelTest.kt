@@ -7,8 +7,11 @@ import com.chalkmate.core.domain.api.BoardSummary
 import com.chalkmate.core.domain.api.BoardSummaryReader
 import com.chalkmate.core.domain.api.CorruptOpLogException
 import com.chalkmate.core.domain.api.ExportBoardPdfUseCase
+import com.chalkmate.core.domain.api.ExportPageImageUseCase
 import com.chalkmate.core.model.BoardId
+import com.chalkmate.core.model.PageId
 import com.chalkmate.core.testing.api.BoardFixtureLogs
+import com.chalkmate.core.testing.api.FakeBoardImageExporter
 import com.chalkmate.core.testing.api.FakeBoardPdfExporter
 import com.chalkmate.core.testing.api.FakeBoardRepository
 import com.chalkmate.core.testing.api.FakeBoardTitleFormatter
@@ -250,12 +253,172 @@ class ShareViewModelTest {
         assertNull(vm.uiState.value.pendingShare)
     }
 
+    @Test
+    fun `PNG mode loads lazily, preselects initialPageId, steps pages, exports once and clears`() = runTest {
+        val ops = PageBackgroundFixtures.multiBackgroundBoardOps()
+        val boardId = ops.first().boardId
+        val pageIds = ops.filterIsInstance<com.chalkmate.core.model.CanvasOp.CreatePage>().map { it.pageId }
+        val h = Harness(testScheduler, initialOps = ops)
+        h.imageExporter.delayMs = 500L
+
+        val vm = h.createViewModel(boardId.value, pageIdArg = pageIds[2].value)
+        advanceUntilIdle()
+        assertEquals(ShareFormat.PDF, vm.uiState.value.format)
+        assertEquals(0, h.repository.fullReadCount)
+
+        vm.onFormatSelected(ShareFormat.PNG)
+        advanceUntilIdle()
+
+        val pngReady = vm.uiState.value
+        assertEquals(ShareFormat.PNG, pngReady.format)
+        assertEquals(1, h.repository.fullReadCount)
+        assertEquals(pageIds[2], pngReady.selectedPageId)
+        assertEquals(3, pngReady.selectedPageNumber)
+        assertTrue(pngReady.canSelectPreviousPage)
+        assertTrue(pngReady.canSelectNextPage)
+        assertTrue(pngReady.canExport)
+
+        vm.onPreviousPage()
+        assertEquals(pageIds[1], vm.uiState.value.selectedPageId)
+        assertEquals(2, vm.uiState.value.selectedPageNumber)
+
+        vm.onNextPage()
+        vm.onNextPage()
+        assertEquals(pageIds[3], vm.uiState.value.selectedPageId)
+        assertFalse(vm.uiState.value.canSelectNextPage)
+        vm.onNextPage()
+        assertEquals(pageIds[3], vm.uiState.value.selectedPageId)
+
+        vm.onSelectPage(pageIds[0])
+        assertEquals(pageIds[0], vm.uiState.value.selectedPageId)
+        assertFalse(vm.uiState.value.canSelectPreviousPage)
+        vm.onSelectPage(PageId("p_unknown01"))
+        assertEquals(pageIds[0], vm.uiState.value.selectedPageId)
+
+        vm.onExportClicked()
+        runCurrent()
+        assertTrue(vm.uiState.value.isExporting)
+        assertFalse(vm.uiState.value.canExport)
+        assertFalse(vm.uiState.value.canSelectNextPage)
+
+        // Second tap while exporting is ignored.
+        vm.onExportClicked()
+        advanceTimeBy(500L)
+        advanceUntilIdle()
+
+        val emitted = assertNotNull(vm.uiState.value.pendingShareImage)
+        assertNull(vm.uiState.value.pendingShare)
+        assertFalse(vm.uiState.value.isExporting)
+        assertEquals("${pageIds[0].value}.png", emitted.displayName)
+        assertEquals(listOf(boardId to pageIds[0]), h.imageExporter.calls)
+
+        vm.onShareImageHandled()
+        assertNull(vm.uiState.value.pendingShareImage)
+
+        // Switching PDF -> PNG preserves selection without reloading the full op log
+        // (1 read for loadPages + 1 validation read inside ExportPageImageUseCase).
+        vm.onFormatSelected(ShareFormat.PDF)
+        vm.onFormatSelected(ShareFormat.PNG)
+        advanceUntilIdle()
+        assertEquals(2, h.repository.fullReadCount)
+        assertEquals(pageIds[0], vm.uiState.value.selectedPageId)
+    }
+
+    @Test
+    fun `PNG mode falls back to page 1 when initialPageId is missing invalid or absent`() = runTest {
+        val ops = PageBackgroundFixtures.multiBackgroundBoardOps()
+        val boardId = ops.first().boardId
+        val firstPageId = ops.filterIsInstance<com.chalkmate.core.model.CanvasOp.CreatePage>().first().pageId
+        val h = Harness(testScheduler, initialOps = ops)
+
+        listOf(null, "not-a-page-id", "p_absent01").forEach { initialArg ->
+            val vm = h.createViewModel(boardId.value, pageIdArg = initialArg)
+            advanceUntilIdle()
+            vm.onFormatSelected(ShareFormat.PNG)
+            advanceUntilIdle()
+            assertEquals(firstPageId, vm.uiState.value.selectedPageId)
+            assertEquals(1, vm.uiState.value.selectedPageNumber)
+        }
+    }
+
+    @Test
+    fun `PNG export failure retries, corrupt log blocks retry, and cancellation resets`() = runTest {
+        val ops = PageBackgroundFixtures.multiBackgroundBoardOps()
+        val boardId = ops.first().boardId
+        val h = Harness(testScheduler, initialOps = ops)
+
+        val vm = h.createViewModel(boardId.value)
+        advanceUntilIdle()
+        vm.onFormatSelected(ShareFormat.PNG)
+        advanceUntilIdle()
+
+        h.imageExporter.failNextWith(IOException("Disk full"))
+        vm.onExportClicked()
+        advanceUntilIdle()
+        assertEquals(ShareErrorKind.EXPORT_FAILED, vm.uiState.value.errorKind)
+        assertNull(vm.uiState.value.pendingShareImage)
+        assertTrue(vm.uiState.value.canExport)
+
+        vm.onRetryClicked()
+        advanceUntilIdle()
+        assertNull(vm.uiState.value.errorKind)
+        assertNotNull(vm.uiState.value.pendingShareImage)
+
+        h.imageExporter.failNextWith(CancellationException("cancelled"))
+        vm.onExportClicked()
+        advanceUntilIdle()
+        assertFalse(vm.uiState.value.isExporting)
+        assertNull(vm.uiState.value.errorKind)
+
+        h.nextBoardReadFailure = CorruptOpLogException(boardId, "Corrupt op")
+        vm.onExportClicked()
+        advanceUntilIdle()
+        assertEquals(ShareErrorKind.CORRUPT_BOARD, vm.uiState.value.errorKind)
+        assertFalse(vm.uiState.value.canExport)
+
+        vm.onRetryClicked()
+        advanceUntilIdle()
+        assertEquals(ShareErrorKind.CORRUPT_BOARD, vm.uiState.value.errorKind)
+    }
+
+    @Test
+    fun `PNG page load failure supports retry and corrupt log blocks retry`() = runTest {
+        val ops = PageBackgroundFixtures.multiBackgroundBoardOps()
+        val boardId = ops.first().boardId
+        val h = Harness(testScheduler, initialOps = ops)
+
+        val vm = h.createViewModel(boardId.value)
+        advanceUntilIdle()
+
+        h.nextBoardReadFailure = IOException("Read interrupted")
+        vm.onFormatSelected(ShareFormat.PNG)
+        advanceUntilIdle()
+        assertEquals(ShareErrorKind.EXPORT_FAILED, vm.uiState.value.errorKind)
+        assertTrue(vm.uiState.value.pages.isEmpty())
+        assertFalse(vm.uiState.value.canExport)
+
+        vm.onRetryClicked()
+        advanceUntilIdle()
+        assertNull(vm.uiState.value.errorKind)
+        assertEquals(4, vm.uiState.value.pages.size)
+        assertTrue(vm.uiState.value.canExport)
+
+        val corruptVm = h.createViewModel(boardId.value)
+        advanceUntilIdle()
+        h.nextBoardReadFailure = CorruptOpLogException(boardId, "Bad row")
+        corruptVm.onFormatSelected(ShareFormat.PNG)
+        advanceUntilIdle()
+        assertEquals(ShareErrorKind.CORRUPT_BOARD, corruptVm.uiState.value.errorKind)
+        assertFalse(corruptVm.uiState.value.canExport)
+    }
+
     private class Harness(
         scheduler: TestCoroutineScheduler,
         initialOps: List<com.chalkmate.core.model.CanvasOp> = emptyList(),
     ) {
         val repository = FakeBoardRepository(initialOps)
         val pdfExporter = FakeBoardPdfExporter()
+        val imageExporter = FakeBoardImageExporter()
         val titleFormatter = FakeBoardTitleFormatter()
         val dispatchers = FakeDispatcherProvider(scheduler)
 
@@ -284,16 +447,17 @@ class ShareViewModelTest {
             }
         }
 
-        fun createViewModel(boardIdArg: String?): ShareViewModel {
-            val handle = if (boardIdArg == null) {
-                SavedStateHandle()
-            } else {
-                SavedStateHandle(mapOf(SHARE_BOARD_ID_ARG to boardIdArg))
+        fun createViewModel(boardIdArg: String?, pageIdArg: String? = null): ShareViewModel {
+            val args = buildMap<String, Any> {
+                if (boardIdArg != null) put(SHARE_BOARD_ID_ARG, boardIdArg)
+                if (pageIdArg != null) put(SHARE_PAGE_ID_ARG, pageIdArg)
             }
             return ShareViewModel(
-                savedStateHandle = handle,
+                savedStateHandle = SavedStateHandle(args),
                 boardSummaryReader = summaryReader,
+                boardReader = boardReader,
                 exportBoardPdf = ExportBoardPdfUseCase(boardReader, pdfExporter),
+                exportPageImage = ExportPageImageUseCase(boardReader, imageExporter),
                 boardTitleFormatter = titleFormatter,
                 dispatchers = dispatchers,
             )

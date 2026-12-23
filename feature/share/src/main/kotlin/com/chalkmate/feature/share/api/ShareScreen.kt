@@ -4,7 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -21,14 +21,15 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -41,29 +42,33 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.chalkmate.core.designsystem.ChalkmateDimensions
 import com.chalkmate.core.designsystem.ChalkmateIcons
+import com.chalkmate.core.domain.api.ExportedImage
 import com.chalkmate.core.domain.api.ExportedPdf
 import com.chalkmate.feature.share.R
+import com.chalkmate.feature.share.internal.PngPageSection
+import com.chalkmate.feature.share.internal.ShareErrorCard
+import com.chalkmate.feature.share.internal.ShareProgressCard
 
 /**
- * Stateful entry binding [ShareViewModel] into [ShareScreen] (`S5-09`).
+ * Stateful entry binding [ShareViewModel] into [ShareScreen] (`S5-09`, `S6-09`).
  *
- * Emits [onSharePdf] once whenever [ShareUiState.pendingShare] becomes non-null, then clears it
- * via [ShareViewModel.onShareHandled] so configuration changes never re-open the share sheet.
+ * Emits [onSharePdf] or [onShareImage] once whenever the matching pending share descriptor becomes
+ * non-null, then clears it so configuration changes never re-open the share sheet.
  */
 @Composable
 fun ShareRoute(
     onBackClick: () -> Unit,
     onSharePdf: (ExportedPdf) -> Unit,
     modifier: Modifier = Modifier,
+    onShareImage: (ExportedImage) -> Unit = {},
     viewModel: ShareViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -74,8 +79,18 @@ fun ShareRoute(
             viewModel.onShareHandled()
         }
     }
+    val pendingShareImage = uiState.pendingShareImage
+    LaunchedEffect(pendingShareImage) {
+        if (pendingShareImage != null) {
+            onShareImage(pendingShareImage)
+            viewModel.onShareImageHandled()
+        }
+    }
     ShareScreen(
         uiState = uiState,
+        onFormatSelected = viewModel::onFormatSelected,
+        onPreviousPageClick = viewModel::onPreviousPage,
+        onNextPageClick = viewModel::onNextPage,
         onExportClick = viewModel::onExportClicked,
         onRetryClick = viewModel::onRetryClicked,
         onBackClick = onBackClick,
@@ -84,12 +99,16 @@ fun ShareRoute(
 }
 
 /**
- * Stateless offline Notes PDF export screen (`S5-09`, `PDF2`, `PDF3`, `X1`).
+ * Stateless offline Notes PDF and single-page PNG export screen (`S5-09`, `S6-09`, `PDF2`, `PDF3`,
+ * `PNG2`, `X1`).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ShareScreen(
     uiState: ShareUiState,
+    onFormatSelected: (ShareFormat) -> Unit,
+    onPreviousPageClick: () -> Unit,
+    onNextPageClick: () -> Unit,
     onExportClick: () -> Unit,
     onRetryClick: () -> Unit,
     onBackClick: () -> Unit,
@@ -99,7 +118,7 @@ fun ShareScreen(
         modifier = modifier.fillMaxSize(),
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = WindowInsets.safeDrawing,
-        topBar = { ShareTopBar(onBackClick = onBackClick) },
+        topBar = { ShareTopBar(format = uiState.format, onBackClick = onBackClick) },
     ) { innerPadding ->
         Box(
             modifier = Modifier
@@ -120,6 +139,9 @@ fun ShareScreen(
             ) {
                 ShareBody(
                     uiState = uiState,
+                    onFormatSelected = onFormatSelected,
+                    onPreviousPageClick = onPreviousPageClick,
+                    onNextPageClick = onNextPageClick,
                     onExportClick = onExportClick,
                     onRetryClick = onRetryClick,
                 )
@@ -130,12 +152,13 @@ fun ShareScreen(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ShareTopBar(onBackClick: () -> Unit) {
+private fun ShareTopBar(format: ShareFormat, onBackClick: () -> Unit) {
+    val titleRes = if (format == ShareFormat.PNG) R.string.share_title_png else R.string.share_title
     Column(modifier = Modifier.fillMaxWidth()) {
         TopAppBar(
             title = {
                 Text(
-                    text = stringResource(R.string.share_title),
+                    text = stringResource(titleRes),
                     color = MaterialTheme.colorScheme.onSurface,
                 )
             },
@@ -166,7 +189,14 @@ private fun ShareTopBar(onBackClick: () -> Unit) {
 }
 
 @Composable
-private fun ShareBody(uiState: ShareUiState, onExportClick: () -> Unit, onRetryClick: () -> Unit) {
+private fun ShareBody(
+    uiState: ShareUiState,
+    onFormatSelected: (ShareFormat) -> Unit,
+    onPreviousPageClick: () -> Unit,
+    onNextPageClick: () -> Unit,
+    onExportClick: () -> Unit,
+    onRetryClick: () -> Unit,
+) {
     if (uiState.isLoading) {
         ShareProgressCard(message = stringResource(R.string.share_loading_message))
         return
@@ -179,26 +209,93 @@ private fun ShareBody(uiState: ShareUiState, onExportClick: () -> Unit, onRetryC
         errorKind != ShareErrorKind.MISSING_BOARD
 
     if (showSummary) {
-        BoardSummaryCard(boardTitle = boardTitle, pageCount = uiState.pageCount)
+        ShareFormatSelector(
+            selectedFormat = uiState.format,
+            enabled = !uiState.isExporting,
+            onFormatSelected = onFormatSelected,
+        )
+        BoardSummaryCard(
+            boardTitle = boardTitle,
+            pageCount = uiState.pageCount,
+            format = uiState.format,
+        )
+        if (uiState.format == ShareFormat.PNG) {
+            PngPageSection(
+                uiState = uiState,
+                onPreviousPageClick = onPreviousPageClick,
+                onNextPageClick = onNextPageClick,
+            )
+        }
     }
 
     if (uiState.isExporting) {
-        ShareProgressCard(message = stringResource(R.string.share_exporting_message))
+        val exportingRes = if (uiState.format == ShareFormat.PNG) {
+            R.string.share_exporting_message_png
+        } else {
+            R.string.share_exporting_message
+        }
+        ShareProgressCard(message = stringResource(exportingRes))
     }
 
     if (errorKind != null) {
         ShareErrorCard(
             errorKind = errorKind,
+            format = uiState.format,
             hasBoardSummary = showSummary,
+            needsPageReload = uiState.format == ShareFormat.PNG && uiState.pages.isEmpty(),
             onRetryClick = onRetryClick,
         )
     }
 
-    ExportPrimaryButton(enabled = uiState.canExport, onClick = onExportClick)
+    ExportPrimaryButton(format = uiState.format, enabled = uiState.canExport, onClick = onExportClick)
 }
 
 @Composable
-private fun BoardSummaryCard(boardTitle: String, pageCount: Int) {
+private fun ShareFormatSelector(
+    selectedFormat: ShareFormat,
+    enabled: Boolean,
+    onFormatSelected: (ShareFormat) -> Unit,
+) {
+    val formats = ShareFormat.entries
+    val segmentHorizontalPadding = dimensionResource(R.dimen.share_segment_horizontal_padding)
+    val segmentVerticalPadding = dimensionResource(R.dimen.share_segment_vertical_padding)
+    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+        formats.forEachIndexed { index, format ->
+            val labelRes = if (format == ShareFormat.PNG) R.string.share_format_png else R.string.share_format_pdf
+            val selected = format == selectedFormat
+            SegmentedButton(
+                shape = SegmentedButtonDefaults.itemShape(index = index, count = formats.size),
+                onClick = { onFormatSelected(format) },
+                selected = selected,
+                enabled = enabled,
+                contentPadding = PaddingValues(
+                    horizontal = segmentHorizontalPadding,
+                    vertical = segmentVerticalPadding,
+                ),
+                icon = { SegmentedButtonDefaults.Icon(active = selected) },
+                modifier = Modifier.sizeIn(minHeight = ChalkmateDimensions.TouchTargetMin),
+                label = {
+                    Text(
+                        text = stringResource(labelRes),
+                        style = MaterialTheme.typography.labelLarge,
+                        textAlign = TextAlign.Center,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun BoardSummaryCard(boardTitle: String, pageCount: Int, format: ShareFormat) {
+    val labelRes = if (format == ShareFormat.PNG) {
+        R.string.share_board_summary_label_png
+    } else {
+        R.string.share_board_summary_label
+    }
+    val offlineRes = if (format == ShareFormat.PNG) R.string.share_png_offline_note else R.string.share_offline_note
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(ChalkmateDimensions.BarCornerRadius),
@@ -210,7 +307,7 @@ private fun BoardSummaryCard(boardTitle: String, pageCount: Int) {
             verticalArrangement = Arrangement.spacedBy(ChalkmateDimensions.ErrorCardSpacing),
         ) {
             Text(
-                text = stringResource(R.string.share_board_summary_label),
+                text = stringResource(labelRes),
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -222,18 +319,26 @@ private fun BoardSummaryCard(boardTitle: String, pageCount: Int) {
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.semantics { heading() },
             )
+            if (format == ShareFormat.PDF) {
+                Text(
+                    text = pluralStringResource(R.plurals.share_page_count, pageCount, pageCount),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    text = stringResource(R.string.share_paper_summary),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else {
+                Text(
+                    text = stringResource(R.string.share_png_summary),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             Text(
-                text = pluralStringResource(R.plurals.share_page_count, pageCount, pageCount),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Text(
-                text = stringResource(R.string.share_paper_summary),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Text(
-                text = stringResource(R.string.share_offline_note),
+                text = stringResource(offlineRes),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -242,102 +347,9 @@ private fun BoardSummaryCard(boardTitle: String, pageCount: Int) {
 }
 
 @Composable
-private fun ShareProgressCard(message: String) {
-    val progressStroke = dimensionResource(R.dimen.share_progress_stroke)
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
-        shape = RoundedCornerShape(ChalkmateDimensions.BarCornerRadius),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(ChalkmateDimensions.ToggleBorderStroke, MaterialTheme.colorScheme.outlineVariant),
-    ) {
-        Row(
-            modifier = Modifier.padding(
-                horizontal = ChalkmateDimensions.ListItemHorizontalPadding,
-                vertical = ChalkmateDimensions.ListItemVerticalPadding,
-            ),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(ChalkmateDimensions.ListItemHorizontalPadding),
-        ) {
-            CircularProgressIndicator(
-                modifier = Modifier.size(ChalkmateDimensions.IconSize),
-                color = MaterialTheme.colorScheme.primary,
-                strokeWidth = progressStroke,
-            )
-            Text(
-                text = message,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-        }
-    }
-}
-
-@Composable
-private fun ShareErrorCard(errorKind: ShareErrorKind, hasBoardSummary: Boolean, onRetryClick: () -> Unit) {
-    val (titleRes, messageRes, isRetryable) = when (errorKind) {
-        ShareErrorKind.CORRUPT_BOARD -> Triple(
-            R.string.share_error_corrupt_title,
-            R.string.share_error_corrupt_message,
-            false,
-        )
-
-        ShareErrorKind.MISSING_BOARD -> Triple(
-            R.string.share_error_missing_title,
-            R.string.share_error_missing_message,
-            false,
-        )
-
-        ShareErrorKind.EXPORT_FAILED -> if (hasBoardSummary) {
-            Triple(R.string.share_error_export_title, R.string.share_error_export_message, true)
-        } else {
-            Triple(R.string.share_error_load_title, R.string.share_error_load_message, true)
-        }
-    }
-
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .semantics { liveRegion = LiveRegionMode.Polite },
-        shape = RoundedCornerShape(ChalkmateDimensions.BarCornerRadius),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(ChalkmateDimensions.ToggleBorderStroke, MaterialTheme.colorScheme.error),
-    ) {
-        Column(
-            modifier = Modifier.padding(ChalkmateDimensions.ErrorCardPadding),
-            verticalArrangement = Arrangement.spacedBy(ChalkmateDimensions.ErrorCardSpacing),
-        ) {
-            Text(
-                text = stringResource(titleRes),
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.error,
-                modifier = Modifier.semantics { heading() },
-            )
-            Text(
-                text = stringResource(messageRes),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            if (isRetryable) {
-                OutlinedButton(
-                    onClick = onRetryClick,
-                    modifier = Modifier
-                        .padding(top = ChalkmateDimensions.BarItemSpacing)
-                        .sizeIn(
-                            minWidth = ChalkmateDimensions.TouchTargetMin,
-                            minHeight = ChalkmateDimensions.TouchTargetMin,
-                        ),
-                ) {
-                    Text(text = stringResource(R.string.share_action_retry))
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun ExportPrimaryButton(enabled: Boolean, onClick: () -> Unit) {
+private fun ExportPrimaryButton(format: ShareFormat, enabled: Boolean, onClick: () -> Unit) {
+    val icon = if (format == ShareFormat.PNG) ChalkmateIcons.ExportImage else ChalkmateIcons.Share
+    val labelRes = if (format == ShareFormat.PNG) R.string.share_action_export_png else R.string.share_action_export
     Button(
         onClick = onClick,
         enabled = enabled,
@@ -346,11 +358,11 @@ private fun ExportPrimaryButton(enabled: Boolean, onClick: () -> Unit) {
             .sizeIn(minHeight = ChalkmateDimensions.TouchTargetMin),
     ) {
         Icon(
-            imageVector = ChalkmateIcons.Share,
+            imageVector = icon,
             contentDescription = null,
             modifier = Modifier.size(ChalkmateDimensions.IconSize),
         )
         Spacer(modifier = Modifier.width(ChalkmateDimensions.BarPadding))
-        Text(text = stringResource(R.string.share_action_export))
+        Text(text = stringResource(labelRes))
     }
 }

@@ -1,14 +1,19 @@
 package com.chalkmate.feature.share.internal
 
+import com.chalkmate.core.domain.api.BoardImageExporter
 import com.chalkmate.core.domain.api.BoardPdfExporter
 import com.chalkmate.core.domain.api.BoardReader
 import com.chalkmate.core.domain.api.BoardSummaryReader
 import com.chalkmate.core.domain.api.BoardTitleFormatter
 import com.chalkmate.core.domain.api.DispatcherProvider
 import com.chalkmate.core.domain.api.ExportBoardPdfUseCase
+import com.chalkmate.core.domain.api.ExportPageImageUseCase
+import com.chalkmate.core.domain.api.ExportedImage
 import com.chalkmate.core.domain.api.ExportedPdf
 import com.chalkmate.core.model.Board
+import com.chalkmate.core.model.BoardId
 import com.chalkmate.core.model.CanvasOp
+import com.chalkmate.core.model.PageId
 import dagger.BindsOptionalOf
 import dagger.Module
 import dagger.Provides
@@ -26,7 +31,9 @@ import java.time.Instant as JavaInstant
 /** Bundles domain interfaces and use cases for [com.chalkmate.feature.share.api.ShareViewModel]. */
 internal class ShareViewModelDependencies(
     val boardSummaryReader: BoardSummaryReader,
+    val boardReader: BoardReader,
     val exportBoardPdf: ExportBoardPdfUseCase,
+    val exportPageImage: ExportPageImageUseCase,
     val boardTitleFormatter: BoardTitleFormatter,
     val dispatchers: DispatcherProvider,
 )
@@ -43,21 +50,29 @@ internal abstract class ShareHiltModule {
     @BindsOptionalOf
     abstract fun bindOptionalBoardPdfExporter(): BoardPdfExporter
 
+    @BindsOptionalOf
+    abstract fun bindOptionalBoardImageExporter(): BoardImageExporter
+
     companion object {
+        @Suppress("LongParameterList")
         @Provides
         fun provideShareViewModelDependencies(
             boardReader: BoardReader,
             boardSummaryReader: BoardSummaryReader,
             optionalPdfExporter: Optional<BoardPdfExporter>,
+            optionalImageExporter: Optional<BoardImageExporter>,
             optionalDispatchers: Optional<DispatcherProvider>,
             optionalTitleFormatter: Optional<BoardTitleFormatter>,
         ): ShareViewModelDependencies {
             val dispatchers = optionalDispatchers.orElse(DefaultShareDispatchers)
             val titleFormatter = optionalTitleFormatter.orElseGet { DefaultShareBoardTitleFormatter() }
             val pdfExporter = optionalPdfExporter.orElse(UnboundBoardPdfExporter)
+            val imageExporter = optionalImageExporter.orElse(UnboundBoardImageExporter)
             return ShareViewModelDependencies(
                 boardSummaryReader = boardSummaryReader,
+                boardReader = boardReader,
                 exportBoardPdf = ExportBoardPdfUseCase(boardReader, pdfExporter),
+                exportPageImage = ExportPageImageUseCase(boardReader, imageExporter),
                 boardTitleFormatter = titleFormatter,
                 dispatchers = dispatchers,
             )
@@ -67,6 +82,11 @@ internal abstract class ShareHiltModule {
 
 private object UnboundBoardPdfExporter : BoardPdfExporter {
     override suspend fun export(board: Board): ExportedPdf = error("BoardPdfExporter is not bound")
+}
+
+private object UnboundBoardImageExporter : BoardImageExporter {
+    override suspend fun exportPagePng(boardId: BoardId, pageId: PageId): Result<ExportedImage> =
+        Result.failure(IllegalStateException("BoardImageExporter is not bound"))
 }
 
 private object DefaultShareDispatchers : DispatcherProvider {
