@@ -30,6 +30,8 @@ import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import com.chalkmate.app.BoardInkPageSlot
+import com.chalkmate.app.PresentInkSurface
+import com.chalkmate.app.pdf.launchImageShareChooser
 import com.chalkmate.app.pdf.launchPdfShareChooser
 import com.chalkmate.core.designsystem.ChalkmateTheme
 import com.chalkmate.core.domain.api.IdGenerator
@@ -40,10 +42,16 @@ import com.chalkmate.core.domain.api.StartDestination
 import com.chalkmate.core.model.BoardId
 import com.chalkmate.core.model.PageId
 import com.chalkmate.feature.board.api.BoardRoute
+import com.chalkmate.feature.board.api.BoardViewModel
 import com.chalkmate.feature.home.api.HomeRoute
 import com.chalkmate.feature.home.api.HomeViewModel
+import com.chalkmate.feature.present.api.PRESENT_BOARD_ID_ARG
+import com.chalkmate.feature.present.api.PRESENT_INITIAL_PAGE_ID_ARG
+import com.chalkmate.feature.present.api.PresentRoute
+import com.chalkmate.feature.present.api.PresentViewModel
 import com.chalkmate.feature.settings.api.SettingsRoute
 import com.chalkmate.feature.share.api.SHARE_BOARD_ID_ARG
+import com.chalkmate.feature.share.api.SHARE_PAGE_ID_ARG
 import com.chalkmate.feature.share.api.ShareRoute
 import com.chalkmate.feature.share.api.ShareViewModel
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -71,7 +79,10 @@ sealed interface ChalkmateRoute : NavKey {
     data object Settings : ChalkmateRoute
 
     @Serializable
-    data class Share(val boardId: String) : ChalkmateRoute
+    data class Present(val boardId: String, val initialPageId: String? = null) : ChalkmateRoute
+
+    @Serializable
+    data class Share(val boardId: String, val initialPageId: String? = null) : ChalkmateRoute
 }
 
 /**
@@ -195,7 +206,12 @@ internal fun ChalkmateNavHost(
                 },
                 onAllBoardsClick = navigateHome,
                 onOpenSettings = { backStack.add(ChalkmateRoute.Settings) },
-                onOpenShare = { boardId -> backStack.add(ChalkmateRoute.Share(boardId)) },
+                onOpenPresent = { boardId, initialPageId ->
+                    backStack.add(ChalkmateRoute.Present(boardId, initialPageId))
+                },
+                onOpenShare = { boardId, initialPageId ->
+                    backStack.add(ChalkmateRoute.Share(boardId, initialPageId))
+                },
                 onBack = navigateBack,
             )
         },
@@ -234,7 +250,8 @@ private fun resolveChalkmateNavEntry(
     onOpenBoard: (BoardId, PageId?) -> Unit,
     onAllBoardsClick: () -> Unit,
     onOpenSettings: () -> Unit,
-    onOpenShare: (String) -> Unit,
+    onOpenPresent: (String, String?) -> Unit,
+    onOpenShare: (String, String?) -> Unit,
     onBack: () -> Unit,
 ): NavEntry<ChalkmateRoute> = when (key) {
     is ChalkmateRoute.Home -> NavEntry(key) {
@@ -247,53 +264,107 @@ private fun resolveChalkmateNavEntry(
             gridState = homeGridState,
             onOpenBoard = onOpenBoard,
             onSettingsClick = onOpenSettings,
-            onShareBoardClick = { boardId -> onOpenShare(boardId.value) },
+            onShareBoardClick = { boardId -> onOpenShare(boardId.value, null) },
+            onPresentBoardClick = { boardId -> onOpenPresent(boardId.value, null) },
         )
     }
 
-    is ChalkmateRoute.Board -> NavEntry(key) {
-        BoardRoute(
-            onAllBoardsClick = onAllBoardsClick,
-            onShareClick = { onOpenShare(key.boardId) },
-            onSettingsClick = onOpenSettings,
-        ) { slotState ->
-            BoardInkPageSlot(
-                slotState = slotState,
-                idGenerator = idGenerator,
-            )
-        }
-    }
+    is ChalkmateRoute.Board -> boardNavEntry(
+        key = key,
+        idGenerator = idGenerator,
+        onAllBoardsClick = onAllBoardsClick,
+        onOpenPresent = onOpenPresent,
+        onOpenShare = onOpenShare,
+        onOpenSettings = onOpenSettings,
+    )
+
+    is ChalkmateRoute.Present -> presentNavEntry(key = key, onBack = onBack)
 
     is ChalkmateRoute.Settings -> NavEntry(key) {
         SettingsRoute(onBackClick = onBack)
     }
 
-    is ChalkmateRoute.Share -> NavEntry(key) {
-        val context = LocalContext.current
-        val owner = checkNotNull(LocalViewModelStoreOwner.current)
-        val defaultOwner = checkNotNull(owner as? HasDefaultViewModelProviderFactory) {
-            "Share route requires a ViewModelStoreOwner with a default factory"
-        }
-        val shareExtras = MutableCreationExtras(defaultOwner.defaultViewModelCreationExtras).apply {
-            val existingArgs = get(DEFAULT_ARGS_KEY)
-            set(
-                DEFAULT_ARGS_KEY,
-                Bundle().apply {
-                    existingArgs?.let(::putAll)
-                    putString(SHARE_BOARD_ID_ARG, key.boardId)
-                },
-            )
-        }
-        val factory = HiltViewModelFactory(context, defaultOwner.defaultViewModelProviderFactory)
-        val shareViewModel: ShareViewModel = viewModel(
-            viewModelStoreOwner = owner,
-            factory = factory,
-            extras = shareExtras,
-        )
-        ShareRoute(
-            onBackClick = onBack,
-            onSharePdf = { exported -> launchPdfShareChooser(context, exported) },
-            viewModel = shareViewModel,
+    is ChalkmateRoute.Share -> shareNavEntry(key = key, onBack = onBack)
+}
+
+private fun boardNavEntry(
+    key: ChalkmateRoute.Board,
+    idGenerator: IdGenerator,
+    onAllBoardsClick: () -> Unit,
+    onOpenPresent: (String, String?) -> Unit,
+    onOpenShare: (String, String?) -> Unit,
+    onOpenSettings: () -> Unit,
+): NavEntry<ChalkmateRoute> = NavEntry(key) {
+    val boardViewModel: BoardViewModel = hiltViewModel()
+    BoardRoute(
+        viewModel = boardViewModel,
+        onAllBoardsClick = onAllBoardsClick,
+        onPresentClick = {
+            val state = boardViewModel.uiState.value
+            onOpenPresent(state.boardId?.value ?: key.boardId, state.activePageId?.value)
+        },
+        onShareClick = {
+            val state = boardViewModel.uiState.value
+            onOpenShare(state.boardId?.value ?: key.boardId, state.activePageId?.value)
+        },
+        onSettingsClick = onOpenSettings,
+    ) { slotState ->
+        BoardInkPageSlot(
+            slotState = slotState,
+            idGenerator = idGenerator,
         )
     }
+}
+
+private fun presentNavEntry(key: ChalkmateRoute.Present, onBack: () -> Unit): NavEntry<ChalkmateRoute> = NavEntry(key) {
+    val presentViewModel: PresentViewModel = hiltViewModelWithArgs {
+        putString(PRESENT_BOARD_ID_ARG, key.boardId)
+        key.initialPageId?.let { putString(PRESENT_INITIAL_PAGE_ID_ARG, it) }
+    }
+    PresentRoute(
+        onExitClick = onBack,
+        pageSurface = { slotState, slotModifier ->
+            PresentInkSurface(slot = slotState, modifier = slotModifier)
+        },
+        viewModel = presentViewModel,
+    )
+}
+
+private fun shareNavEntry(key: ChalkmateRoute.Share, onBack: () -> Unit): NavEntry<ChalkmateRoute> = NavEntry(key) {
+    val context = LocalContext.current
+    val shareViewModel: ShareViewModel = hiltViewModelWithArgs {
+        putString(SHARE_BOARD_ID_ARG, key.boardId)
+        key.initialPageId?.let { putString(SHARE_PAGE_ID_ARG, it) }
+    }
+    ShareRoute(
+        onBackClick = onBack,
+        onSharePdf = { exported -> launchPdfShareChooser(context, exported) },
+        onShareImage = { exported -> launchImageShareChooser(context, exported) },
+        viewModel = shareViewModel,
+    )
+}
+
+@Composable
+private inline fun <reified VM : ViewModel> hiltViewModelWithArgs(crossinline configureArgs: Bundle.() -> Unit): VM {
+    val context = LocalContext.current
+    val owner = checkNotNull(LocalViewModelStoreOwner.current)
+    val defaultOwner = checkNotNull(owner as? HasDefaultViewModelProviderFactory) {
+        "${VM::class.java.simpleName} route requires a ViewModelStoreOwner with a default factory"
+    }
+    val extras = MutableCreationExtras(defaultOwner.defaultViewModelCreationExtras).apply {
+        val existingArgs = get(DEFAULT_ARGS_KEY)
+        set(
+            DEFAULT_ARGS_KEY,
+            Bundle().apply {
+                existingArgs?.let(::putAll)
+                configureArgs()
+            },
+        )
+    }
+    val factory = HiltViewModelFactory(context, defaultOwner.defaultViewModelProviderFactory)
+    return viewModel(
+        viewModelStoreOwner = owner,
+        factory = factory,
+        extras = extras,
+    )
 }

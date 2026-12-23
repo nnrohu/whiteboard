@@ -1,9 +1,12 @@
 package com.chalkmate.app.di
 
 import android.content.Context
+import com.chalkmate.app.pdf.AppBoardImageExporter
 import com.chalkmate.app.pdf.AppBoardPdfExporter
 import com.chalkmate.core.domain.api.ApplicationScope
+import com.chalkmate.core.domain.api.BoardImageExporter
 import com.chalkmate.core.domain.api.BoardPdfExporter
+import com.chalkmate.core.domain.api.BoardReader
 import com.chalkmate.core.domain.api.BoardSummaryReader
 import com.chalkmate.core.domain.api.BoardTitleFormatter
 import com.chalkmate.core.domain.api.CreateBoardUseCase
@@ -95,6 +98,18 @@ internal object AppModule {
         dispatcherProvider: DispatcherProvider,
     ): BoardPdfExporter = AppBoardPdfExporter(
         context = context,
+        dispatchers = dispatcherProvider,
+    )
+
+    @Provides
+    @Singleton
+    fun provideBoardImageExporter(
+        @ApplicationContext context: Context,
+        boardReader: BoardReader,
+        dispatcherProvider: DispatcherProvider,
+    ): BoardImageExporter = AppBoardImageExporter(
+        context = context,
+        boardReader = boardReader,
         dispatchers = dispatcherProvider,
     )
 }

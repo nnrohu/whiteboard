@@ -1,6 +1,7 @@
 package com.chalkmate.app.pdf
 
 import com.chalkmate.core.model.BoardId
+import com.chalkmate.core.model.PageId
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.io.File
@@ -22,6 +23,25 @@ class AppBoardPdfExporterTest {
         assertFalse("/" in nameA || ".." in nameA)
         assertEquals(nameA, safeExportFileName(BoardId("b_secretBoard01")))
         assertNotEquals(nameA, nameB)
+    }
+
+    @Test
+    fun `safeImageExportFileName hashes boardId and pageId without exposing raw ids or path characters`() {
+        val boardA = BoardId("b_secretBoard01")
+        val boardB = BoardId("b_secretBoard02")
+        val pageA = PageId("p_secretPage01")
+        val pageB = PageId("p_secretPage02")
+
+        val nameAA = safeImageExportFileName(boardA, pageA)
+        val nameAB = safeImageExportFileName(boardA, pageB)
+        val nameBA = safeImageExportFileName(boardB, pageA)
+
+        assertTrue(nameAA.startsWith("page_") && nameAA.endsWith(".png"))
+        assertFalse("secretBoard" in nameAA || "secretPage" in nameAA)
+        assertFalse("/" in nameAA || ".." in nameAA)
+        assertEquals(nameAA, safeImageExportFileName(boardA, pageA))
+        assertNotEquals(nameAA, nameAB)
+        assertNotEquals(nameAA, nameBA)
     }
 
     @Test

@@ -1,16 +1,22 @@
 package com.chalkmate.app
 
 import androidx.compose.ui.graphics.Color
+import com.chalkmate.core.designsystem.ChalkmateDimensions
 import com.chalkmate.core.designsystem.ChalkmateTheme
 import com.chalkmate.core.domain.api.DrawingTool
+import com.chalkmate.core.ink.api.InkLassoStyle
 import com.chalkmate.core.ink.api.InkSurfacePalette
 import com.chalkmate.core.ink.api.InkSurfaceTool
 import com.chalkmate.core.model.BoardId
 import com.chalkmate.core.model.ColorToken
+import com.chalkmate.core.model.ElementId
+import com.chalkmate.core.model.Page
+import com.chalkmate.core.model.PageBackground
 import com.chalkmate.core.model.PageId
 import com.chalkmate.core.model.Viewport
 import com.chalkmate.feature.board.api.BoardPageSlotState
 import com.chalkmate.feature.board.api.DEFAULT_BOARD_PALETTE_VERSION
+import com.chalkmate.feature.present.api.PresentPageSlotState
 import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -123,6 +129,86 @@ class BoardInkSurfaceMappingTest {
         val moved = initial.panByPageDelta(100.0, 50.0)
         slotState.onViewportChange(moved)
         assertEquals(listOf(moved), received)
+    }
+
+    @Test
+    fun `toInkLassoStyle maps light and dark designsystem tokens and dimensions`() {
+        listOf(false, true).forEach { dark ->
+            val colors = ChalkmateTheme.colors(darkTheme = dark)
+            assertEquals(
+                InkLassoStyle(
+                    lassoStrokeColor = colors.board.lassoStroke,
+                    lassoFillColor = colors.board.lassoFill,
+                    selectionStrokeColor = colors.board.selectionStroke,
+                    selectionFillColor = colors.board.selectionFill,
+                    strokeWidth = ChalkmateDimensions.SelectionStrokeWidth,
+                    dashLength = ChalkmateDimensions.LassoDashLength,
+                    dashGap = ChalkmateDimensions.LassoDashGap,
+                ),
+                colors.toInkLassoStyle(),
+            )
+        }
+    }
+
+    @Test
+    fun `ChalkmateColors toInkSurfacePalette includes pattern colours for light and dark themes`() {
+        listOf(false, true).forEach { dark ->
+            val colors = ChalkmateTheme.colors(darkTheme = dark)
+            assertEquals(
+                InkSurfacePalette(
+                    pageColor = colors.board.page,
+                    isDarkTheme = dark,
+                    strokeColors = colors.strokeColors,
+                    patternLineColor = colors.board.patternLine,
+                    patternDotColor = colors.board.patternDot,
+                ),
+                colors.toInkSurfacePalette(),
+            )
+        }
+    }
+
+    @Test
+    fun `slotState forwards lasso selection state and callbacks`() {
+        val selected = listOf(ElementId("e_01MA462BM0A92QP5MEK5NJE573"))
+        val selectionEvents = mutableListOf<List<ElementId>>()
+        var movedArgs: Triple<List<ElementId>, Double, Double>? = null
+        val slotState = sampleSlotState().copy(
+            lassoEnabled = true,
+            selectedElementIds = selected,
+            onSelectionChanged = { selectionEvents += it },
+            onMoveSelectionCommit = { ids, dx, dy -> movedArgs = Triple(ids, dx, dy) },
+        )
+
+        assertTrue(slotState.lassoEnabled)
+        assertEquals(selected, slotState.selectedElementIds)
+        slotState.onSelectionChanged(selected)
+        slotState.onMoveSelectionCommit(selected, 12.5, -4.0)
+        assertEquals(listOf(selected), selectionEvents)
+        assertEquals(Triple(selected, 12.5, -4.0), movedArgs)
+    }
+
+    @Test
+    fun `present slot carries board, page, revision, laser and tap callback`() {
+        val boardId = BoardId("b_01MA462BM0A92QP5MEK5NJE573")
+        val page = Page(
+            id = PageId("p_01MA462BM0A92QP5MEK5NJE573"),
+            background = PageBackground.GRID,
+        )
+        var tapped = 0
+        val slot = PresentPageSlotState(
+            boardId = boardId,
+            page = page,
+            pageRevision = 7L,
+            laserEnabled = true,
+            onCanvasTap = { tapped += 1 },
+        )
+
+        assertEquals(boardId, slot.boardId)
+        assertEquals(page, slot.page)
+        assertEquals(7L, slot.pageRevision)
+        assertTrue(slot.laserEnabled)
+        slot.onCanvasTap()
+        assertEquals(1, tapped)
     }
 
     private fun sampleSlotState(
