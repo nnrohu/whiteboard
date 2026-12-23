@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="present_page_previous">Previous page</string>
+    <string name="present_page_next">Next page</string>
+    <string name="present_page_counter">Page %1$d of %2$d</string>
+    <string name="present_page_counter_action">Open page list</string>
+    <string name="present_laser_pointer">Laser pointer</string>
+    <string name="present_laser_on">On</string>
+    <string name="present_laser_off">Off</string>
+    <string name="present_exit">Exit present mode</string>
+    <string name="present_action_exit">Exit</string>
+    <string name="present_action_retry">Retry</string>
+    <string name="present_loading_message">Loading board…</string>
+
+    <string name="present_page_area_description">Slide %1$d of %2$d</string>
+    <string name="present_page_list_title">Pages</string>
+    <string name="present_page_list_item_number">Page %1$d</string>
+    <string name="present_page_list_item_title">Page %1$d: %2$s</string>
+    <string name="present_page_list_item_metadata">%1$s · %2$s</string>
+    <plurals name="present_page_list_item_count">
+        <item quantity="one">%1$d item</item>
+        <item quantity="other">%1$d items</item>
+    </plurals>
+
+    <string name="present_page_background_plain">Plain</string>
+    <string name="present_page_background_ruled">Ruled</string>
+    <string name="present_page_background_grid">Grid</string>
+    <string name="present_page_background_dots">Dots</string>
+
+    <string name="present_error_corrupt_title">Can\'t present this board</string>
+    <string name="present_error_corrupt_message">This board\'s saved history couldn\'t be read.</string>
+    <string name="present_error_missing_title">Board not found</string>
+    <string name="present_error_missing_message">This board is no longer available on this device.</string>
+    <string name="present_error_load_title">Couldn\'t load this board</string>
+    <string name="present_error_load_message">Something went wrong while reading this board. Try again.</string>
+</resources>
