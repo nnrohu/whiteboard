@@ -37,6 +37,7 @@ internal fun BoardInkPageSlot(slotState: BoardPageSlotState, idGenerator: IdGene
         paletteVersion = slotState.paletteVersion,
         viewport = slotState.viewport,
         onViewportChange = slotState.onViewportChange,
+        pageBackground = slotState.pageBackground,
     )
 }
 
@@ -50,4 +51,6 @@ internal fun BoardPageSlotState.toInkSurfacePalette(): InkSurfacePalette = InkSu
     pageColor = pageColor,
     isDarkTheme = isDarkTheme,
     strokeColors = strokeColors,
+    patternLineColor = patternLineColor,
+    patternDotColor = patternDotColor,
 )

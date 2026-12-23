@@ -1,3 +1,4 @@
 <resources>
     <string name="app_name">Chalkmate</string>
+    <string name="share_pdf_chooser_title">Share notes PDF</string>
 </resources>

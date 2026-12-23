@@ -1,6 +1,9 @@
 package com.chalkmate.app.di
 
+import android.content.Context
+import com.chalkmate.app.pdf.AppBoardPdfExporter
 import com.chalkmate.core.domain.api.ApplicationScope
+import com.chalkmate.core.domain.api.BoardPdfExporter
 import com.chalkmate.core.domain.api.BoardSummaryReader
 import com.chalkmate.core.domain.api.BoardTitleFormatter
 import com.chalkmate.core.domain.api.CreateBoardUseCase
@@ -20,6 +23,7 @@ import com.chalkmate.core.model.UserId
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
+import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -82,6 +86,16 @@ internal object AppModule {
         boardSummaryReader = boardSummaryReader,
         sessionSettingsRepository = sessionSettingsRepository,
         createBoard = createBoardUseCase,
+    )
+
+    @Provides
+    @Singleton
+    fun provideBoardPdfExporter(
+        @ApplicationContext context: Context,
+        dispatcherProvider: DispatcherProvider,
+    ): BoardPdfExporter = AppBoardPdfExporter(
+        context = context,
+        dispatchers = dispatcherProvider,
     )
 }
 

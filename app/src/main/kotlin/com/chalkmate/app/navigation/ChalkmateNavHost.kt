@@ -1,5 +1,6 @@
 package com.chalkmate.app.navigation
 
+import android.os.Bundle
 import androidx.activity.compose.ReportDrawnWhen
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -11,10 +12,17 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.saveable.rememberSerializable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.hilt.lifecycle.viewmodel.HiltViewModelFactory
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.DEFAULT_ARGS_KEY
+import androidx.lifecycle.HasDefaultViewModelProviderFactory
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.MutableCreationExtras
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavEntry
@@ -22,6 +30,7 @@ import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import com.chalkmate.app.BoardInkPageSlot
+import com.chalkmate.app.pdf.launchPdfShareChooser
 import com.chalkmate.core.designsystem.ChalkmateTheme
 import com.chalkmate.core.domain.api.IdGenerator
 import com.chalkmate.core.domain.api.ResolveStartDestinationUseCase
@@ -33,6 +42,10 @@ import com.chalkmate.core.model.PageId
 import com.chalkmate.feature.board.api.BoardRoute
 import com.chalkmate.feature.home.api.HomeRoute
 import com.chalkmate.feature.home.api.HomeViewModel
+import com.chalkmate.feature.settings.api.SettingsRoute
+import com.chalkmate.feature.share.api.SHARE_BOARD_ID_ARG
+import com.chalkmate.feature.share.api.ShareRoute
+import com.chalkmate.feature.share.api.ShareViewModel
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -53,6 +66,12 @@ sealed interface ChalkmateRoute : NavKey {
 
     @Serializable
     data class Board(val boardId: String, val pageId: String? = null) : ChalkmateRoute
+
+    @Serializable
+    data object Settings : ChalkmateRoute
+
+    @Serializable
+    data class Share(val boardId: String) : ChalkmateRoute
 }
 
 /**
@@ -148,13 +167,17 @@ internal fun ChalkmateNavHost(
         }
         startViewModel.markOnHome()
     }
+    val navigateBack: () -> Unit = {
+        if (backStack.size > 1) {
+            val popped = backStack.removeLastOrNull()
+            if (popped is ChalkmateRoute.Board) startViewModel.markOnHome()
+        }
+    }
 
     NavDisplay(
         backStack = backStack,
         modifier = modifier.fillMaxSize(),
-        onBack = {
-            if (backStack.size > 1) navigateHome()
-        },
+        onBack = navigateBack,
         entryDecorators = listOf(
             rememberSaveableStateHolderNavEntryDecorator(),
             rememberViewModelStoreNavEntryDecorator(),
@@ -171,6 +194,9 @@ internal fun ChalkmateNavHost(
                     }
                 },
                 onAllBoardsClick = navigateHome,
+                onOpenSettings = { backStack.add(ChalkmateRoute.Settings) },
+                onOpenShare = { boardId -> backStack.add(ChalkmateRoute.Share(boardId)) },
+                onBack = navigateBack,
             )
         },
     )
@@ -207,6 +233,9 @@ private fun resolveChalkmateNavEntry(
     homeGridState: androidx.compose.foundation.lazy.grid.LazyGridState,
     onOpenBoard: (BoardId, PageId?) -> Unit,
     onAllBoardsClick: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onOpenShare: (String) -> Unit,
+    onBack: () -> Unit,
 ): NavEntry<ChalkmateRoute> = when (key) {
     is ChalkmateRoute.Home -> NavEntry(key) {
         val homeViewModel: HomeViewModel = hiltViewModel()
@@ -217,15 +246,54 @@ private fun resolveChalkmateNavEntry(
             listState = homeListState,
             gridState = homeGridState,
             onOpenBoard = onOpenBoard,
+            onSettingsClick = onOpenSettings,
+            onShareBoardClick = { boardId -> onOpenShare(boardId.value) },
         )
     }
 
     is ChalkmateRoute.Board -> NavEntry(key) {
-        BoardRoute(onAllBoardsClick = onAllBoardsClick) { slotState ->
+        BoardRoute(
+            onAllBoardsClick = onAllBoardsClick,
+            onShareClick = { onOpenShare(key.boardId) },
+            onSettingsClick = onOpenSettings,
+        ) { slotState ->
             BoardInkPageSlot(
                 slotState = slotState,
                 idGenerator = idGenerator,
             )
         }
+    }
+
+    is ChalkmateRoute.Settings -> NavEntry(key) {
+        SettingsRoute(onBackClick = onBack)
+    }
+
+    is ChalkmateRoute.Share -> NavEntry(key) {
+        val context = LocalContext.current
+        val owner = checkNotNull(LocalViewModelStoreOwner.current)
+        val defaultOwner = checkNotNull(owner as? HasDefaultViewModelProviderFactory) {
+            "Share route requires a ViewModelStoreOwner with a default factory"
+        }
+        val shareExtras = MutableCreationExtras(defaultOwner.defaultViewModelCreationExtras).apply {
+            val existingArgs = get(DEFAULT_ARGS_KEY)
+            set(
+                DEFAULT_ARGS_KEY,
+                Bundle().apply {
+                    existingArgs?.let(::putAll)
+                    putString(SHARE_BOARD_ID_ARG, key.boardId)
+                },
+            )
+        }
+        val factory = HiltViewModelFactory(context, defaultOwner.defaultViewModelProviderFactory)
+        val shareViewModel: ShareViewModel = viewModel(
+            viewModelStoreOwner = owner,
+            factory = factory,
+            extras = shareExtras,
+        )
+        ShareRoute(
+            onBackClick = onBack,
+            onSharePdf = { exported -> launchPdfShareChooser(context, exported) },
+            viewModel = shareViewModel,
+        )
     }
 }
