@@ -6,6 +6,8 @@ import com.chalkmate.core.domain.api.BoardSummaryReader
 import com.chalkmate.core.domain.api.BoardTitleFormatter
 import com.chalkmate.core.domain.api.DispatcherProvider
 import com.chalkmate.core.domain.api.ExportBoardPdfUseCase
+import com.chalkmate.core.domain.api.ExportedPdf
+import com.chalkmate.core.model.Board
 import com.chalkmate.core.model.CanvasOp
 import dagger.BindsOptionalOf
 import dagger.Module
@@ -38,25 +40,33 @@ internal abstract class ShareHiltModule {
     @BindsOptionalOf
     abstract fun bindOptionalBoardTitleFormatter(): BoardTitleFormatter
 
+    @BindsOptionalOf
+    abstract fun bindOptionalBoardPdfExporter(): BoardPdfExporter
+
     companion object {
         @Provides
         fun provideShareViewModelDependencies(
             boardReader: BoardReader,
             boardSummaryReader: BoardSummaryReader,
-            boardPdfExporter: BoardPdfExporter,
+            optionalPdfExporter: Optional<BoardPdfExporter>,
             optionalDispatchers: Optional<DispatcherProvider>,
             optionalTitleFormatter: Optional<BoardTitleFormatter>,
         ): ShareViewModelDependencies {
             val dispatchers = optionalDispatchers.orElse(DefaultShareDispatchers)
             val titleFormatter = optionalTitleFormatter.orElseGet { DefaultShareBoardTitleFormatter() }
+            val pdfExporter = optionalPdfExporter.orElse(UnboundBoardPdfExporter)
             return ShareViewModelDependencies(
                 boardSummaryReader = boardSummaryReader,
-                exportBoardPdf = ExportBoardPdfUseCase(boardReader, boardPdfExporter),
+                exportBoardPdf = ExportBoardPdfUseCase(boardReader, pdfExporter),
                 boardTitleFormatter = titleFormatter,
                 dispatchers = dispatchers,
             )
         }
     }
+}
+
+private object UnboundBoardPdfExporter : BoardPdfExporter {
+    override suspend fun export(board: Board): ExportedPdf = error("BoardPdfExporter is not bound")
 }
 
 private object DefaultShareDispatchers : DispatcherProvider {
