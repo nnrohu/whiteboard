@@ -42,4 +42,9 @@ object ChalkmateDimensions {
     val LaserGlowWidth: Dp = 14.dp
     val PresentHudCornerRadius: Dp = 999.dp
     val PresentHudPadding: Dp = 8.dp
+
+    val ResizeHandleVisualSize: Dp = 12.dp
+    val ResizeHandleStrokeWidth: Dp = 2.dp
+    val ResizeHandleTouchTarget: Dp = 48.dp
+    val ImagePlaceholderBorderWidth: Dp = 1.5.dp
 }

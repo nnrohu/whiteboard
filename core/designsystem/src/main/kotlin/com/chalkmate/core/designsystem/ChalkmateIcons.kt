@@ -10,7 +10,7 @@ import androidx.compose.ui.graphics.vector.addPathNodes
 private const val VIEWPORT_SIZE: Float = 24f
 private const val STROKE_WIDTH_DEFAULT: Float = 2f
 
-/** Shared 24x24 vector icons exposed by `core:designsystem` (`#83`, `S5-03`, `S6-03`). */
+/** Shared 24x24 vector icons exposed by `core:designsystem` (`#83`, `S5-03`, `S6-03`, `S7-02`). */
 object ChalkmateIcons {
     val DeletePage: ImageVector by lazy {
         filledIcon(
@@ -315,6 +315,88 @@ object ChalkmateIcons {
             paths = listOf(
                 "M6,6L18,18",
                 "M18,6L6,18",
+            ),
+        )
+    }
+
+    val Shapes: ImageVector by lazy {
+        strokedIcon(
+            name = "ChalkmateShapes",
+            paths = listOf(
+                "M12,3L17.5,11H6.5L12,3Z",
+                "M4,14H10.5V20.5H4Z",
+                "M17,14A3.25,3.25 0 1,0 17,20.5A3.25,3.25 0 1,0 17,14Z",
+            ),
+        )
+    }
+
+    val ShapeLine: ImageVector by lazy {
+        strokedIcon(
+            name = "ChalkmateShapeLine",
+            paths = listOf("M5,19L19,5"),
+        )
+    }
+
+    val ShapeArrow: ImageVector by lazy {
+        strokedIcon(
+            name = "ChalkmateShapeArrow",
+            paths = listOf(
+                "M5,19L19,5",
+                "M12,5H19V12",
+            ),
+        )
+    }
+
+    val ShapeRectangle: ImageVector by lazy {
+        strokedIcon(
+            name = "ChalkmateShapeRectangle",
+            paths = listOf("M4,6H20V18H4Z"),
+        )
+    }
+
+    val ShapeEllipse: ImageVector by lazy {
+        strokedIcon(
+            name = "ChalkmateShapeEllipse",
+            paths = listOf("M12,6A8,6 0 1,0 12,18A8,6 0 1,0 12,6Z"),
+        )
+    }
+
+    val ShapeTriangle: ImageVector by lazy {
+        strokedIcon(
+            name = "ChalkmateShapeTriangle",
+            paths = listOf("M12,4L20,19H4L12,4Z"),
+        )
+    }
+
+    val TextTool: ImageVector by lazy {
+        strokedIcon(
+            name = "ChalkmateTextTool",
+            paths = listOf(
+                "M5,6H19",
+                "M12,6V19",
+                "M9,19H15",
+            ),
+        )
+    }
+
+    val InsertImage: ImageVector by lazy {
+        strokedIcon(
+            name = "ChalkmateInsertImage",
+            paths = listOf(
+                "M19,12V19H4V6H12",
+                "M4,16L8.5,11.5L12.5,15.5L15.5,13L19,16.5",
+                "M18,4V10",
+                "M15,7H21",
+            ),
+        )
+    }
+
+    val Edit: ImageVector by lazy {
+        strokedIcon(
+            name = "ChalkmateEdit",
+            paths = listOf(
+                "M4,20H8L18.5,9.5L14.5,5.5L4,16V20Z",
+                "M12.5,7.5L16.5,11.5",
             ),
         )
     }

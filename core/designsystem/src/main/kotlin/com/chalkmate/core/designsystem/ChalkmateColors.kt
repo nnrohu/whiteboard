@@ -11,6 +11,11 @@ private val DefaultLightSelectionStroke: Color = Color(0xFF1D4ED8)
 private val DefaultLightSelectionFill: Color = DefaultLightSelectionStroke.copy(alpha = 0.08f)
 private val DefaultLightPresentHudSurface: Color = Color(0xF0FFFFFF)
 private val DefaultLightPresentHudBorder: Color = Color(0xFF7B8494)
+private val DefaultLightResizeHandleFill: Color = Color(0xFFFFFFFF)
+private val DefaultLightResizeHandleStroke: Color = Color(0xFF1D4ED8)
+private val DefaultLightImagePlaceholderSurface: Color = Color(0xFFE2E8F0)
+private val DefaultLightImagePlaceholderBorder: Color = Color(0xFF475569)
+private val DefaultLightImagePlaceholderIcon: Color = Color(0xFF334155)
 
 private val DarkLaser: Color = Color(0xFFFF6B6B)
 private val DarkLaserGlow: Color = DarkLaser.copy(alpha = 0.40f)
@@ -20,6 +25,11 @@ private val DarkSelectionStroke: Color = Color(0xFF60A5FA)
 private val DarkSelectionFill: Color = DarkSelectionStroke.copy(alpha = 0.12f)
 private val DarkPresentHudSurface: Color = Color(0xF0151B26)
 private val DarkPresentHudBorder: Color = Color(0xFF64748B)
+private val DarkResizeHandleFill: Color = Color(0xFF1B2230)
+private val DarkResizeHandleStroke: Color = Color(0xFF60A5FA)
+private val DarkImagePlaceholderSurface: Color = Color(0xFF283244)
+private val DarkImagePlaceholderBorder: Color = Color(0xFF94A3B8)
+private val DarkImagePlaceholderIcon: Color = Color(0xFFCBD5E1)
 
 /**
  * Board surface and chrome tokens outside Material's [ColorScheme].
@@ -42,6 +52,11 @@ data class ChalkmateBoardColors(
     val selectionFill: Color = DefaultLightSelectionFill,
     val presentHudSurface: Color = DefaultLightPresentHudSurface,
     val presentHudBorder: Color = DefaultLightPresentHudBorder,
+    val resizeHandleFill: Color = DefaultLightResizeHandleFill,
+    val resizeHandleStroke: Color = DefaultLightResizeHandleStroke,
+    val imagePlaceholderSurface: Color = DefaultLightImagePlaceholderSurface,
+    val imagePlaceholderBorder: Color = DefaultLightImagePlaceholderBorder,
+    val imagePlaceholderIcon: Color = DefaultLightImagePlaceholderIcon,
 )
 
 /**
@@ -103,6 +118,11 @@ val LightChalkmateColors: ChalkmateColors = ChalkmateColors(
         selectionFill = DefaultLightSelectionFill,
         presentHudSurface = DefaultLightPresentHudSurface,
         presentHudBorder = DefaultLightPresentHudBorder,
+        resizeHandleFill = DefaultLightResizeHandleFill,
+        resizeHandleStroke = DefaultLightResizeHandleStroke,
+        imagePlaceholderSurface = DefaultLightImagePlaceholderSurface,
+        imagePlaceholderBorder = DefaultLightImagePlaceholderBorder,
+        imagePlaceholderIcon = DefaultLightImagePlaceholderIcon,
     ),
     inkColors = mapOf(
         ChalkmateStrokeTokens.INK_DEFAULT to Color(0xFF111827),
@@ -138,6 +158,11 @@ val DarkChalkmateColors: ChalkmateColors = ChalkmateColors(
         selectionFill = DarkSelectionFill,
         presentHudSurface = DarkPresentHudSurface,
         presentHudBorder = DarkPresentHudBorder,
+        resizeHandleFill = DarkResizeHandleFill,
+        resizeHandleStroke = DarkResizeHandleStroke,
+        imagePlaceholderSurface = DarkImagePlaceholderSurface,
+        imagePlaceholderBorder = DarkImagePlaceholderBorder,
+        imagePlaceholderIcon = DarkImagePlaceholderIcon,
     ),
     inkColors = mapOf(
         ChalkmateStrokeTokens.INK_DEFAULT to Color(0xFFF1F5F9),

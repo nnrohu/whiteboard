@@ -34,6 +34,10 @@ class ChalkmateTokensAndIconsTest {
         assertTrue(ChalkmateDimensions.LaserGlowWidth > ChalkmateDimensions.LaserCoreWidth)
         assertTrue(ChalkmateDimensions.PresentHudCornerRadius > 0.dp)
         assertTrue(ChalkmateDimensions.PresentHudPadding > 0.dp)
+        assertTrue(ChalkmateDimensions.ResizeHandleVisualSize > 0.dp)
+        assertTrue(ChalkmateDimensions.ResizeHandleStrokeWidth > 0.dp)
+        assertEquals(48.dp, ChalkmateDimensions.ResizeHandleTouchTarget)
+        assertTrue(ChalkmateDimensions.ImagePlaceholderBorderWidth > 0.dp)
     }
 
     @Test
@@ -72,6 +76,15 @@ class ChalkmateTokensAndIconsTest {
             ChalkmateIcons.LaserPointer,
             ChalkmateIcons.ExportImage,
             ChalkmateIcons.Close,
+            ChalkmateIcons.Shapes,
+            ChalkmateIcons.ShapeLine,
+            ChalkmateIcons.ShapeArrow,
+            ChalkmateIcons.ShapeRectangle,
+            ChalkmateIcons.ShapeEllipse,
+            ChalkmateIcons.ShapeTriangle,
+            ChalkmateIcons.TextTool,
+            ChalkmateIcons.InsertImage,
+            ChalkmateIcons.Edit,
         ).forEach { icon ->
             assertEquals(24.dp, icon.defaultWidth)
             assertEquals(24.dp, icon.defaultHeight)
