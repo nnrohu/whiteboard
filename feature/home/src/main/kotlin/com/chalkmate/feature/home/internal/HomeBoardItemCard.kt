@@ -36,15 +36,18 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import com.chalkmate.core.designsystem.ChalkmateIcons
 import com.chalkmate.feature.home.R
 import com.chalkmate.feature.home.api.HomeBoardItem
 
+@Suppress("LongParameterList")
 @Composable
 internal fun HomeBoardItemCard(
     item: HomeBoardItem,
     shouldRestoreFocus: Boolean,
     onFocusRestored: () -> Unit,
     onClick: () -> Unit,
+    onShareClick: () -> Unit,
     onRenameClick: () -> Unit,
     onDeleteClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -77,11 +80,13 @@ internal fun HomeBoardItemCard(
                 item = item,
                 focusRequester = focusRequester,
                 onClick = onClick,
+                onShareClick = onShareClick,
                 onRenameClick = onRenameClick,
                 onDeleteClick = onDeleteClick,
                 modifier = Modifier.weight(1f),
             )
             BoardItemOverflowMenu(
+                onShareClick = onShareClick,
                 onRenameClick = onRenameClick,
                 onDeleteClick = onDeleteClick,
             )
@@ -95,6 +100,7 @@ private fun BoardItemSummaryBody(
     item: HomeBoardItem,
     focusRequester: FocusRequester,
     onClick: () -> Unit,
+    onShareClick: () -> Unit,
     onRenameClick: () -> Unit,
     onDeleteClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -110,6 +116,7 @@ private fun BoardItemSummaryBody(
         pageCountLabel,
         editedSpokenLabel(item),
     )
+    val shareLabel = stringResource(R.string.home_action_share_pdf)
     val renameLabel = stringResource(R.string.home_action_rename)
     val deleteLabel = stringResource(R.string.home_action_delete)
 
@@ -122,6 +129,10 @@ private fun BoardItemSummaryBody(
             .semantics(mergeDescendants = true) {
                 contentDescription = spokenDescription
                 customActions = listOf(
+                    CustomAccessibilityAction(shareLabel) {
+                        onShareClick()
+                        true
+                    },
                     CustomAccessibilityAction(renameLabel) {
                         onRenameClick()
                         true
@@ -155,7 +166,7 @@ private fun BoardItemSummaryBody(
 }
 
 @Composable
-private fun BoardItemOverflowMenu(onRenameClick: () -> Unit, onDeleteClick: () -> Unit) {
+private fun BoardItemOverflowMenu(onShareClick: () -> Unit, onRenameClick: () -> Unit, onDeleteClick: () -> Unit) {
     val targetMin = dimensionResource(R.dimen.home_touch_target_min)
     val iconSize = dimensionResource(R.dimen.home_icon_size)
     var menuExpanded by remember { mutableStateOf(false) }
@@ -166,7 +177,7 @@ private fun BoardItemOverflowMenu(onRenameClick: () -> Unit, onDeleteClick: () -
             modifier = Modifier.sizeIn(minWidth = targetMin, minHeight = targetMin),
         ) {
             Icon(
-                imageVector = HomeIcons.MoreOptions,
+                imageVector = ChalkmateIcons.MoreOptions,
                 contentDescription = stringResource(R.string.home_action_more_options),
                 tint = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.size(iconSize),
@@ -176,6 +187,21 @@ private fun BoardItemOverflowMenu(onRenameClick: () -> Unit, onDeleteClick: () -
             expanded = menuExpanded,
             onDismissRequest = { menuExpanded = false },
         ) {
+            DropdownMenuItem(
+                text = { Text(text = stringResource(R.string.home_action_share_pdf)) },
+                leadingIcon = {
+                    Icon(
+                        imageVector = ChalkmateIcons.Share,
+                        contentDescription = null,
+                        modifier = Modifier.size(iconSize),
+                    )
+                },
+                onClick = {
+                    menuExpanded = false
+                    onShareClick()
+                },
+                modifier = Modifier.sizeIn(minHeight = targetMin),
+            )
             DropdownMenuItem(
                 text = { Text(text = stringResource(R.string.home_action_rename)) },
                 onClick = {

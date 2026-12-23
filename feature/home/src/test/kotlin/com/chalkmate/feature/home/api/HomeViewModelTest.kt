@@ -4,6 +4,8 @@ import com.chalkmate.core.domain.api.CreateBoardUseCase
 import com.chalkmate.core.domain.api.DeleteBoardUseCase
 import com.chalkmate.core.domain.api.ObserveBoardSummariesUseCase
 import com.chalkmate.core.domain.api.RenameBoardUseCase
+import com.chalkmate.core.domain.api.SessionSettings
+import com.chalkmate.core.domain.api.SessionSettingsRepository
 import com.chalkmate.core.model.Author
 import com.chalkmate.core.model.BoardId
 import com.chalkmate.core.model.Bounds
@@ -23,6 +25,7 @@ import com.chalkmate.core.testing.api.FakeBoardTitleFormatter
 import com.chalkmate.core.testing.api.FakeClock
 import com.chalkmate.core.testing.api.FakeDispatcherProvider
 import com.chalkmate.core.testing.api.FakeIdGenerator
+import com.chalkmate.core.testing.api.FakeSessionSettingsRepository
 import com.chalkmate.core.testing.api.FakeTeacherIdProvider
 import com.chalkmate.feature.home.internal.HomeEditedTimestampFormatter
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -65,6 +68,25 @@ class HomeViewModelTest {
 
         vm.onOpenBoardEventConsumed()
         assertNull(vm.uiState.value.openBoardEvent)
+    }
+
+    @Test
+    fun `new board uses default page background from session settings`() = runTest {
+        val h = Harness(testScheduler)
+        val settingsRepo = FakeSessionSettingsRepository(
+            SessionSettings(defaultPageBackground = PageBackground.RULED),
+        )
+        val vm = h.createViewModel(sessionSettingsRepository = settingsRepo)
+        advanceUntilIdle()
+
+        vm.onNewBoardClick()
+        advanceUntilIdle()
+
+        val event = assertNotNull(vm.uiState.value.openBoardEvent)
+        val board = assertNotNull(h.repository.getBoard(event.boardId))
+        assertEquals(PageBackground.RULED, board.pages.single().background)
+        val createPageOp = h.repository.getOps(board.id).filterIsInstance<CanvasOp.CreatePage>().single()
+        assertEquals(PageBackground.RULED, createPageOp.page.background)
     }
 
     @Test
@@ -197,16 +219,18 @@ class HomeViewModelTest {
 
         fun createBoard() = CreateBoardUseCase(repository, titleFormatter, ids, clock)
 
-        fun createViewModel(): HomeViewModel = HomeViewModel(
-            observeBoardSummaries = ObserveBoardSummariesUseCase(repository),
-            createBoard = createBoard(),
-            renameBoard = RenameBoardUseCase(repository, repository, teacherIds, ids, clock),
-            deleteBoard = DeleteBoardUseCase(repository),
-            boardTitleFormatter = titleFormatter,
-            clock = clock,
-            dispatchers = dispatchers,
-            timestampFormatter = { _, _ -> true to "10:42" },
-        )
+        fun createViewModel(sessionSettingsRepository: SessionSettingsRepository? = null): HomeViewModel =
+            HomeViewModel(
+                observeBoardSummaries = ObserveBoardSummariesUseCase(repository),
+                createBoard = createBoard(),
+                renameBoard = RenameBoardUseCase(repository, repository, teacherIds, ids, clock),
+                deleteBoard = DeleteBoardUseCase(repository),
+                boardTitleFormatter = titleFormatter,
+                clock = clock,
+                dispatchers = dispatchers,
+                timestampFormatter = { _, _ -> true to "10:42" },
+                sessionSettingsRepository = sessionSettingsRepository,
+            )
 
         suspend fun appendStroke(boardId: BoardId, pageId: PageId) {
             val stroke = Element.Stroke(

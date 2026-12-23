@@ -10,6 +10,7 @@ import com.chalkmate.core.domain.api.IdGenerator
 import com.chalkmate.core.domain.api.ObserveBoardSummariesUseCase
 import com.chalkmate.core.domain.api.OpLogWriter
 import com.chalkmate.core.domain.api.RenameBoardUseCase
+import com.chalkmate.core.domain.api.SessionSettingsRepository
 import com.chalkmate.core.domain.api.TeacherIdProvider
 import com.chalkmate.core.model.BoardId
 import com.chalkmate.core.model.ElementId
@@ -40,6 +41,7 @@ internal class HomeViewModelDependencies(
     val boardTitleFormatter: BoardTitleFormatter,
     val clock: Clock,
     val dispatchers: DispatcherProvider,
+    val sessionSettingsRepository: SessionSettingsRepository? = null,
 )
 
 @Module
@@ -57,6 +59,9 @@ internal abstract class HomeHiltModule {
     @BindsOptionalOf
     abstract fun bindOptionalClock(): Clock
 
+    @BindsOptionalOf
+    abstract fun bindOptionalSessionSettingsRepository(): SessionSettingsRepository
+
     companion object {
         @Suppress("LongParameterList") // Hilt factory assembling home use cases from bound interfaces.
         @Provides
@@ -69,6 +74,7 @@ internal abstract class HomeHiltModule {
             optionalIdGenerator: Optional<IdGenerator>,
             optionalTitleFormatter: Optional<BoardTitleFormatter>,
             optionalClock: Optional<Clock>,
+            optionalSessionSettingsRepository: Optional<SessionSettingsRepository>,
         ): HomeViewModelDependencies {
             val dispatchers = optionalDispatchers.orElse(DefaultHomeDispatchers)
             val ids = optionalIdGenerator.orElseGet { DefaultHomeIdGenerator }
@@ -82,6 +88,7 @@ internal abstract class HomeHiltModule {
                 boardTitleFormatter = titleFormatter,
                 clock = clock,
                 dispatchers = dispatchers,
+                sessionSettingsRepository = optionalSessionSettingsRepository.orElse(null),
             )
         }
     }

@@ -9,7 +9,9 @@ import com.chalkmate.core.domain.api.DeleteBoardUseCase
 import com.chalkmate.core.domain.api.DispatcherProvider
 import com.chalkmate.core.domain.api.ObserveBoardSummariesUseCase
 import com.chalkmate.core.domain.api.RenameBoardUseCase
+import com.chalkmate.core.domain.api.SessionSettingsRepository
 import com.chalkmate.core.model.BoardId
+import com.chalkmate.core.model.PageBackground
 import com.chalkmate.feature.home.internal.HomeEditedTimestampFormatter
 import com.chalkmate.feature.home.internal.HomeViewModelDependencies
 import com.chalkmate.feature.home.internal.truncateToCodePoints
@@ -43,6 +45,7 @@ class HomeViewModel(
     private val timestampFormatter:
     (lastChangedAt: kotlin.time.Instant, now: kotlin.time.Instant) -> Pair<Boolean, String> =
         defaultEditedFormatter,
+    private val sessionSettingsRepository: SessionSettingsRepository? = null,
 ) : ViewModel(CoroutineScope(SupervisorJob() + dispatchers.main)) {
 
     @Inject
@@ -54,6 +57,7 @@ class HomeViewModel(
         boardTitleFormatter = dependencies.boardTitleFormatter,
         clock = dependencies.clock,
         dispatchers = dependencies.dispatchers,
+        sessionSettingsRepository = dependencies.sessionSettingsRepository,
     )
 
     private val _uiState = MutableStateFlow(HomeUiState())
@@ -80,7 +84,9 @@ class HomeViewModel(
         _uiState.update { it.copy(isCreatingBoard = true, lastActionFailed = false) }
         viewModelScope.launch {
             try {
-                val board = createBoard()
+                val background = sessionSettingsRepository?.getSettings()?.defaultPageBackground
+                    ?: PageBackground.PLAIN
+                val board = createBoard(background)
                 val pageId = board.pages.firstOrNull()?.id
                 _uiState.update {
                     it.copy(
