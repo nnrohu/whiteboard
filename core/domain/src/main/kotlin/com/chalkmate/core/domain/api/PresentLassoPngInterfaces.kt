@@ -6,9 +6,9 @@ import com.chalkmate.core.model.Bounds
 import com.chalkmate.core.model.CanvasOp
 import com.chalkmate.core.model.Element
 import com.chalkmate.core.model.ElementId
+import com.chalkmate.core.model.ElementTransform
 import com.chalkmate.core.model.Page
 import com.chalkmate.core.model.PageId
-import com.chalkmate.core.model.StrokeTransform
 import javax.inject.Inject
 import kotlin.time.Clock
 
@@ -99,10 +99,10 @@ class SetPageTitleUseCase(
 }
 
 /**
- * Moves selected [Element.Stroke] elements together in one atomic undoable batch clamped inside
- * the `1600 x 900` page coordinate space (`LS2`, `LS4`, Q7).
+ * Moves selected editable elements (`stroke`, `shape`, `text`, `image`) together in one atomic
+ * undoable batch clamped inside the `1600 x 900` page coordinate space (`LS2`, `LS4`, `LS5`, Q7).
  *
- * Single-stroke moves emit ungrouped `update_element` (`1.0`); multi-stroke moves share one new
+ * Single-element moves emit ungrouped `update_element` (`1.0`); multi-element moves share one new
  * `groupId` (`1.1`) committed via [OpLogWriter.appendAll].
  */
 class MoveElementsUseCase(
@@ -113,9 +113,9 @@ class MoveElementsUseCase(
     private val clock: Clock = Clock.System,
 ) {
     /**
-     * Translates existing [Element.Stroke] elements matching [elementIds] on [pageId] by
-     * `(dx, dy)` clamped to page bounds, returning the appended ops (empty when no strokes match
-     * or the clamped delta is `(0.0, 0.0)`).
+     * Translates existing editable elements matching [elementIds] on [pageId] by `(dx, dy)`
+     * clamped to page bounds, returning the appended ops (empty when nothing matches or the
+     * clamped delta is `(0.0, 0.0)`).
      *
      * @throws IllegalArgumentException if delta is non-finite or [boardId]/[pageId] is missing.
      * @throws CorruptOpLogException if the board's op log cannot be decoded.
@@ -130,23 +130,23 @@ class MoveElementsUseCase(
         require(dx.isFinite() && dy.isFinite()) { "Delta must be finite: ($dx, $dy)" }
         val page = requireExistingPage(boardReader, boardId, pageId)
         val targetIds = elementIds.toSet()
-        val selectedStrokes = page.elements.filterIsInstance<Element.Stroke>().filter { it.id in targetIds }
-        val combinedBounds = StrokeTransform.combinedBounds(selectedStrokes)
-        val clamped = combinedBounds?.let { StrokeTransform.clampDelta(it, dx, dy) }
+        val selected = page.elements.filter { it.id in targetIds && it.isEditableElement() }
+        val combinedBounds = ElementTransform.combinedBounds(selected)
+        val clamped = combinedBounds?.let { ElementTransform.clampDelta(it, dx, dy) }
         return if (clamped == null || (clamped.dx == 0.0 && clamped.dy == 0.0)) {
             emptyList()
         } else {
             val author = Author.Teacher(teacherIdProvider.getOrCreateTeacherId())
             val createdAt = clock.now()
-            val groupId = if (selectedStrokes.size > 1) idGenerator.nextGroupId() else null
-            val ops = selectedStrokes.map { stroke ->
+            val groupId = if (selected.size > 1) idGenerator.nextGroupId() else null
+            val ops = selected.map { element ->
                 CanvasOp.UpdateElement(
                     opId = idGenerator.nextOpId(),
                     boardId = boardId,
                     pageId = pageId,
                     author = author,
-                    elementId = stroke.id,
-                    changes = StrokeTransform.translateChanges(stroke, clamped.dx, clamped.dy),
+                    elementId = element.id,
+                    changes = ElementTransform.translateChanges(element, clamped.dx, clamped.dy),
                     createdAt = createdAt,
                     groupId = groupId,
                 )
@@ -158,11 +158,11 @@ class MoveElementsUseCase(
 }
 
 /**
- * Duplicates selected [Element.Stroke] elements in board stacking order with a clamped page-unit
- * offset in one atomic undoable batch (`LS3`, `LS4`).
+ * Duplicates selected editable elements (`stroke`, `shape`, `text`, `image`) in board stacking
+ * order with a clamped page-unit offset in one atomic undoable batch (`LS3`, `LS4`, `LS5`).
  *
- * Single-stroke duplicates emit ungrouped `add_element` (`1.0`); multi-stroke duplicates share one
- * new `groupId` (`1.1`) committed via [OpLogWriter.appendAll].
+ * Single-element duplicates emit ungrouped `add_element` (`1.0`); multi-element duplicates share
+ * one new `groupId` (`1.1`) committed via [OpLogWriter.appendAll].
  */
 class DuplicateElementsUseCase(
     private val boardReader: BoardReader,
@@ -172,8 +172,8 @@ class DuplicateElementsUseCase(
     private val clock: Clock = Clock.System,
 ) {
     /**
-     * Copies existing [Element.Stroke] elements matching [elementIds] on [pageId] with fresh
-     * [ElementId]s and returns the new copy IDs in stacking order (empty when no strokes match).
+     * Copies existing editable elements matching [elementIds] on [pageId] with fresh [ElementId]s
+     * and returns the new copy IDs in stacking order (empty when nothing matches).
      * Returns [Result.failure] for corrupt/missing boards, missing pages, or rejected writes.
      */
     suspend operator fun invoke(
@@ -184,36 +184,36 @@ class DuplicateElementsUseCase(
         val pageResult = loadExistingPage(boardReader, boardId, pageId)
         val page = pageResult.getOrNull() ?: return Result.failure(requireNotNull(pageResult.exceptionOrNull()))
         val targetIds = elementIds.toSet()
-        val selectedStrokes = page.elements.filterIsInstance<Element.Stroke>().filter { it.id in targetIds }
-        val combinedBounds = StrokeTransform.combinedBounds(selectedStrokes)
+        val selected = page.elements.filter { it.id in targetIds && it.isEditableElement() }
+        val combinedBounds = ElementTransform.combinedBounds(selected)
         return if (combinedBounds == null) {
             Result.success(emptyList())
         } else {
-            appendDuplicates(boardId, pageId, selectedStrokes, combinedBounds)
+            appendDuplicates(boardId, pageId, selected, combinedBounds)
         }
     }
 
     private suspend fun appendDuplicates(
         boardId: BoardId,
         pageId: PageId,
-        selectedStrokes: List<Element.Stroke>,
+        selected: List<Element>,
         combinedBounds: Bounds,
     ): Result<List<ElementId>> {
-        val offset = StrokeTransform.duplicateOffset(combinedBounds)
+        val offset = ElementTransform.duplicateOffset(combinedBounds)
         val author = Author.Teacher(teacherIdProvider.getOrCreateTeacherId())
         val createdAt = clock.now()
-        val groupId = if (selectedStrokes.size > 1) idGenerator.nextGroupId() else null
-        val ops = selectedStrokes.map { stroke ->
-            val changes = StrokeTransform.translateChanges(stroke, offset.dx, offset.dy)
+        val groupId = if (selected.size > 1) idGenerator.nextGroupId() else null
+        val ops = selected.map { element ->
             CanvasOp.AddElement(
                 opId = idGenerator.nextOpId(),
                 boardId = boardId,
                 pageId = pageId,
                 author = author,
-                element = stroke.copy(
-                    id = idGenerator.nextElementId(),
-                    bounds = requireNotNull(changes.bounds),
-                    points = requireNotNull(changes.points),
+                element = ElementTransform.duplicateElement(
+                    element = element,
+                    newId = idGenerator.nextElementId(),
+                    dx = offset.dx,
+                    dy = offset.dy,
                 ),
                 createdAt = createdAt,
                 groupId = groupId,
