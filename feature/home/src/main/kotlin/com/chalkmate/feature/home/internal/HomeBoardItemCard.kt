@@ -28,6 +28,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -47,6 +49,7 @@ internal fun HomeBoardItemCard(
     shouldRestoreFocus: Boolean,
     onFocusRestored: () -> Unit,
     onClick: () -> Unit,
+    onPresentClick: () -> Unit,
     onShareClick: () -> Unit,
     onRenameClick: () -> Unit,
     onDeleteClick: () -> Unit,
@@ -80,12 +83,14 @@ internal fun HomeBoardItemCard(
                 item = item,
                 focusRequester = focusRequester,
                 onClick = onClick,
+                onPresentClick = onPresentClick,
                 onShareClick = onShareClick,
                 onRenameClick = onRenameClick,
                 onDeleteClick = onDeleteClick,
                 modifier = Modifier.weight(1f),
             )
             BoardItemOverflowMenu(
+                onPresentClick = onPresentClick,
                 onShareClick = onShareClick,
                 onRenameClick = onRenameClick,
                 onDeleteClick = onDeleteClick,
@@ -100,6 +105,7 @@ private fun BoardItemSummaryBody(
     item: HomeBoardItem,
     focusRequester: FocusRequester,
     onClick: () -> Unit,
+    onPresentClick: () -> Unit,
     onShareClick: () -> Unit,
     onRenameClick: () -> Unit,
     onDeleteClick: () -> Unit,
@@ -116,9 +122,12 @@ private fun BoardItemSummaryBody(
         pageCountLabel,
         editedSpokenLabel(item),
     )
-    val shareLabel = stringResource(R.string.home_action_share_pdf)
-    val renameLabel = stringResource(R.string.home_action_rename)
-    val deleteLabel = stringResource(R.string.home_action_delete)
+    val customActionsList = boardItemCustomActions(
+        onPresentClick = onPresentClick,
+        onShareClick = onShareClick,
+        onRenameClick = onRenameClick,
+        onDeleteClick = onDeleteClick,
+    )
 
     Column(
         modifier = modifier
@@ -128,20 +137,7 @@ private fun BoardItemSummaryBody(
             .padding(vertical = cardPadding - metaSpacing)
             .semantics(mergeDescendants = true) {
                 contentDescription = spokenDescription
-                customActions = listOf(
-                    CustomAccessibilityAction(shareLabel) {
-                        onShareClick()
-                        true
-                    },
-                    CustomAccessibilityAction(renameLabel) {
-                        onRenameClick()
-                        true
-                    },
-                    CustomAccessibilityAction(deleteLabel) {
-                        onDeleteClick()
-                        true
-                    },
-                )
+                customActions = customActionsList
             },
         verticalArrangement = Arrangement.spacedBy(metaSpacing),
     ) {
@@ -166,10 +162,46 @@ private fun BoardItemSummaryBody(
 }
 
 @Composable
-private fun BoardItemOverflowMenu(onShareClick: () -> Unit, onRenameClick: () -> Unit, onDeleteClick: () -> Unit) {
+private fun boardItemCustomActions(
+    onPresentClick: () -> Unit,
+    onShareClick: () -> Unit,
+    onRenameClick: () -> Unit,
+    onDeleteClick: () -> Unit,
+): List<CustomAccessibilityAction> = listOf(
+    CustomAccessibilityAction(stringResource(R.string.home_action_present)) {
+        onPresentClick()
+        true
+    },
+    CustomAccessibilityAction(stringResource(R.string.home_action_share_pdf)) {
+        onShareClick()
+        true
+    },
+    CustomAccessibilityAction(stringResource(R.string.home_action_rename)) {
+        onRenameClick()
+        true
+    },
+    CustomAccessibilityAction(stringResource(R.string.home_action_delete)) {
+        onDeleteClick()
+        true
+    },
+)
+
+@Composable
+private fun BoardItemOverflowMenu(
+    onPresentClick: () -> Unit,
+    onShareClick: () -> Unit,
+    onRenameClick: () -> Unit,
+    onDeleteClick: () -> Unit,
+) {
     val targetMin = dimensionResource(R.dimen.home_touch_target_min)
     val iconSize = dimensionResource(R.dimen.home_icon_size)
     var menuExpanded by remember { mutableStateOf(false) }
+    val runAndDismiss: (() -> Unit) -> () -> Unit = { action ->
+        {
+            menuExpanded = false
+            action()
+        }
+    }
 
     Box {
         IconButton(
@@ -187,44 +219,53 @@ private fun BoardItemOverflowMenu(onShareClick: () -> Unit, onRenameClick: () ->
             expanded = menuExpanded,
             onDismissRequest = { menuExpanded = false },
         ) {
-            DropdownMenuItem(
-                text = { Text(text = stringResource(R.string.home_action_share_pdf)) },
-                leadingIcon = {
-                    Icon(
-                        imageVector = ChalkmateIcons.Share,
-                        contentDescription = null,
-                        modifier = Modifier.size(iconSize),
-                    )
-                },
-                onClick = {
-                    menuExpanded = false
-                    onShareClick()
-                },
-                modifier = Modifier.sizeIn(minHeight = targetMin),
+            BoardOverflowMenuItem(
+                label = stringResource(R.string.home_action_present),
+                icon = ChalkmateIcons.Present,
+                onClick = runAndDismiss(onPresentClick),
             )
-            DropdownMenuItem(
-                text = { Text(text = stringResource(R.string.home_action_rename)) },
-                onClick = {
-                    menuExpanded = false
-                    onRenameClick()
-                },
-                modifier = Modifier.sizeIn(minHeight = targetMin),
+            BoardOverflowMenuItem(
+                label = stringResource(R.string.home_action_share_pdf),
+                icon = ChalkmateIcons.Share,
+                onClick = runAndDismiss(onShareClick),
             )
-            DropdownMenuItem(
-                text = {
-                    Text(
-                        text = stringResource(R.string.home_action_delete),
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                },
-                onClick = {
-                    menuExpanded = false
-                    onDeleteClick()
-                },
-                modifier = Modifier.sizeIn(minHeight = targetMin),
+            BoardOverflowMenuItem(
+                label = stringResource(R.string.home_action_rename),
+                onClick = runAndDismiss(onRenameClick),
+            )
+            BoardOverflowMenuItem(
+                label = stringResource(R.string.home_action_delete),
+                isDestructive = true,
+                onClick = runAndDismiss(onDeleteClick),
             )
         }
     }
+}
+
+@Composable
+private fun BoardOverflowMenuItem(
+    label: String,
+    onClick: () -> Unit,
+    icon: ImageVector? = null,
+    isDestructive: Boolean = false,
+) {
+    val targetMin = dimensionResource(R.dimen.home_touch_target_min)
+    val iconSize = dimensionResource(R.dimen.home_icon_size)
+    val textColor = if (isDestructive) MaterialTheme.colorScheme.error else Color.Unspecified
+    DropdownMenuItem(
+        text = { Text(text = label, color = textColor) },
+        leadingIcon = icon?.let { vector ->
+            {
+                Icon(
+                    imageVector = vector,
+                    contentDescription = null,
+                    modifier = Modifier.size(iconSize),
+                )
+            }
+        },
+        onClick = onClick,
+        modifier = Modifier.sizeIn(minHeight = targetMin),
+    )
 }
 
 @Composable

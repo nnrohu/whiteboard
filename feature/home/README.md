@@ -10,8 +10,8 @@ Types other modules may use live in `com.chalkmate.feature.home.api`. Everything
 
 | Type | What it does |
 | --- | --- |
-| `HomeRoute` | Stateful entry binding `HomeViewModel` into `HomeScreen`; accepts hoisted `LazyListState` and `LazyGridState` so navigation hosts keep scroll position (`N3`), plus optional `onSettingsClick` and `onShareBoardClick` callbacks |
-| `HomeScreen` | Adaptive, stateless Compose screen with top bar (`Boards`, `Settings`, and `New board`), empty state, single-focus-stop board cards with `Share PDF`/`Rename`/`Delete` overflow items and custom accessibility actions, rename/delete dialogs, and error snackbar |
+| `HomeRoute` | Stateful entry binding `HomeViewModel` into `HomeScreen`; accepts hoisted `LazyListState` and `LazyGridState` so navigation hosts keep scroll position (`N3`), plus optional `onSettingsClick`, `onShareBoardClick`, and `onPresentBoardClick` callbacks |
+| `HomeScreen` | Adaptive, stateless Compose screen with top bar (`Boards`, `Settings`, and `New board`), empty state, single-focus-stop board cards with `Present`/`Share PDF`/`Rename`/`Delete` overflow items and custom accessibility actions, rename/delete dialogs, and error snackbar |
 | `HomeUiState`, `HomeBoardItem`, `RenameBoardDialogState`, `DeleteBoardDialogState`, `HomeOpenBoardEvent` | Immutable screen, item, dialog, and one-shot open-board navigation state |
 | `HomeViewModel` | Hilt-injected `ViewModel` reading strictly from `ObserveBoardSummariesUseCase` (never decodes full op logs, `F9`), using `SessionSettingsRepository.defaultPageBackground` for new boards when provided, and driving create/rename/delete/focus-return actions |
 
