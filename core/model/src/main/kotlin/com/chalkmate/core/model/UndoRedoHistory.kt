@@ -130,7 +130,45 @@ object UndoRedoHistory {
                     boardSession.apply(op)
                 }
 
+                is CanvasOp.ReorderPages -> {
+                    flushPendingGroup()
+                    commitReorderPages(op)
+                }
+
                 else -> applyPageOp(op)
+            }
+        }
+
+        private fun commitReorderPages(op: CanvasOp.ReorderPages) {
+            if (op.author !is Author.Teacher) {
+                require(op.revertsOpId == null) { "Non-teacher op ${op.opId.value} cannot carry revertsOpId" }
+                boardSession.apply(op)
+                return
+            }
+            if (op.revertsOpId == null) {
+                val inverse = InverseSpec.ReorderPages(boardSession.currentPageOrder)
+                boardSession.apply(op)
+                undoGroups.add(PendingGroup(listOf(PendingOp(op, inverse))))
+                redoGroups.clear()
+                return
+            }
+            val group = listOf(op)
+            val (isUndo, targetGroup) = resolveRevertTarget(group, undoGroups.lastOrNull(), redoGroups.lastOrNull())
+            require(op.author == targetGroup.author) {
+                "Undo/redo op ${op.opId.value} must have the same teacher author as ${op.revertsOpId.value} (ADR 0013)"
+            }
+            require(targetGroup.ops.single().matchesInverse(op)) {
+                "Op ${op.opId.value} is not the exact inverse of ${op.revertsOpId.value} (ADR 0013)"
+            }
+            val inverse = InverseSpec.ReorderPages(boardSession.currentPageOrder)
+            boardSession.apply(op)
+            val nextGroup = PendingGroup(listOf(PendingOp(op, inverse)))
+            if (isUndo) {
+                undoGroups.removeAt(undoGroups.lastIndex)
+                redoGroups.add(nextGroup)
+            } else {
+                redoGroups.removeAt(redoGroups.lastIndex)
+                undoGroups.add(nextGroup)
             }
         }
 
@@ -364,13 +402,22 @@ private class GroupStager(
             }
             val inverse = when (op) {
                 is CanvasOp.CreatePage -> stageCreatePage(op)
+
                 is CanvasOp.RemovePage -> stageRemovePage(op)
+
                 is CanvasOp.AddElement -> stageAddElement(op)
+
                 is CanvasOp.RemoveElement -> stageRemoveElement(op)
+
                 is CanvasOp.UpdateElement -> stageUpdateElement(op)
+
                 is CanvasOp.SetPageBackground -> stageSetPageBackground(op)
+
                 is CanvasOp.SetPageTitle -> stageSetPageTitle(op)
-                is CanvasOp.SetBoardTitle -> error("Board-level op ${op.opId.value} cannot enter page group staging")
+
+                is CanvasOp.SetBoardTitle,
+                is CanvasOp.ReorderPages,
+                -> error("Board-level op ${op.opId.value} cannot enter page group staging")
             }
             if (computeInverses) inverses.add(requireNotNull(inverse))
         }

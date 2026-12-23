@@ -4,7 +4,7 @@ import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.json.Json
 
 /**
- * Canonical JSON codec configured for `contracts/canvas-ops.schema.json` (1.0, 1.1, 1.2, 1.3, and 1.4).
+ * Canonical JSON codec configured for `contracts/canvas-ops.schema.json` (1.0–1.5).
  *
  * Exposes `String`-based helpers so callers outside `core:model` can serialise and parse ops and
  * scene-graph types without adding a direct `kotlinx-serialization-json` dependency.

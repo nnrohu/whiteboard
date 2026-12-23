@@ -54,6 +54,15 @@ object BoardReducer {
                 }
 
                 is CanvasOp.SetBoardTitle -> title = op.title
+
+                is CanvasOp.ReorderPages -> {
+                    require(op.pageIds.size == pageOrder.size && op.pageIds.toSet() == activePageMeta.keys) {
+                        "reorder_pages pageIds must be an exact permutation of live pages " +
+                            "${pageOrder.map(PageId::value)}, got ${op.pageIds.map(PageId::value)}"
+                    }
+                    pageOrder.clear()
+                    pageOrder.addAll(op.pageIds)
+                }
             }
             seenOpIds.add(op.opId)
         }
@@ -76,6 +85,9 @@ object BoardReducer {
 
         /** Number of currently active pages on this board. */
         internal val pageCount: Int get() = pageOrder.size
+
+        /** Active live page ids in current display order. */
+        internal val currentPageOrder: List<PageId> get() = pageOrder.toList()
 
         /** Returns the number of currently active elements on [pageId], or `0` if absent. */
         internal fun activeElementCount(pageId: PageId): Int = activeElementCounts[pageId] ?: 0
