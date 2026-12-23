@@ -40,6 +40,7 @@ object InkPngExporter {
         outputFile: File,
         palette: InkSurfacePalette,
         background: PageBackground = page.background,
+        imageProvider: InkImageProvider? = null,
     ): PngExportResult {
         require(!palette.isDarkTheme) { "PNG export requires a light-paper palette (PNG1)" }
         val parent = ensureExportParentDir(outputFile, FORMAT_LABEL)
@@ -47,7 +48,12 @@ object InkPngExporter {
         val pageBitmap = Bitmap.createBitmap(PAGE_WIDTH_PX, PAGE_HEIGHT_PX, Bitmap.Config.ARGB_8888)
 
         try {
-            PageExportRenderer(pageBitmap).render(page = page, palette = palette, background = background)
+            PageExportRenderer(pageBitmap).render(
+                page = page,
+                palette = palette,
+                background = background,
+                imageProvider = imageProvider,
+            )
             writeExportFileAtomically(tmpFile, outputFile, FORMAT_LABEL) { stream ->
                 val encoded = pageBitmap.compress(Bitmap.CompressFormat.PNG, PNG_QUALITY, stream)
                 if (!encoded) {

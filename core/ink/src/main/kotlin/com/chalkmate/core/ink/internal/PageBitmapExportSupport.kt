@@ -5,6 +5,7 @@ import android.graphics.Matrix
 import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.ink.rendering.android.canvas.CanvasStrokeRenderer
+import com.chalkmate.core.ink.api.InkImageProvider
 import com.chalkmate.core.ink.api.InkSurfacePalette
 import com.chalkmate.core.model.Element
 import com.chalkmate.core.model.Page
@@ -31,7 +32,12 @@ internal class PageExportRenderer(private val target: Bitmap) {
     private val saveLayerPaint: ComposePaint = ComposePaint()
     private val identityMatrix: Matrix = Matrix()
 
-    fun render(page: Page, palette: InkSurfacePalette, background: PageBackground = page.background) {
+    fun render(
+        page: Page,
+        palette: InkSurfacePalette,
+        background: PageBackground = page.background,
+        imageProvider: InkImageProvider? = null,
+    ) {
         drawPageBackground(
             canvas = androidCanvas,
             background = background,
@@ -53,6 +59,10 @@ internal class PageExportRenderer(private val target: Bitmap) {
                 renderer = renderer,
                 saveLayerPaint = saveLayerPaint,
             )
+        }
+        val nonStrokes = filterNonStrokeElements(page.elements)
+        if (nonStrokes.isNotEmpty()) {
+            drawNonStrokeElements(androidCanvas, nonStrokes, palette, identityMatrix, imageProvider)
         }
     }
 }
