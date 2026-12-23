@@ -41,7 +41,12 @@ object InkPdfExporter {
      * Must be invoked on a background dispatcher. Rejects empty boards and dark-theme palettes so
      * printed handouts always use light paper (Q5).
      */
-    fun exportBoardToPdf(board: Board, outputFile: File, lightPalette: InkSurfacePalette): PdfExportResult {
+    fun exportBoardToPdf(
+        board: Board,
+        outputFile: File,
+        lightPalette: InkSurfacePalette,
+        imageProvider: InkImageProvider? = null,
+    ): PdfExportResult {
         require(board.pages.isNotEmpty()) { "Board ${board.id.value} has no pages to export" }
         require(!lightPalette.isDarkTheme) { "PDF export requires a light-paper palette (Q5)" }
         val parent = ensureExportParentDir(outputFile, FORMAT_LABEL)
@@ -60,7 +65,7 @@ object InkPdfExporter {
 
         try {
             board.pages.forEachIndexed { index, page ->
-                pageRenderer.render(page = page, palette = lightPalette)
+                pageRenderer.render(page = page, palette = lightPalette, imageProvider = imageProvider)
                 val info = PdfDocument.PageInfo.Builder(
                     A4_LANDSCAPE_WIDTH_PT,
                     A4_LANDSCAPE_HEIGHT_PT,

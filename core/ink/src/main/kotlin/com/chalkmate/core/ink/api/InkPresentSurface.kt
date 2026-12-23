@@ -48,6 +48,7 @@ import com.chalkmate.core.ink.internal.DryPageImageKey
 import com.chalkmate.core.ink.internal.DryStrokeCache
 import com.chalkmate.core.ink.internal.LaserTrailMath
 import com.chalkmate.core.ink.internal.LaserTrailPoint
+import com.chalkmate.core.ink.internal.NonStrokeOverlay
 import com.chalkmate.core.ink.internal.SyncDryPageLayer
 import com.chalkmate.core.ink.internal.UNSET_TIMESTAMP_NANOS
 import com.chalkmate.core.ink.internal.buildPageToCanvasAndroidMatrix
@@ -55,11 +56,13 @@ import com.chalkmate.core.ink.internal.drawDryPageFrame
 import com.chalkmate.core.ink.internal.drawPageBackground
 import com.chalkmate.core.ink.internal.dryPageImageKey
 import com.chalkmate.core.ink.internal.notifyDryPageDrawn
+import com.chalkmate.core.ink.internal.rememberNonStrokeOverlay
 import com.chalkmate.core.ink.internal.resolveDryPageBitmapSize
 import com.chalkmate.core.model.BoardId
 import com.chalkmate.core.model.Element
 import com.chalkmate.core.model.Page
 import com.chalkmate.core.model.PageId
+import com.chalkmate.core.model.Viewport
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlin.math.roundToInt
@@ -99,6 +102,7 @@ fun InkPresentSurface(
     pageRevision: Long? = null,
     strokesLoaded: Boolean = true,
     paletteVersion: String = DEFAULT_PALETTE_VERSION,
+    imageProvider: InkImageProvider? = null,
 ) {
     val holder = rememberPresentSurfaceHolder()
     val hostView = LocalView.current
@@ -110,6 +114,7 @@ fun InkPresentSurface(
     val canvasSizeState = remember { mutableStateOf(IntSize.Zero) }
     val layerRevision = remember { mutableIntStateOf(0) }
     val strokes = remember(page.elements) { page.elements.filterIsInstance<Element.Stroke>() }
+    val overlay = rememberNonStrokeOverlay(page.elements, palette, imageProvider)
     val latestOnDryPageDrawn = rememberUpdatedState(onDryPageDrawn)
     val latestOnCanvasTap = rememberUpdatedState(onCanvasTap)
     val trailState = rememberLaserTrailState(page.id, laserEnabled)
@@ -142,6 +147,7 @@ fun InkPresentSurface(
         drawNotifier = drawNotifier,
         page = page,
         strokes = strokes,
+        overlay = overlay,
         palette = palette,
         canvasSizeState = canvasSizeState,
         pageToCanvasMatrix = pageToCanvasMatrix,
@@ -213,6 +219,7 @@ private fun PresentSurfaceLayout(
     drawNotifier: DryPageDrawNotifier,
     page: Page,
     strokes: List<Element.Stroke>,
+    overlay: NonStrokeOverlay,
     palette: InkSurfacePalette,
     canvasSizeState: MutableState<IntSize>,
     pageToCanvasMatrix: AndroidMatrix,
@@ -257,6 +264,7 @@ private fun PresentSurfaceLayout(
                 ) {
                     notifyDryPageDrawn(drawNotifier, holder.pageBitmapCache, page.id, latestOnDryPageDrawn)
                 }
+                if (strokesLoaded) overlay.drawIfReady(nativeCanvas, w, h, Viewport.FIT)
                 if (laserEnabled) {
                     drawLaserTrail(
                         points = trailState.points.value,

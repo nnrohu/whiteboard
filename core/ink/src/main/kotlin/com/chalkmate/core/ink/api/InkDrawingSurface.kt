@@ -45,6 +45,7 @@ import com.chalkmate.core.ink.internal.LassoGestureCallbacks
 import com.chalkmate.core.ink.internal.LassoGestureSnapshot
 import com.chalkmate.core.ink.internal.LassoOverlayBundle
 import com.chalkmate.core.ink.internal.LassoOverlayState
+import com.chalkmate.core.ink.internal.NonStrokeOverlay
 import com.chalkmate.core.ink.internal.PendingStroke
 import com.chalkmate.core.ink.internal.StrokeHandoff
 import com.chalkmate.core.ink.internal.SurfaceViewportGestureCallbacks
@@ -61,6 +62,7 @@ import com.chalkmate.core.ink.internal.drawPageBackground
 import com.chalkmate.core.ink.internal.dryPageImageKey
 import com.chalkmate.core.ink.internal.guardInkAndEraserInput
 import com.chalkmate.core.ink.internal.notifyDryPageDrawn
+import com.chalkmate.core.ink.internal.rememberNonStrokeOverlay
 import com.chalkmate.core.ink.internal.resolveDryPageBitmapSize
 import com.chalkmate.core.ink.internal.resolveSelectedElements
 import com.chalkmate.core.ink.internal.resolveStrokeArgb
@@ -140,6 +142,7 @@ data class InkSurfacePalette(
     val strokeColors: Map<String, Color>,
     val patternLineColor: Color = Color.Unspecified,
     val patternDotColor: Color = Color.Unspecified,
+    val placeholderColors: InkPlaceholderColors = InkPlaceholderColors.defaultFor(isDarkTheme),
 )
 
 /** Active tool configuration for [InkDrawingSurface]. */
@@ -216,6 +219,8 @@ fun InkDrawingSurface(
     lassoStyle: InkLassoStyle = InkLassoStyle(),
     onSelectionChanged: (List<ElementId>) -> Unit = {},
     onMoveSelectionCommit: (elementIds: List<ElementId>, dx: Double, dy: Double) -> Unit = { _, _, _ -> },
+    elements: List<Element> = strokes,
+    imageProvider: InkImageProvider? = null,
 ) {
     val holder = rememberInkSurfaceHolder()
     val hostView = LocalView.current
@@ -236,6 +241,7 @@ fun InkDrawingSurface(
     ExpireStaleHandoffs(handoff = holder.handoff)
     val visibleStrokes = holder.handoff.visibleStrokes(strokes, pageId)
     val erasableStrokes = holder.handoff.erasableStrokes(strokes)
+    val overlay = rememberNonStrokeOverlay(elements, palette, imageProvider)
     val lassoBundle = holder.rememberLassoOverlay(pageId, lassoEnabled, visibleStrokes, selectedElementIds, palette)
     val wetBrush = remember(tool, palette, lassoEnabled) {
         if (lassoEnabled) null else createWetBrushForTool(tool, palette)
@@ -270,8 +276,8 @@ fun InkDrawingSurface(
         visibleStrokes, strokesLoaded, strokeBuildDispatcher, layerRevision, pageBackground,
     )
     InkSurfaceLayout(
-        holder, drawNotifier, latestCallbacks, pageId, visibleStrokes, wetBrush, palette, maskPath,
-        canvasSizeState, pageToCanvasMatrix, layerRevision, strokesLoaded, diskImageKey, viewport,
+        holder, drawNotifier, latestCallbacks, pageId, visibleStrokes, overlay, wetBrush,
+        palette, maskPath, canvasSizeState, pageToCanvasMatrix, layerRevision, strokesLoaded, diskImageKey, viewport,
         gestureViewportState, isGestureActiveState, pageBackground, lassoEnabled, lassoStyle, lassoBundle, modifier,
     )
 }
@@ -443,6 +449,7 @@ private fun InkSurfaceLayout(
     callbacks: InkSurfaceCallbacks,
     pageId: PageId,
     visibleStrokes: List<Element.Stroke>,
+    overlay: NonStrokeOverlay,
     wetBrush: InkBrush?,
     palette: InkSurfacePalette,
     maskPath: Path?,
@@ -492,6 +499,7 @@ private fun InkSurfaceLayout(
                 ) {
                     notifyDryPageDrawn(drawNotifier, holder.pageBitmapCache, pageId, callbacks.onDryPageDrawn, drawVp)
                 }
+                if (strokesLoaded) overlay.drawIfReady(nativeCanvas, w, h, drawVp)
                 if (lassoEnabled) drawLassoOverlay(lassoBundle, lassoStyle, drawVp)
             }
             .pointerInput(Unit) {
