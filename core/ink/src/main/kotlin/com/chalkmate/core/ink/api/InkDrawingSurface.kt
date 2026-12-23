@@ -61,6 +61,7 @@ import com.chalkmate.core.ink.internal.drawPageBackground
 import com.chalkmate.core.ink.internal.dryPageImageKey
 import com.chalkmate.core.ink.internal.guardInkAndEraserInput
 import com.chalkmate.core.ink.internal.notifyDryPageDrawn
+import com.chalkmate.core.ink.internal.resolveDryPageBitmapSize
 import com.chalkmate.core.ink.internal.resolveSelectedElements
 import com.chalkmate.core.ink.internal.resolveStrokeArgb
 import com.chalkmate.core.model.BoardId
@@ -246,12 +247,13 @@ fun InkDrawingSurface(
         onSelectionChanged, onMoveSelectionCommit,
     )
     val canvasSize = canvasSizeState.value
-    val pageToCanvasMatrix = remember(canvasSize) { buildPageToCanvasAndroidMatrix(canvasSize) }
+    val bitmapSize = remember(canvasSize) { resolveDryPageBitmapSize(canvasSize.width, canvasSize.height) }
+    val pageToCanvasMatrix = remember(bitmapSize) { buildPageToCanvasAndroidMatrix(bitmapSize) }
     val diskImageKey = rememberDiskImageKey(
         boardId,
         pageId,
         pageRevision,
-        canvasSize,
+        bitmapSize,
         palette,
         paletteVersion,
         pageBackground,

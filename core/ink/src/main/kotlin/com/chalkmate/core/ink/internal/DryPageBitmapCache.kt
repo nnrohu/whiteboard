@@ -2,9 +2,11 @@ package com.chalkmate.core.ink.internal
 
 import android.graphics.Bitmap
 import android.graphics.RectF
+import android.os.Build
 import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.unit.IntSize
 import androidx.ink.rendering.android.canvas.CanvasStrokeRenderer
 import com.chalkmate.core.ink.api.InkSurfacePalette
 import com.chalkmate.core.model.Element
@@ -23,9 +25,44 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlin.math.roundToInt
 import android.graphics.Canvas as AndroidCanvas
 import android.graphics.Matrix as AndroidMatrix
 import android.graphics.Paint as AndroidPaint
+
+/**
+ * Returns `true` on Android 7.1 (API 25) and lower, where `Bitmap` pixel buffers live inside the
+ * managed Java heap rather than the native heap introduced in Android 8.0 (API 26).
+ */
+internal fun isPreOreoBitmapHeap(sdkInt: Int = Build.VERSION.SDK_INT): Boolean = sdkInt < Build.VERSION_CODES.O
+
+/**
+ * Caps dry-page offscreen bitmap dimensions to `Page.WIDTH x Page.HEIGHT` (`1600 x 900`) on
+ * pre-Oreo devices (`API < 26`) while preserving aspect ratio, keeping each `ARGB_8888` buffer
+ * under ~5.76 MB on the managed Java heap. Returns `IntSize(widthPx, heightPx)` unchanged when
+ * [capToPageUnits] is `false` or both axes already fit within `1600 x 900`.
+ */
+internal fun resolveDryPageBitmapSize(
+    widthPx: Int,
+    heightPx: Int,
+    capToPageUnits: Boolean = isPreOreoBitmapHeap(),
+): IntSize {
+    val maxWidth = Page.WIDTH.toInt()
+    val maxHeight = Page.HEIGHT.toInt()
+    val shouldCap = capToPageUnits &&
+        widthPx > 0 &&
+        heightPx > 0 &&
+        (widthPx > maxWidth || heightPx > maxHeight)
+    return if (shouldCap) {
+        val scale = minOf(Page.WIDTH / widthPx.toDouble(), Page.HEIGHT / heightPx.toDouble())
+        IntSize(
+            width = (widthPx * scale).roundToInt().coerceIn(1, maxWidth),
+            height = (heightPx * scale).roundToInt().coerceIn(1, maxHeight),
+        )
+    } else {
+        IntSize(widthPx, heightPx)
+    }
+}
 
 /**
  * Maximum number of strokes built or incrementally appended on the main thread to preserve
@@ -313,9 +350,9 @@ internal class DryPageBitmapCache(
         }
     }
 
-    fun blitActiveTo(nativeCanvas: AndroidCanvas): Boolean {
+    fun blitActiveTo(nativeCanvas: AndroidCanvas, dstWidthPx: Int = 0, dstHeightPx: Int = 0): Boolean {
         val bitmap = liveBitmapOrNull(activeBitmap) ?: return false
-        nativeCanvas.drawBitmap(bitmap, 0f, 0f, null)
+        blitBitmapToCanvas(bitmap, nativeCanvas, dstWidthPx, dstHeightPx)
         return true
     }
 
@@ -559,7 +596,12 @@ internal class DryPageBitmapCache(
             activeKey = expectedKey
             activeImageKey = staging.imageKey
             activeStrokes = expectedStrokes
-            staging.bitmap = previousActive
+            if (isPreOreoBitmapHeap()) {
+                if (previousActive !== ready) previousActive?.recycleIfLive()
+                staging.bitmap = null
+            } else {
+                staging.bitmap = previousActive
+            }
             staging.key = null
             staging.imageKey = null
             staging.strokes = emptyList()
@@ -636,7 +678,7 @@ internal suspend fun DryPageBitmapCache.rebuildIfNeeded(
     else -> false
 }
 
-private val FILTER_BITMAP_PAINT: AndroidPaint = AndroidPaint(AndroidPaint.FILTER_BITMAP_FLAG)
+internal val FILTER_BITMAP_PAINT: AndroidPaint = AndroidPaint(AndroidPaint.FILTER_BITMAP_FLAG)
 
 private fun liveBitmapOrNull(bitmap: Bitmap?): Bitmap? = bitmap?.takeUnless { it.isRecycled }
 

@@ -99,9 +99,9 @@ internal class ZoomedDryPageCache(private val strokeCache: DryStrokeCache) {
         return if (eligible) activeStrokes.size else null
     }
 
-    fun blitActiveTo(nativeCanvas: AndroidCanvas): Boolean {
+    fun blitActiveTo(nativeCanvas: AndroidCanvas, dstWidthPx: Int = 0, dstHeightPx: Int = 0): Boolean {
         val bitmap = liveBitmap(activeBitmap) ?: return false
-        nativeCanvas.drawBitmap(bitmap, 0f, 0f, null)
+        blitBitmapToCanvas(bitmap, nativeCanvas, dstWidthPx, dstHeightPx)
         return true
     }
 
@@ -218,7 +218,12 @@ internal class ZoomedDryPageCache(private val strokeCache: DryStrokeCache) {
         activeBitmap = ready
         activeKey = key
         activeStrokes = strokes
-        stagingBitmap = previous
+        if (isPreOreoBitmapHeap()) {
+            if (previous !== ready) previous?.let { if (!it.isRecycled) it.recycle() }
+            stagingBitmap = null
+        } else {
+            stagingBitmap = previous
+        }
         stagingKey = null
         stagingStrokes = emptyList()
         return true
@@ -295,16 +300,17 @@ internal fun SyncZoomedDryPageLayer(
             if (input.isGestureActive || input.viewport.isFit || input.strokes.size <= MAX_SYNC_STROKES) {
                 return@collectLatest
             }
+            val bitmapSize = resolveDryPageBitmapSize(canvasSize.width, canvasSize.height)
             val key = ZoomedPageCacheKey(
                 pageId,
-                canvasSize.width,
-                canvasSize.height,
+                bitmapSize.width,
+                bitmapSize.height,
                 palette,
                 input.viewport,
                 pageBackground,
             )
             if (cache.hasExact(key, input.strokes)) return@collectLatest
-            val matrix = buildViewportPageToCanvasMatrix(canvasSize, input.viewport)
+            val matrix = buildViewportPageToCanvasMatrix(bitmapSize, input.viewport)
             val ready = withContext(strokeBuildDispatcher) { cache.rebuildOffThread(key, input.strokes, matrix) }
             if (ready && cache.commitStaging(key, input.strokes)) {
                 layerRevision.intValue++
@@ -387,8 +393,9 @@ internal fun drawZoomedDryPageFrame(
         fillBackground()
         return false
     }
-    val key = ZoomedPageCacheKey(pageId, widthPx, heightPx, palette, viewport, pageBackground)
-    val matrix = buildViewportPageToCanvasMatrix(IntSize(widthPx, heightPx), viewport)
+    val bitmapSize = resolveDryPageBitmapSize(widthPx, heightPx)
+    val key = ZoomedPageCacheKey(pageId, bitmapSize.width, bitmapSize.height, palette, viewport, pageBackground)
+    val matrix = buildViewportPageToCanvasMatrix(bitmapSize, viewport)
     val appendFrom = if (strokesLoaded) zoomCache.canAppend(key, visibleStrokes) else null
     return when {
         !strokesLoaded -> {
@@ -413,15 +420,15 @@ internal fun drawZoomedDryPageFrame(
             true
         }
 
-        zoomCache.hasExact(key, visibleStrokes) -> zoomCache.blitActiveTo(nativeCanvas)
+        zoomCache.hasExact(key, visibleStrokes) -> zoomCache.blitActiveTo(nativeCanvas, widthPx, heightPx)
 
         appendFrom != null ->
             zoomCache.appendSync(key, visibleStrokes, appendFrom, matrix, renderer, saveLayerPaint) &&
-                zoomCache.blitActiveTo(nativeCanvas)
+                zoomCache.blitActiveTo(nativeCanvas, widthPx, heightPx)
 
         visibleStrokes.size <= MAX_SYNC_STROKES -> {
             zoomCache.rebuildSync(key, visibleStrokes, matrix, renderer, saveLayerPaint)
-            zoomCache.blitActiveTo(nativeCanvas)
+            zoomCache.blitActiveTo(nativeCanvas, widthPx, heightPx)
         }
 
         else -> {

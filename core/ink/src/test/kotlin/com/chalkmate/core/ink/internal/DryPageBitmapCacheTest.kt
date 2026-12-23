@@ -1,6 +1,7 @@
 package com.chalkmate.core.ink.internal
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.IntSize
 import com.chalkmate.core.ink.api.InkSurfacePalette
 import com.chalkmate.core.model.BoardId
 import com.chalkmate.core.model.Bounds
@@ -230,6 +231,52 @@ class DryPageBitmapCacheTest {
             DryPageRenderPlan.AsyncRebuild(showStaleWhileBuilding = false),
             planDryPageRender(lightKey, largePage, null, emptyList(), true, true, rev2, rev1),
         )
+    }
+
+    @Test
+    fun `isPreOreoBitmapHeap flags API below 26 and leaves API 26 plus uncapped`() {
+        assertTrue(isPreOreoBitmapHeap(sdkInt = 24))
+        assertTrue(isPreOreoBitmapHeap(sdkInt = 25))
+        assertFalse(isPreOreoBitmapHeap(sdkInt = 26))
+        assertFalse(isPreOreoBitmapHeap(sdkInt = 35))
+    }
+
+    @Test
+    fun `resolveDryPageBitmapSize caps pre-Oreo buffers to page units preserving aspect ratio`() {
+        val tabletSize = resolveDryPageBitmapSize(widthPx = 2352, heightPx = 1259, capToPageUnits = true)
+        assertEquals(IntSize(1600, 856), tabletSize)
+        assertTrue(tabletSize.width <= 1600 && tabletSize.height <= 900)
+
+        assertEquals(
+            IntSize(600, 900),
+            resolveDryPageBitmapSize(widthPx = 1200, heightPx = 1800, capToPageUnits = true),
+        )
+        assertEquals(
+            IntSize(1600, 1),
+            resolveDryPageBitmapSize(widthPx = 10_000, heightPx = 1, capToPageUnits = true),
+        )
+        assertEquals(
+            IntSize(1080, 607),
+            resolveDryPageBitmapSize(widthPx = 1080, heightPx = 607, capToPageUnits = true),
+        )
+        assertEquals(
+            IntSize(1600, 900),
+            resolveDryPageBitmapSize(widthPx = 1600, heightPx = 900, capToPageUnits = true),
+        )
+        assertEquals(
+            IntSize(2352, 1259),
+            resolveDryPageBitmapSize(widthPx = 2352, heightPx = 1259, capToPageUnits = false),
+        )
+        assertEquals(IntSize(0, 0), resolveDryPageBitmapSize(widthPx = 0, heightPx = 0, capToPageUnits = true))
+        assertEquals(IntSize(2000, 0), resolveDryPageBitmapSize(widthPx = 2000, heightPx = 0, capToPageUnits = true))
+        assertEquals(IntSize(-1, -1), resolveDryPageBitmapSize(widthPx = -1, heightPx = -1, capToPageUnits = true))
+    }
+
+    @Test
+    fun `dryPageImageKey caps oversized dimensions on pre-Oreo JVM runtime`() {
+        val key = dryPageImageKey(BoardId("b_1"), page1, pageRevision = 1L, 2352, 1259, lightPalette)
+        assertEquals(1600, key.widthPx)
+        assertEquals(856, key.heightPx)
     }
 
     private fun stroke(id: String): Element.Stroke = Element.Stroke(

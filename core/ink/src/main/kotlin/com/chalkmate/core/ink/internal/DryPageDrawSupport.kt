@@ -1,5 +1,7 @@
 package com.chalkmate.core.ink.internal
 
+import android.graphics.Bitmap
+import android.graphics.RectF
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableIntState
@@ -33,8 +35,13 @@ internal fun SyncDryPageLayer(
     layerRevision: MutableIntState,
     pageBackground: PageBackground = PageBackground.PLAIN,
 ) {
-    val cacheKey = remember(pageId, canvasSize, palette, pageBackground) {
-        DryPageCacheKey(pageId, canvasSize.width, canvasSize.height, palette, pageBackground)
+    val bitmapSize = remember(canvasSize) { resolveDryPageBitmapSize(canvasSize.width, canvasSize.height) }
+    val cacheKey = remember(pageId, bitmapSize, palette, pageBackground) {
+        DryPageCacheKey(pageId, bitmapSize.width, bitmapSize.height, palette, pageBackground)
+    }
+    val drawMatrix = remember(canvasSize, bitmapSize, pageToCanvasMatrix) {
+        val cachedBitmapSize = resolveDryPageBitmapSize(canvasSize.width, canvasSize.height)
+        resolveDrawMatrix(cachedBitmapSize, bitmapSize.width, bitmapSize.height, pageToCanvasMatrix)
     }
     val effectStrokes = if (strokesLoaded) visibleStrokes else emptyList()
     LaunchedEffect(cacheKey, diskImageKey, effectStrokes, strokesLoaded, allowFingerprintCache, strokeBuildDispatcher) {
@@ -44,7 +51,7 @@ internal fun SyncDryPageLayer(
             cache.rebuildIfNeeded(
                 targetKey = cacheKey,
                 strokes = effectStrokes,
-                pageToCanvasMatrix = pageToCanvasMatrix,
+                pageToCanvasMatrix = drawMatrix,
                 dispatcher = strokeBuildDispatcher,
                 imageKey = diskImageKey,
                 allowFingerprintCache = allowFingerprintCache,
@@ -72,11 +79,17 @@ internal fun drawDryPageFrame(
     pageBackground: PageBackground = PageBackground.PLAIN,
     fillBackground: () -> Unit,
 ): Boolean {
-    val key = DryPageCacheKey(pageId, widthPx, heightPx, palette, pageBackground)
+    val bitmapSize = resolveDryPageBitmapSize(widthPx, heightPx)
+    val cachedBitmapSize = resolveDryPageBitmapSize(canvasSize.width, canvasSize.height)
+    val key = DryPageCacheKey(pageId, bitmapSize.width, bitmapSize.height, palette, pageBackground)
     val drawImageKey = diskImageKey?.let {
-        if (it.widthPx == widthPx && it.heightPx == heightPx) it else it.copy(widthPx = widthPx, heightPx = heightPx)
+        if (it.widthPx == bitmapSize.width && it.heightPx == bitmapSize.height) {
+            it
+        } else {
+            it.copy(widthPx = bitmapSize.width, heightPx = bitmapSize.height)
+        }
     }
-    val drawMatrix = resolveDrawMatrix(canvasSize, widthPx, heightPx, pageToCanvasMatrix)
+    val drawMatrix = resolveDrawMatrix(cachedBitmapSize, bitmapSize.width, bitmapSize.height, pageToCanvasMatrix)
     return drawCachedDryPage(
         cache = cache,
         renderer = renderer,
@@ -87,6 +100,8 @@ internal fun drawDryPageFrame(
         nativeCanvas = nativeCanvas,
         strokesLoaded = strokesLoaded,
         targetImageKey = drawImageKey,
+        dstWidthPx = widthPx,
+        dstHeightPx = heightPx,
         fillBackground = fillBackground,
     )
 }
@@ -102,6 +117,8 @@ internal fun drawCachedDryPage(
     nativeCanvas: AndroidCanvas,
     strokesLoaded: Boolean = true,
     targetImageKey: DryPageImageKey? = null,
+    dstWidthPx: Int = key.widthPx,
+    dstHeightPx: Int = key.heightPx,
     fillBackground: () -> Unit,
 ): Boolean = when (val plan = cache.plan(key, visibleStrokes, strokesLoaded, targetImageKey)) {
     DryPageRenderPlan.SkipEmptyBounds, DryPageRenderPlan.AwaitImage -> {
@@ -115,11 +132,11 @@ internal fun drawCachedDryPage(
         true
     }
 
-    DryPageRenderPlan.ReuseCached -> cache.blitActiveTo(nativeCanvas)
+    DryPageRenderPlan.ReuseCached -> cache.blitActiveTo(nativeCanvas, dstWidthPx, dstHeightPx)
 
     DryPageRenderPlan.AdoptSavedImage -> {
         if (targetImageKey != null) cache.adoptSavedImage(key, targetImageKey, visibleStrokes)
-        cache.blitActiveTo(nativeCanvas)
+        cache.blitActiveTo(nativeCanvas, dstWidthPx, dstHeightPx)
     }
 
     is DryPageRenderPlan.AppendRange -> {
@@ -131,16 +148,18 @@ internal fun drawCachedDryPage(
             renderer,
             saveLayerPaint,
         )
-        appended && cache.blitActiveTo(nativeCanvas)
+        appended && cache.blitActiveTo(nativeCanvas, dstWidthPx, dstHeightPx)
     }
 
     DryPageRenderPlan.SyncRebuild -> {
         cache.rebuildSync(key, visibleStrokes, pageToCanvasMatrix, renderer, saveLayerPaint, targetImageKey)
-        cache.blitActiveTo(nativeCanvas)
+        cache.blitActiveTo(nativeCanvas, dstWidthPx, dstHeightPx)
     }
 
     is DryPageRenderPlan.AsyncRebuild -> {
-        if (!plan.showStaleWhileBuilding || !cache.blitActiveTo(nativeCanvas)) fillBackground()
+        if (!plan.showStaleWhileBuilding || !cache.blitActiveTo(nativeCanvas, dstWidthPx, dstHeightPx)) {
+            fillBackground()
+        }
         false
     }
 }
@@ -179,5 +198,19 @@ internal fun buildPageToCanvasAndroidMatrix(canvasSize: IntSize): AndroidMatrix 
             canvasSize.width.toFloat() / Page.WIDTH.toFloat(),
             canvasSize.height.toFloat() / Page.HEIGHT.toFloat(),
         )
+    }
+}
+
+internal fun blitBitmapToCanvas(bitmap: Bitmap, nativeCanvas: AndroidCanvas, dstWidthPx: Int, dstHeightPx: Int) {
+    val shouldScale = dstWidthPx > 0 &&
+        dstHeightPx > 0 &&
+        (bitmap.width != dstWidthPx || bitmap.height != dstHeightPx)
+    if (shouldScale) {
+        val src = RectF(0f, 0f, bitmap.width.toFloat(), bitmap.height.toFloat())
+        val dst = RectF(0f, 0f, dstWidthPx.toFloat(), dstHeightPx.toFloat())
+        val matrix = AndroidMatrix().apply { setRectToRect(src, dst, AndroidMatrix.ScaleToFit.FILL) }
+        nativeCanvas.drawBitmap(bitmap, matrix, FILTER_BITMAP_PAINT)
+    } else {
+        nativeCanvas.drawBitmap(bitmap, 0f, 0f, null)
     }
 }
