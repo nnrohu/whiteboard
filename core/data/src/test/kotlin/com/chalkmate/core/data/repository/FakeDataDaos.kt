@@ -179,6 +179,14 @@ internal class FakeBoardDeleteDao(private val opDao: FakeCanvasOpDao, private va
         return if (guards.remove(boardId)) 1 else 0
     }
 
+    override suspend fun getImageOpPayloadsForBoard(boardId: String): List<String> = opDao.rows()
+        .filter { it.boardId == boardId && "\"image\"" in it.payloadJson }
+        .map { it.payloadJson }
+
+    override suspend fun getAllImageOpPayloads(): List<String> = opDao.rows()
+        .filter { "\"image\"" in it.payloadJson }
+        .map { it.payloadJson }
+
     fun guardRows(): Set<String> = guards.toSet()
 
     fun restoreGuards(snapshot: Set<String>) {

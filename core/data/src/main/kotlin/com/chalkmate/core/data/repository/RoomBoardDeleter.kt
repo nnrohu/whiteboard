@@ -88,15 +88,26 @@ internal class RoomBoardDeleter(
     private val dryPageCacheCleaner: DryPageCacheCleaner,
     private val sessionSettingsRepository: SessionSettingsRepository,
     private val dispatchers: DispatcherProvider,
+    private val assetStore: FileLocalImageAssetStore? = null,
 ) : BoardDeleter {
     override suspend fun invoke(boardId: BoardId) {
         withContext(dispatchers.io) {
             var deletedRows = 0
+            var deletedBoardAssets: Set<com.chalkmate.core.model.AssetId>? = null
+            var remainingLiveAssets: Set<com.chalkmate.core.model.AssetId>? = null
             transactions.runInTransaction {
+                if (assetStore != null) {
+                    deletedBoardAssets = extractReferencedAssetIdsOrNull(
+                        deleteDao.getImageOpPayloadsForBoard(boardId.value),
+                    )
+                }
                 deleteDao.insertDeletionGuard(BoardDeletionEntity(boardId.value))
                 val deletedOps = deleteDao.deleteOpsForBoard(boardId.value)
                 val deletedSummaries = deleteDao.deleteSummaryForBoard(boardId.value)
                 deleteDao.deleteDeletionGuard(boardId.value)
+                if (assetStore != null) {
+                    remainingLiveAssets = extractReferencedAssetIdsOrNull(deleteDao.getAllImageOpPayloads())
+                }
                 deletedRows = deletedOps + deletedSummaries
             }
             val shouldCleanDerived = deletedRows > 0 || sessionSettingsRepository.getSettings().containsBoard(boardId)
@@ -104,16 +115,29 @@ internal class RoomBoardDeleter(
                 boardRepository.evictBoard(boardId)
                 dryPageCacheCleaner.clearBoard(boardId)
                 sessionSettingsRepository.updateSettings { it.withoutBoard(boardId) }
+                cleanDeletedBoardAssets(deletedBoardAssets, remainingLiveAssets)
             }
+        }
+    }
+
+    private suspend fun cleanDeletedBoardAssets(
+        deletedAssets: Set<com.chalkmate.core.model.AssetId>?,
+        remainingAssets: Set<com.chalkmate.core.model.AssetId>?,
+    ) {
+        val store = assetStore ?: return
+        if (deletedAssets == null || remainingAssets == null) return
+        (deletedAssets - remainingAssets).forEach { assetId ->
+            store.deleteAsset(assetId)
         }
     }
 }
 
 private const val ORPHAN_CLEANUP_STARTUP_DELAY_MS: Long = 5_000L
+internal const val ORPHAN_ASSET_MIN_AGE_MS: Long = 60_000L
 
 /**
  * Idempotent startup cleanup removing derived state for boards with no rows in `canvas_ops`
- * (ADR 0009, `BH5`, `SV2`).
+ * (ADR 0009, `BH5`, `SV2`, `EL4`).
  */
 internal class OrphanDerivedDataCleaner(
     private val summaryDao: BoardSummaryDao,
@@ -123,6 +147,10 @@ internal class OrphanDerivedDataCleaner(
     private val dispatchers: DispatcherProvider,
     private val applicationScope: CoroutineScope? = null,
     private val startupDelayMs: Long = ORPHAN_CLEANUP_STARTUP_DELAY_MS,
+    private val deleteDao: BoardDeleteDao? = null,
+    private val assetStore: FileLocalImageAssetStore? = null,
+    private val orphanAssetMinAgeMs: Long = ORPHAN_ASSET_MIN_AGE_MS,
+    private val nowEpochMs: () -> Long = System::currentTimeMillis,
 ) {
     private val scheduled = AtomicBoolean(false)
 
@@ -161,6 +189,16 @@ internal class OrphanDerivedDataCleaner(
                 dryPageCacheCleaner.clearAll()
             } else {
                 dryPageCacheCleaner.clearAllExcept(liveBoardIds.mapTo(HashSet(liveBoardIds.size)) { BoardId(it) })
+            }
+            if (assetStore != null && deleteDao != null) {
+                val referencedAssets = extractReferencedAssetIdsOrNull(deleteDao.getAllImageOpPayloads())
+                if (referencedAssets != null) {
+                    assetStore.deleteUnreferencedOlderThan(
+                        referencedAssetIds = referencedAssets,
+                        minAgeMs = orphanAssetMinAgeMs,
+                        nowMs = nowEpochMs(),
+                    )
+                }
             }
         }
     }
