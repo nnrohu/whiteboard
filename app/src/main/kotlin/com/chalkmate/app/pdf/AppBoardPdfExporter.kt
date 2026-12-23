@@ -4,6 +4,7 @@ import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import androidx.core.content.FileProvider
 import androidx.core.net.toUri
 import com.chalkmate.app.R
@@ -15,6 +16,7 @@ import com.chalkmate.core.ink.api.InkPdfExporter
 import com.chalkmate.core.ink.api.InkSurfacePalette
 import com.chalkmate.core.model.Board
 import com.chalkmate.core.model.BoardId
+import com.chalkmate.core.model.PageId
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.security.MessageDigest
@@ -42,11 +44,7 @@ internal class AppBoardPdfExporter(private val context: Context, private val dis
             outputFile = outputFile,
             lightPalette = lightPaperInkPalette(),
         )
-        val authority = fileProviderAuthority(context.packageName)
-        val contentUri = FileProvider.getUriForFile(context, authority, outputFile)
-        require(isValidShareUri(contentUri.scheme, contentUri.authority, context.packageName)) {
-            "Unexpected share URI produced by FileProvider"
-        }
+        val contentUri = resolveValidatedShareUri(context, outputFile)
         ExportedPdf(
             fileName = fileName,
             pageCount = result.pageCount,
@@ -57,10 +55,15 @@ internal class AppBoardPdfExporter(private val context: Context, private val dis
 }
 
 /** Builds a safe, hashed PDF filename containing no board title or raw board identifier. */
-internal fun safeExportFileName(boardId: BoardId): String {
-    val digest = MessageDigest.getInstance("SHA-256").digest(boardId.value.toByteArray(Charsets.UTF_8))
-    val hex = digest.take(HASH_PREFIX_BYTES).joinToString(separator = "") { "%02x".format(it) }
-    return "notes_$hex.pdf"
+internal fun safeExportFileName(boardId: BoardId): String = "notes_${safeExportHash(boardId.value)}.pdf"
+
+/** Builds a safe, hashed PNG filename containing no board title or raw board/page identifier. */
+internal fun safeImageExportFileName(boardId: BoardId, pageId: PageId): String =
+    "page_${safeExportHash("${boardId.value}:${pageId.value}")}.png"
+
+private fun safeExportHash(raw: String): String {
+    val digest = MessageDigest.getInstance("SHA-256").digest(raw.toByteArray(Charsets.UTF_8))
+    return digest.take(HASH_PREFIX_BYTES).joinToString(separator = "") { "%02x".format(it) }
 }
 
 /** Deletes stale files in [exportsDir] other than [keepFileName]. */
@@ -78,6 +81,43 @@ internal fun fileProviderAuthority(packageName: String): String = "$packageName$
 internal fun isValidShareUri(scheme: String?, authority: String?, packageName: String): Boolean =
     scheme == "content" && authority == fileProviderAuthority(packageName)
 
+internal fun resolveValidatedShareUri(context: Context, outputFile: File): Uri {
+    val authority = fileProviderAuthority(context.packageName)
+    val contentUri = FileProvider.getUriForFile(context, authority, outputFile)
+    require(isValidShareUri(contentUri.scheme, contentUri.authority, context.packageName)) {
+        "Unexpected share URI produced by FileProvider"
+    }
+    return contentUri
+}
+
+internal fun createValidatedShareIntent(
+    context: Context,
+    shareHandle: String,
+    displayName: String,
+    mimeType: String,
+): Intent? {
+    val uri = shareHandle.toUri()
+    if (!isValidShareUri(uri.scheme, uri.authority, context.packageName)) return null
+    return Intent(Intent.ACTION_SEND).apply {
+        type = mimeType
+        putExtra(Intent.EXTRA_STREAM, uri)
+        clipData = ClipData.newRawUri(displayName, uri)
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }
+}
+
+internal fun startShareChooser(context: Context, sendIntent: Intent, titleResId: Int): Boolean {
+    val chooser = Intent.createChooser(sendIntent, context.getString(titleResId)).apply {
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }
+    return try {
+        context.startActivity(chooser)
+        true
+    } catch (_: ActivityNotFoundException) {
+        false
+    }
+}
+
 internal fun lightPaperInkPalette(): InkSurfacePalette {
     val light = ChalkmateTheme.colors(darkTheme = false)
     return InkSurfacePalette(
@@ -91,21 +131,11 @@ internal fun lightPaperInkPalette(): InkSurfacePalette {
 
 /** Opens Android's share chooser with read-only URI permission for [exportedPdf]. */
 internal fun launchPdfShareChooser(context: Context, exportedPdf: ExportedPdf): Boolean {
-    val uri = exportedPdf.shareHandle.toUri()
-    if (!isValidShareUri(uri.scheme, uri.authority, context.packageName)) return false
-    val sendIntent = Intent(Intent.ACTION_SEND).apply {
-        type = PDF_MIME_TYPE
-        putExtra(Intent.EXTRA_STREAM, uri)
-        clipData = ClipData.newRawUri(exportedPdf.fileName, uri)
-        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-    }
-    val chooser = Intent.createChooser(sendIntent, context.getString(R.string.share_pdf_chooser_title)).apply {
-        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-    }
-    return try {
-        context.startActivity(chooser)
-        true
-    } catch (_: ActivityNotFoundException) {
-        false
-    }
+    val sendIntent = createValidatedShareIntent(
+        context = context,
+        shareHandle = exportedPdf.shareHandle,
+        displayName = exportedPdf.fileName,
+        mimeType = PDF_MIME_TYPE,
+    ) ?: return false
+    return startShareChooser(context, sendIntent, R.string.share_pdf_chooser_title)
 }

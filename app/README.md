@@ -11,11 +11,12 @@ None: nothing depends on `app`.
 | Type | What it does |
 | --- | --- |
 | `ChalkmateApplication` | Hilt `@HiltAndroidApp` root attaching the app component graph |
-| `AppModule` | Provides `@Singleton DispatcherProvider`, `@Singleton IdGenerator` (`UlidGenerator` + `SecureRandom`), `LocaleBoardTitleFormatter` (`BoardTitleFormatter`), and `ResolveStartDestinationUseCase` |
-| `ChalkmateNavHost`, `ChalkmateRoute`, `AppStartViewModel` | Navigation 3 host wiring `feature:home` and `feature:board` (`N1`–`N5`), hoisting `LazyListState`/`LazyGridState` (`N3`), placing an uncomposed `Home` entry beneath `Board` on cold start (`F1`), reporting `ReportDrawnWhen { homeState.isLoaded }`, and persisting first-start `lastBoardId`/`lastPageId` before publishing `StartDestination.Board` (PR #114) |
+| `AppModule` | Provides `@Singleton DispatcherProvider`, `@Singleton IdGenerator` (`UlidGenerator` + `SecureRandom`), `LocaleBoardTitleFormatter` (`BoardTitleFormatter`), `ResolveStartDestinationUseCase`, `AppBoardPdfExporter` (`BoardPdfExporter`), and `AppBoardImageExporter` (`BoardImageExporter`) |
+| `ChalkmateNavHost`, `ChalkmateRoute`, `AppStartViewModel` | Navigation 3 host wiring `feature:home`, `feature:board`, `feature:present`, `feature:share`, and `feature:settings` (`N1`–`N5`, `S6-10`), passing `initialPageId` into `Present` and `Share`, hoisting `LazyListState`/`LazyGridState` (`N3`), placing an uncomposed `Home` entry beneath `Board` on cold start (`F1`), reporting `ReportDrawnWhen { homeState.isLoaded }`, and persisting first-start `lastBoardId`/`lastPageId` before publishing `StartDestination.Board` (PR #114) |
+| `AppBoardPdfExporter` / `AppBoardImageExporter` | Offline PDF and single-page PNG exporters delegating to `core:ink` (`InkPdfExporter`, `InkPngExporter`) into `cacheDir/exports/` with SHA-256 filenames, stale pruning, and least-privilege `FileProvider` `ACTION_SEND` intents (`PDF1`–`PDF3`, `PNG1`, `S6-10`) |
 | `MainActivity` | Launches `ChalkmateTheme` -> `ChalkmateNavHost` with edge-to-edge enabled, injects `IdGenerator`, and delegates `fullyDrawnReporter` below API 26 to `AttachedDrawExecutor` |
 | `AttachedDrawExecutor` / `WindowDecorDrawHost` | Defers pre-attach `ViewTreeObserver.OnDrawListener` registration until `decorView.isAttachedToWindow` on API < 26 so `FullyDrawnReporter` fires reliably (`#54`) |
-| `BoardInkPageSlot` | Maps `BoardPageSlotState` (`DrawingTool`, theme palette, `stylusOnly`, `onFingerIgnored`, `onDryPageDrawn`, `boardId`, `pageRevision`, `strokesLoaded`, `paletteVersion`) into `core:ink`'s `InkDrawingSurface` (`ADR 0007`, `S2-13`, `S3-10`, `S3-12`) |
+| `BoardInkPageSlot` / `PresentInkSurface` | Maps `BoardPageSlotState` (including lasso selection state, style tokens, and callbacks) into `core:ink`'s `InkDrawingSurface` and `PresentPageSlotState` (including laser tokens and widths) into `InkPresentSurface` (`ADR 0007`, `S2-13`, `S3-10`, `S3-12`, `S6-10`) |
 | `BenchmarkSeedProvider` / `BenchmarkBoardSeeder` / `BenchmarkManyBoardsSeeder` | `benchmark`-build-only exported `ContentProvider` (`com.advik.whiteboard.benchmark.seed`) supporting `seed` (1,000-stroke board, `S1-21`) and `seed_boards` (50 boards × 20 strokes with `startOnHome = true`, `S3-14`); guarded from leaking into `debug`, `release`, `nonMinifiedRelease`, and `benchmarkRelease` manifests by `CheckNoBenchmarkSeedProviderTask` (`R3`, `S3-03`) |
 | `src/main/generated/baselineProfiles/` | Checked-in `baseline-prof.txt` and `startup-prof.txt` generated on `SM-M526B` (Android 13) by `:baselineprofile` (`S3-15`, PR #110) |
 
@@ -23,8 +24,8 @@ None: nothing depends on `app`.
 Everything. See [docs/architecture.md](../docs/architecture.md#modules); anything else fails the build.
 
 ## How to test
-- Unit tests (`AppModuleTest`, `AppStartViewModelTest`, `AttachedDrawExecutorTest`, `BoardInkSurfaceMappingTest`): `./gradlew :app:testDebugUnitTest`
-- Clean-install smoke, configuration & process-death tests (`MainActivitySmokeTest`, `MainActivityUiConfigurationTest`, `MainActivityProcessDeathTest`, isolated per test by `AndroidX Test Orchestrator` with `clearPackageData = true`): `./gradlew :app:connectedDebugAndroidTest`
+- Unit tests (`AppModuleTest`, `AppStartViewModelTest`, `AttachedDrawExecutorTest`, `BoardInkSurfaceMappingTest`, `AppBoardPdfExporterTest`): `./gradlew :app:testDebugUnitTest`
+- Clean-install smoke, security, PNG export, configuration & process-death tests (`MainActivitySmokeTest`, `AppManifestSecurityTest`, `AppBoardImageExporterTest`, `MainActivityUiConfigurationTest`, `MainActivityProcessDeathTest`, isolated per test by `AndroidX Test Orchestrator` with `clearPackageData = true`): `./gradlew :app:connectedDebugAndroidTest`
 - Release manifest offline check: `./gradlew :app:checkReleaseNoInternetPermission`
 - Regenerate Baseline and Startup Profiles on a connected Android 13+ device or emulator: `./gradlew :app:generateBaselineProfile`
 - Seed fixtures in `benchmark` APK before launch:
