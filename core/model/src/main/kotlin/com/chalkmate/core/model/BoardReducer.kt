@@ -37,7 +37,7 @@ object BoardReducer {
 
                 is CanvasOp.RemoveElement -> applyRemoveElement(op)
 
-                is CanvasOp.UpdateElement -> applyUpdateElement(op)
+                is CanvasOp.UpdateElement -> applyUpdateElement(requireActivePageSlots(op.pageId), op)
 
                 is CanvasOp.SetPageBackground -> {
                     val current = requireNotNull(activePageMeta[op.pageId]) {
@@ -63,6 +63,8 @@ object BoardReducer {
                     pageOrder.clear()
                     pageOrder.addAll(op.pageIds)
                 }
+
+                is CanvasOp.ReorderElements -> applyReorderElements(requireActivePageSlots(op.pageId), op)
             }
             seenOpIds.add(op.opId)
         }
@@ -88,6 +90,10 @@ object BoardReducer {
 
         /** Active live page ids in current display order. */
         internal val currentPageOrder: List<PageId> get() = pageOrder.toList()
+
+        /** Active live element ids on [pageId] in back-to-front stacking order. */
+        internal fun currentElementOrder(pageId: PageId): List<ElementId> =
+            elementsByPage[pageId]?.entries?.filter { it.value != null }?.map { it.key }.orEmpty()
 
         /** Returns the number of currently active elements on [pageId], or `0` if absent. */
         internal fun activeElementCount(pageId: PageId): Int = activeElementCounts[pageId] ?: 0
@@ -146,14 +152,6 @@ object BoardReducer {
             activeElementCounts[op.pageId] = (activeElementCounts[op.pageId] ?: 1) - 1
         }
 
-        private fun applyUpdateElement(op: CanvasOp.UpdateElement) {
-            val slots = requireActivePageSlots(op.pageId)
-            val current = requireNotNull(slots[op.elementId]) {
-                "Element ${op.elementId.value} does not exist on page ${op.pageId.value}"
-            }
-            slots[op.elementId] = applyElementChanges(current, op.changes)
-        }
-
         private fun requireActivePageSlots(pageId: PageId): LinkedHashMap<ElementId, Element?> {
             require(pageId in activePageMeta) {
                 "Page ${pageId.value} does not exist on board ${boardId.value}"
@@ -161,4 +159,24 @@ object BoardReducer {
             return elementsByPage.getValue(pageId)
         }
     }
+}
+
+private fun applyUpdateElement(slots: LinkedHashMap<ElementId, Element?>, op: CanvasOp.UpdateElement) {
+    val current = requireNotNull(slots[op.elementId]) {
+        "Element ${op.elementId.value} does not exist on page ${op.pageId.value}"
+    }
+    slots[op.elementId] = applyElementChanges(current, op.changes)
+}
+
+private fun applyReorderElements(slots: LinkedHashMap<ElementId, Element?>, op: CanvasOp.ReorderElements) {
+    val liveIds = slots.entries.filter { it.value != null }.map { it.key }
+    require(op.elementIds.size == liveIds.size && op.elementIds.toSet() == liveIds.toSet()) {
+        "reorder_elements elementIds must be an exact permutation of live elements " +
+            "${liveIds.map(ElementId::value)}, got ${op.elementIds.map(ElementId::value)}"
+    }
+    val reordered = LinkedHashMap<ElementId, Element?>(slots.size)
+    op.elementIds.forEach { id -> reordered[id] = slots.getValue(id) }
+    slots.forEach { (id, element) -> if (element == null) reordered[id] = null }
+    slots.clear()
+    slots.putAll(reordered)
 }

@@ -175,6 +175,7 @@ internal class RoomBoardRepository(
                 is CanvasOp.SetPageBackground,
                 is CanvasOp.SetPageTitle,
                 is CanvasOp.ReorderPages,
+                is CanvasOp.ReorderElements,
                 -> Unit
             }
         }
