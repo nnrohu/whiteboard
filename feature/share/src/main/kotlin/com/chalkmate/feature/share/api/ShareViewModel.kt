@@ -3,16 +3,20 @@ package com.chalkmate.feature.share.api
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.chalkmate.core.domain.api.BoardReader
 import com.chalkmate.core.domain.api.BoardSummaryReader
 import com.chalkmate.core.domain.api.BoardTitleFormatter
 import com.chalkmate.core.domain.api.CorruptOpLogException
 import com.chalkmate.core.domain.api.DispatcherProvider
 import com.chalkmate.core.domain.api.ExportBoardPdfUseCase
+import com.chalkmate.core.domain.api.ExportPageImageUseCase
 import com.chalkmate.core.model.BoardId
+import com.chalkmate.core.model.PageId
 import com.chalkmate.feature.share.internal.ShareViewModelDependencies
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -26,18 +30,25 @@ import javax.inject.Inject
 /** Navigation / [SavedStateHandle] argument key specifying the board ID to export (`S5-09`). */
 const val SHARE_BOARD_ID_ARG: String = "boardId"
 
+/** Optional navigation / [SavedStateHandle] argument key preselecting a page for PNG export (`S6-09`, Q6). */
+const val SHARE_PAGE_ID_ARG: String = "initialPageId"
+
 /**
- * State holder for the offline Notes PDF share screen (`S5-09`, `PDF2`, `PDF3`).
+ * State holder for the offline Notes PDF and single-page PNG share screen (`S5-09`, `S6-09`,
+ * `PDF2`, `PDF3`, `PNG2`).
  *
- * Loads board metadata via [BoardSummaryReader] without decoding full op logs, runs
- * [ExportBoardPdfUseCase] on [DispatcherProvider.io], and exposes one-shot [ShareUiState.pendingShare]
- * events for the navigation host to pass to Android's share sheet.
+ * Loads board metadata via [BoardSummaryReader] without decoding full op logs on startup, loads
+ * page metadata lazily via [BoardReader] when [ShareFormat.PNG] is chosen, runs exports on
+ * [DispatcherProvider.io], and exposes one-shot share events for the navigation host.
  */
 @HiltViewModel
+@Suppress("LongParameterList")
 class ShareViewModel(
     private val savedStateHandle: SavedStateHandle,
     private val boardSummaryReader: BoardSummaryReader,
+    private val boardReader: BoardReader,
     private val exportBoardPdf: ExportBoardPdfUseCase,
+    private val exportPageImage: ExportPageImageUseCase,
     private val boardTitleFormatter: BoardTitleFormatter,
     dispatchers: DispatcherProvider,
 ) : ViewModel(CoroutineScope(SupervisorJob() + dispatchers.main)) {
@@ -49,13 +60,19 @@ class ShareViewModel(
     ) : this(
         savedStateHandle = savedStateHandle,
         boardSummaryReader = dependencies.boardSummaryReader,
+        boardReader = dependencies.boardReader,
         exportBoardPdf = dependencies.exportBoardPdf,
+        exportPageImage = dependencies.exportPageImage,
         boardTitleFormatter = dependencies.boardTitleFormatter,
         dispatchers = dependencies.dispatchers,
     )
 
     private val ioDispatcher = dispatchers.io
+    private val initialPageId: PageId? = savedStateHandle.get<String>(SHARE_PAGE_ID_ARG)
+        ?.takeIf(PageId::isValid)
+        ?.let(::PageId)
     private val _uiState = MutableStateFlow(ShareUiState())
+    private var loadPagesJob: Job? = null
 
     /** Observable state for [ShareScreen]. */
     val uiState: StateFlow<ShareUiState> = _uiState.asStateFlow()
@@ -64,53 +81,168 @@ class ShareViewModel(
         loadBoardSummary()
     }
 
-    /** Generates the offline PDF for the active board and emits [ShareUiState.pendingShare]. */
-    @Suppress("TooGenericExceptionCaught")
-    fun onExportClicked() {
+    /** Switches between [ShareFormat.PDF] and [ShareFormat.PNG], loading pages lazily for PNG. */
+    fun onFormatSelected(format: ShareFormat) {
         val state = _uiState.value
-        val boardId = state.boardId ?: return
-        if (!state.canExport) return
+        if (state.isLoading || state.isExporting || state.format == format) return
 
-        _uiState.update { it.copy(isExporting = true, errorKind = null, pendingShare = null) }
-        viewModelScope.launch {
-            try {
-                val exported = withContext(ioDispatcher) { exportBoardPdf(boardId) }
-                _uiState.update {
-                    it.copy(
-                        isExporting = false,
-                        errorKind = null,
-                        pendingShare = exported,
-                    )
-                }
-            } catch (e: CancellationException) {
-                _uiState.update { it.copy(isExporting = false) }
-                throw e
-            } catch (_: CorruptOpLogException) {
-                _uiState.update { it.copy(isExporting = false, errorKind = ShareErrorKind.CORRUPT_BOARD) }
-            } catch (_: IllegalArgumentException) {
-                _uiState.update { it.copy(isExporting = false, errorKind = ShareErrorKind.MISSING_BOARD) }
-            } catch (_: IOException) {
-                _uiState.update { it.copy(isExporting = false, errorKind = ShareErrorKind.EXPORT_FAILED) }
-            } catch (_: Exception) {
-                _uiState.update { it.copy(isExporting = false, errorKind = ShareErrorKind.EXPORT_FAILED) }
+        val clearedError = if (state.errorKind == ShareErrorKind.EXPORT_FAILED) null else state.errorKind
+        if (format == ShareFormat.PDF) {
+            loadPagesJob?.cancel()
+            loadPagesJob = null
+            _uiState.update { it.copy(format = format, isLoadingPages = false, errorKind = clearedError) }
+        } else {
+            _uiState.update { it.copy(format = format, errorKind = clearedError) }
+            val canLoadPages = state.pages.isEmpty() &&
+                clearedError != ShareErrorKind.CORRUPT_BOARD &&
+                clearedError != ShareErrorKind.MISSING_BOARD
+            if (canLoadPages) {
+                loadPages()
             }
         }
     }
 
-    /** Clears [ShareUiState.pendingShare] after the platform share sheet has been launched. */
+    /** Selects the previous page in [ShareUiState.pages] when available. */
+    fun onPreviousPage() {
+        val state = _uiState.value
+        val index = state.pages.indexOfFirst { it.pageId == state.selectedPageId }
+        if (state.canSelectPreviousPage && index > 0) {
+            _uiState.update { it.withSelectedPage(state.pages[index - 1].pageId) }
+        }
+    }
+
+    /** Selects the next page in [ShareUiState.pages] when available. */
+    fun onNextPage() {
+        val state = _uiState.value
+        val index = state.pages.indexOfFirst { it.pageId == state.selectedPageId }
+        if (state.canSelectNextPage && index in 0 until state.pages.lastIndex) {
+            _uiState.update { it.withSelectedPage(state.pages[index + 1].pageId) }
+        }
+    }
+
+    /** Selects [pageId] when present in [ShareUiState.pages]. */
+    fun onSelectPage(pageId: PageId) {
+        val state = _uiState.value
+        val editable = !state.isLoading && !state.isLoadingPages && !state.isExporting
+        if (editable && state.pages.any { it.pageId == pageId }) {
+            _uiState.update { it.withSelectedPage(pageId) }
+        }
+    }
+
+    /** Generates a PDF or single-page PNG for the active [ShareUiState.format]. */
+    fun onExportClicked() {
+        val state = _uiState.value
+        val boardId = state.boardId
+        if (boardId != null && state.canExport) {
+            runExport(state, boardId)
+        }
+    }
+
+    /** Clears [ShareUiState.pendingShare] after the platform PDF share sheet has been launched. */
     fun onShareHandled() {
         _uiState.update { it.copy(pendingShare = null) }
+    }
+
+    /** Clears [ShareUiState.pendingShareImage] after the platform PNG share sheet has been launched. */
+    fun onShareImageHandled() {
+        _uiState.update { it.copy(pendingShareImage = null) }
     }
 
     /** Retries the failed load or export action when [ShareUiState.errorKind] is retryable. */
     fun onRetryClicked() {
         val state = _uiState.value
-        if (state.isLoading || state.isExporting) return
+        if (state.isLoading || state.isLoadingPages || state.isExporting) return
         if (state.errorKind != ShareErrorKind.EXPORT_FAILED) return
-        if (state.boardTitle == null) {
-            loadBoardSummary()
-        } else {
-            onExportClicked()
+        when {
+            state.boardTitle == null -> loadBoardSummary()
+            state.format == ShareFormat.PNG && state.pages.isEmpty() -> loadPages()
+            else -> onExportClicked()
+        }
+    }
+
+    @Suppress("TooGenericExceptionCaught")
+    private fun runExport(state: ShareUiState, boardId: BoardId) {
+        val pageId = state.selectedPage?.pageId
+        if (state.format == ShareFormat.PNG && pageId == null) return
+
+        _uiState.update {
+            it.copy(isExporting = true, errorKind = null, pendingShare = null, pendingShareImage = null)
+        }
+        viewModelScope.launch {
+            try {
+                if (state.format == ShareFormat.PDF) {
+                    val exported = withContext(ioDispatcher) { exportBoardPdf(boardId) }
+                    _uiState.update { it.copy(isExporting = false, errorKind = null, pendingShare = exported) }
+                } else {
+                    val result = withContext(ioDispatcher) { exportPageImage(boardId, checkNotNull(pageId)) }
+                    result
+                        .onSuccess { exported ->
+                            _uiState.update {
+                                it.copy(isExporting = false, errorKind = null, pendingShareImage = exported)
+                            }
+                        }
+                        .onFailure { error ->
+                            if (error is CancellationException) {
+                                _uiState.update { it.copy(isExporting = false) }
+                                throw error
+                            }
+                            _uiState.update { it.copy(isExporting = false, errorKind = mapShareErrorKind(error)) }
+                        }
+                }
+            } catch (e: CancellationException) {
+                _uiState.update { it.copy(isExporting = false) }
+                throw e
+            } catch (e: Exception) {
+                _uiState.update { it.copy(isExporting = false, errorKind = mapShareErrorKind(e)) }
+            }
+        }
+    }
+
+    @Suppress("TooGenericExceptionCaught")
+    private fun loadPages() {
+        val boardId = _uiState.value.boardId ?: return
+        loadPagesJob?.cancel()
+        _uiState.update { it.copy(isLoadingPages = true, errorKind = null) }
+        loadPagesJob = viewModelScope.launch {
+            try {
+                val board = withContext(ioDispatcher) { boardReader.getBoard(boardId) }
+                if (board == null || board.pages.isEmpty()) {
+                    _uiState.update {
+                        it.copy(
+                            isLoadingPages = false,
+                            pages = emptyList(),
+                            selectedPageId = null,
+                            errorKind = ShareErrorKind.MISSING_BOARD,
+                        )
+                    }
+                } else {
+                    val options = board.pages.mapIndexed { index, page ->
+                        SharePageOption(
+                            pageId = page.id,
+                            pageNumber = index + 1,
+                            title = page.title?.takeIf(String::isNotBlank),
+                            background = page.background,
+                        )
+                    }
+                    _uiState.update { current ->
+                        val preferred = current.selectedPageId ?: initialPageId
+                        val selected = options.firstOrNull { it.pageId == preferred }?.pageId
+                            ?: options.first().pageId
+                        current.copy(
+                            isLoadingPages = false,
+                            pages = options,
+                            pageCount = options.size,
+                            selectedPageId = selected,
+                            errorKind = null,
+                        )
+                    }
+                }
+            } catch (e: CancellationException) {
+                _uiState.update { it.copy(isLoadingPages = false) }
+                throw e
+            } catch (e: Exception) {
+                _uiState.update { it.copy(isLoadingPages = false, errorKind = mapShareErrorKind(e)) }
+            }
         }
     }
 
@@ -157,15 +289,21 @@ class ShareViewModel(
             } catch (e: CancellationException) {
                 _uiState.update { it.copy(isLoading = false) }
                 throw e
-            } catch (_: CorruptOpLogException) {
-                _uiState.update { it.copy(isLoading = false, errorKind = ShareErrorKind.CORRUPT_BOARD) }
-            } catch (_: IllegalArgumentException) {
-                _uiState.update { it.copy(isLoading = false, errorKind = ShareErrorKind.MISSING_BOARD) }
-            } catch (_: IOException) {
-                _uiState.update { it.copy(isLoading = false, errorKind = ShareErrorKind.EXPORT_FAILED) }
-            } catch (_: Exception) {
-                _uiState.update { it.copy(isLoading = false, errorKind = ShareErrorKind.EXPORT_FAILED) }
+            } catch (e: Exception) {
+                _uiState.update { it.copy(isLoading = false, errorKind = mapShareErrorKind(e)) }
             }
         }
     }
+}
+
+private fun ShareUiState.withSelectedPage(pageId: PageId): ShareUiState {
+    val nextError = if (errorKind == ShareErrorKind.EXPORT_FAILED) null else errorKind
+    return copy(selectedPageId = pageId, errorKind = nextError)
+}
+
+private fun mapShareErrorKind(error: Throwable): ShareErrorKind = when (error) {
+    is CorruptOpLogException -> ShareErrorKind.CORRUPT_BOARD
+    is IllegalArgumentException -> ShareErrorKind.MISSING_BOARD
+    is IOException -> ShareErrorKind.EXPORT_FAILED
+    else -> ShareErrorKind.EXPORT_FAILED
 }

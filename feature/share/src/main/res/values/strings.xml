@@ -1,20 +1,35 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="share_title">Share PDF</string>
+    <string name="share_title_png">Share PNG</string>
     <string name="share_action_back">Back</string>
+    <string name="share_format_pdf">Notes PDF</string>
+    <string name="share_format_png">Page image (PNG)</string>
     <string name="share_action_export">Export &amp; share PDF</string>
+    <string name="share_action_export_png">Export &amp; share PNG</string>
     <string name="share_action_retry">Retry</string>
     <string name="share_board_summary_label">Notes PDF</string>
+    <string name="share_board_summary_label_png">Page image (PNG)</string>
     <string name="share_paper_summary">A4 landscape · light paper</string>
+    <string name="share_png_summary">1600 × 900 · PNG · light paper</string>
     <string name="share_offline_note">Created offline on this device. Light paper is used for printing.</string>
+    <string name="share_png_offline_note">Created offline on this device. Light paper is used for sharing.</string>
+    <string name="share_page_picker_label">Page to export</string>
+    <string name="share_page_position">Page %1$d of %2$d</string>
+    <string name="share_action_previous_page">Previous page</string>
+    <string name="share_action_next_page">Next page</string>
     <string name="share_loading_message">Loading board…</string>
+    <string name="share_loading_pages_message">Loading pages…</string>
     <string name="share_exporting_message">Preparing PDF…</string>
+    <string name="share_exporting_message_png">Preparing PNG…</string>
     <string name="share_error_export_title">Couldn\'t create PDF</string>
+    <string name="share_error_export_title_png">Couldn\'t create PNG</string>
     <string name="share_error_export_message">Check available storage and try again.</string>
     <string name="share_error_load_title">Couldn\'t load this board</string>
     <string name="share_error_load_message">Something went wrong while reading this board. Try again.</string>
     <string name="share_error_corrupt_title">Can\'t export this board</string>
     <string name="share_error_corrupt_message">This board\'s saved history couldn\'t be read, so no PDF was created.</string>
+    <string name="share_error_corrupt_message_png">This board\'s saved history couldn\'t be read, so no PNG was created.</string>
     <string name="share_error_missing_title">Board not found</string>
     <string name="share_error_missing_message">This board is no longer available on this device.</string>
 

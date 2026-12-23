@@ -4,6 +4,8 @@ import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import com.chalkmate.core.designsystem.ChalkmateTheme
 import com.chalkmate.core.model.BoardId
+import com.chalkmate.core.model.PageBackground
+import com.chalkmate.core.model.PageId
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import com.github.takahirom.roborazzi.roborazziSystemPropertyOutputDirectory
@@ -49,11 +51,34 @@ class ShareScreenScreenshotTest {
     @Test
     fun `corrupt board error state dark`() = capture("share_error_corrupt_dark", true, corruptState())
 
+    @Test
+    fun `png ready state light`() = capture("share_png_ready_light", false, pngReadyState())
+
+    @Test
+    fun `png ready state dark`() = capture("share_png_ready_dark", true, pngReadyState())
+
+    @Test
+    fun `png exporting state light`() = capture("share_png_exporting_light", false, pngReadyState(isExporting = true))
+
+    @Test
+    fun `png exporting state dark`() = capture("share_png_exporting_dark", true, pngReadyState(isExporting = true))
+
+    @Test
+    fun `png export failed error state light`() =
+        capture("share_png_error_export_failed_light", false, pngReadyState(errorKind = ShareErrorKind.EXPORT_FAILED))
+
+    @Test
+    fun `png export failed error state dark`() =
+        capture("share_png_error_export_failed_dark", true, pngReadyState(errorKind = ShareErrorKind.EXPORT_FAILED))
+
     private fun capture(name: String, darkTheme: Boolean, state: ShareUiState) {
         composeTestRule.setContent {
             ChalkmateTheme(darkTheme = darkTheme) {
                 ShareScreen(
                     uiState = state,
+                    onFormatSelected = {},
+                    onPreviousPageClick = {},
+                    onNextPageClick = {},
                     onExportClick = {},
                     onRetryClick = {},
                     onBackClick = {},
@@ -68,12 +93,30 @@ class ShareScreenScreenshotTest {
 
     private companion object {
         val SAMPLE_BOARD_ID = BoardId("b_share01")
+        val SAMPLE_PAGES = listOf(
+            SharePageOption(PageId("p_share01"), 1, "Overview", PageBackground.PLAIN),
+            SharePageOption(PageId("p_share02"), 2, "Worked Examples", PageBackground.RULED),
+            SharePageOption(PageId("p_share03"), 3, "Practice Grid", PageBackground.GRID),
+            SharePageOption(PageId("p_share04"), 4, null, PageBackground.DOTS),
+        )
 
         fun readyState(isExporting: Boolean = false, errorKind: ShareErrorKind? = null) = ShareUiState(
             isLoading = false,
             boardId = SAMPLE_BOARD_ID,
             boardTitle = "Algebra — Quadratic Equations",
-            pageCount = 4,
+            pageCount = SAMPLE_PAGES.size,
+            isExporting = isExporting,
+            errorKind = errorKind,
+        )
+
+        fun pngReadyState(isExporting: Boolean = false, errorKind: ShareErrorKind? = null) = ShareUiState(
+            isLoading = false,
+            boardId = SAMPLE_BOARD_ID,
+            boardTitle = "Algebra — Quadratic Equations",
+            pageCount = SAMPLE_PAGES.size,
+            format = ShareFormat.PNG,
+            pages = SAMPLE_PAGES,
+            selectedPageId = SAMPLE_PAGES[1].pageId,
             isExporting = isExporting,
             errorKind = errorKind,
         )

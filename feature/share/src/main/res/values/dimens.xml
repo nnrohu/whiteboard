@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <dimen name="share_progress_stroke">3dp</dimen>
+    <dimen name="share_segment_horizontal_padding">8dp</dimen>
+    <dimen name="share_segment_vertical_padding">6dp</dimen>
 </resources>
