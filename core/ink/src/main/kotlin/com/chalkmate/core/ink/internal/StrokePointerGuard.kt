@@ -175,12 +175,15 @@ private class PointerGuardSession(
     private val gestureCallbacks: ViewportGestureCallbacks,
     private val onFingerIgnored: () -> Unit,
     private val eraserTracker: EraserSweepTracker,
+    private val lassoEnabledProvider: () -> Boolean,
+    private val lassoTracker: LassoGestureTracker?,
 ) {
     private val composeIdToRawId: MutableMap<PointerId, Int> = HashMap()
     private val rejectedComposeIds: MutableSet<PointerId> = HashSet()
 
     private var activePointer: ActivePointer? = null
     private var activeIsEraser: Boolean = false
+    private var activeIsLasso: Boolean = false
     private var lockedOut: Boolean = false
     private var pinchIds: Pair<PointerId, PointerId>? = null
     private var pinchPrevPoints: Pair<ViewportPoint, ViewportPoint>? = null
@@ -437,9 +440,26 @@ private class PointerGuardSession(
             candidate.consume()
             if (inBounds) onFingerIgnored()
         } else {
-            activePointer = ActivePointer(composeId = candidate.id, rawId = rawId, toolType = toolType)
-            activeIsEraser = toolProvider() is InkSurfaceTool.Eraser
-            if (activeIsEraser) {
+            activateAllowedPointer(candidate, rawId, toolType, pageSize)
+        }
+    }
+
+    private fun activateAllowedPointer(
+        candidate: androidx.compose.ui.input.pointer.PointerInputChange,
+        rawId: Int,
+        toolType: Int,
+        pageSize: IntSize,
+    ) {
+        activePointer = ActivePointer(composeId = candidate.id, rawId = rawId, toolType = toolType)
+        activeIsLasso = lassoEnabledProvider() && lassoTracker != null
+        activeIsEraser = !activeIsLasso && toolProvider() is InkSurfaceTool.Eraser
+        when {
+            activeIsLasso -> {
+                candidate.consume()
+                lassoTracker?.start(candidate.position, pageSize)
+            }
+
+            activeIsEraser -> {
                 candidate.consume()
                 eraserTracker.startAndSweep(candidate.position, pageSize)
             }
@@ -450,7 +470,15 @@ private class PointerGuardSession(
         val active = activePointer ?: return
         val activeChange = event.changes.firstOrNull { it.id == active.composeId }
         if (activeChange == null || !activeChange.pressed) {
-            if (activeIsEraser) {
+            if (activeIsLasso) {
+                if (activeChange != null) {
+                    activeChange.consume()
+                    lassoTracker?.finish(activeChange.position, pageSize)
+                } else {
+                    lassoTracker?.cancel()
+                }
+                activeIsLasso = false
+            } else if (activeIsEraser) {
                 if (activeChange != null) {
                     activeChange.consume()
                     eraserTracker.finish(activeChange.position, pageSize)
@@ -460,6 +488,11 @@ private class PointerGuardSession(
                 activeIsEraser = false
             }
             activePointer = null
+        } else if (activeIsLasso) {
+            activeChange.consume()
+            if (lassoTracker?.move(activeChange.position, pageSize) != true) {
+                activeIsLasso = false
+            }
         } else if (activeIsEraser) {
             activeChange.consume()
             if (!eraserTracker.sweep(activeChange.position, pageSize)) {
@@ -506,7 +539,9 @@ private class PointerGuardSession(
     private fun resetActiveGesture() {
         activePointer = null
         activeIsEraser = false
+        activeIsLasso = false
         eraserTracker.cancel()
+        lassoTracker?.cancel()
     }
 }
 
@@ -598,6 +633,9 @@ internal suspend fun PointerInputScope.guardInkAndEraserInput(
     inputEnabledProvider: () -> Boolean = { true },
     viewportProvider: () -> Viewport = { Viewport.FIT },
     gestureCallbacks: ViewportGestureCallbacks = NoOpViewportGestureCallbacks,
+    lassoEnabledProvider: () -> Boolean = { false },
+    lassoSnapshotProvider: (() -> LassoGestureSnapshot)? = null,
+    lassoCallbacks: LassoGestureCallbacks? = null,
 ) {
     val eraserTracker = EraserSweepTracker(
         density = density,
@@ -606,6 +644,16 @@ internal suspend fun PointerInputScope.guardInkAndEraserInput(
         strokeCache = strokeCache,
         listener = eraseListener,
     )
+    val lassoTracker = if (lassoSnapshotProvider != null && lassoCallbacks != null) {
+        LassoGestureTracker(
+            touchSlopProvider = { viewConfiguration.touchSlop },
+            viewportProvider = viewportProvider,
+            snapshotProvider = lassoSnapshotProvider,
+            callbacks = lassoCallbacks,
+        )
+    } else {
+        null
+    }
     val session = PointerGuardSession(
         toolProvider = toolProvider,
         stylusOnlyProvider = stylusOnlyProvider,
@@ -614,12 +662,15 @@ internal suspend fun PointerInputScope.guardInkAndEraserInput(
         gestureCallbacks = gestureCallbacks,
         onFingerIgnored = onFingerIgnored,
         eraserTracker = eraserTracker,
+        lassoEnabledProvider = lassoEnabledProvider,
+        lassoTracker = lassoTracker,
     )
     awaitPointerEventScope {
         try {
             loopInitialEvents(session)
         } finally {
             eraserTracker.cancel()
+            lassoTracker?.cancel()
         }
     }
 }
