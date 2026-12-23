@@ -151,6 +151,88 @@ class ChalkmateColorTokensTest {
     }
 
     @Test
+    fun `laser, lasso, and selection tokens meet non-text contrast and translucency rules`() {
+        THEMES.forEach { (themeName, colors) ->
+            val board = colors.board
+            listOf(
+                "laser" to board.laser,
+                "lassoStroke" to board.lassoStroke,
+                "selectionStroke" to board.selectionStroke,
+            ).forEach { (name, tokenColor) ->
+                assertEquals(OPAQUE_ALPHA, tokenColor.alpha, "$themeName $name must be opaque")
+                assertTrue(tokenColor !in AI_TOKENS, "$themeName $name must not use AI colour")
+                val contrast = contrastRatio(tokenColor, board.page)
+                assertTrue(contrast >= MIN_CONTRAST, "$themeName $name vs page contrast $contrast < $MIN_CONTRAST")
+            }
+
+            listOf(
+                "laserGlow" to board.laserGlow,
+                "lassoFill" to board.lassoFill,
+                "selectionFill" to board.selectionFill,
+            ).forEach { (name, tokenColor) ->
+                assertTrue(tokenColor.alpha > 0f && tokenColor.alpha < OPAQUE_ALPHA, "$themeName $name translucent")
+            }
+        }
+
+        assertNotEquals(LightChalkmateColors.board.laser, DarkChalkmateColors.board.laser)
+        assertNotEquals(LightChalkmateColors.board.laserGlow, DarkChalkmateColors.board.laserGlow)
+        assertNotEquals(LightChalkmateColors.board.lassoStroke, DarkChalkmateColors.board.lassoStroke)
+        assertNotEquals(LightChalkmateColors.board.lassoFill, DarkChalkmateColors.board.lassoFill)
+        assertNotEquals(LightChalkmateColors.board.selectionStroke, DarkChalkmateColors.board.selectionStroke)
+        assertNotEquals(LightChalkmateColors.board.selectionFill, DarkChalkmateColors.board.selectionFill)
+    }
+
+    @Test
+    fun `present HUD tokens meet contrast rules and board defaults match light palette`() {
+        listOf(
+            "light" to (LightChalkmateColors to LightChalkmateColorScheme.onSurface),
+            "dark" to (DarkChalkmateColors to DarkChalkmateColorScheme.onSurface),
+        ).forEach { (themeName, entry) ->
+            val colors = entry.first
+            val onSurface = entry.second
+            val board = colors.board
+
+            assertEquals(OPAQUE_ALPHA, board.presentHudBorder.alpha, "$themeName presentHudBorder must be opaque")
+            assertNotEquals(board.presentHudSurface, board.presentHudBorder, "$themeName HUD border must differ")
+            assertNotEquals(board.page, board.presentHudBorder, "$themeName HUD border must differ from page")
+
+            val opaqueHud = compositeAlphaOver(board.presentHudSurface, board.page)
+            val borderContrast = contrastRatio(board.presentHudBorder, opaqueHud)
+            assertTrue(
+                borderContrast >= MIN_CONTRAST,
+                "$themeName presentHudBorder vs HUD surface contrast $borderContrast < $MIN_CONTRAST",
+            )
+
+            listOf(
+                "page" to board.page,
+                "surround" to board.surround,
+                "inkDefault" to colors.inkDefault,
+            ).forEach { (bgName, bg) ->
+                val compositedHud = compositeAlphaOver(board.presentHudSurface, bg)
+                val hudContrast = contrastRatio(onSurface, compositedHud)
+                assertTrue(
+                    hudContrast >= MIN_TEXT_CONTRAST,
+                    "$themeName onSurface vs presentHudSurface over $bgName $hudContrast < $MIN_TEXT_CONTRAST",
+                )
+            }
+        }
+
+        val defaultBoard = ChalkmateBoardColors(
+            page = LightChalkmateColors.board.page,
+            surround = LightChalkmateColors.board.surround,
+            pageEdge = LightChalkmateColors.board.pageEdge,
+            toolbarSurface = LightChalkmateColors.board.toolbarSurface,
+            selectionIndicator = LightChalkmateColors.board.selectionIndicator,
+            swatchOutline = LightChalkmateColors.board.swatchOutline,
+            patternLine = LightChalkmateColors.board.patternLine,
+            patternDot = LightChalkmateColors.board.patternDot,
+        )
+        assertEquals(LightChalkmateColors.board, defaultBoard)
+        assertNotEquals(LightChalkmateColors.board.presentHudSurface, DarkChalkmateColors.board.presentHudSurface)
+        assertNotEquals(LightChalkmateColors.board.presentHudBorder, DarkChalkmateColors.board.presentHudBorder)
+    }
+
+    @Test
     fun `switching between light and dark theme re-colours strokes and exposes theme tokens`() {
         assertEquals(LightChalkmateColors, ChalkmateTheme.colors(darkTheme = false))
         assertEquals(DarkChalkmateColors, ChalkmateTheme.colors(darkTheme = true))
@@ -189,6 +271,17 @@ class ChalkmateColorTokensTest {
         )
     }
 
+    private fun compositeAlphaOver(foreground: Color, background: Color): Color {
+        val alpha = foreground.alpha
+        val inv = OPAQUE_ALPHA - alpha
+        return Color(
+            red = foreground.red * alpha + background.red * inv,
+            green = foreground.green * alpha + background.green * inv,
+            blue = foreground.blue * alpha + background.blue * inv,
+            alpha = OPAQUE_ALPHA,
+        )
+    }
+
     private fun contrastRatio(first: Color, second: Color): Float {
         val l1 = first.luminance()
         val l2 = second.luminance()
@@ -197,6 +290,7 @@ class ChalkmateColorTokensTest {
 
     private companion object {
         const val MIN_CONTRAST = 3.0f
+        const val MIN_TEXT_CONTRAST = 4.5f
         const val WCAG_OFFSET = 0.05f
         const val OPAQUE_ALPHA = 1.0f
         const val MAX_CHANNEL = 1.0f
