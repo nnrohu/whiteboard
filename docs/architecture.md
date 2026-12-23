@@ -15,6 +15,7 @@ rules CI enforces. The reasons behind the big choices are in the ADRs:
 - [ADR 0010: The viewport (zoom and pan) is view state](adr/0010-viewport-is-view-state.md)
 - [ADR 0011: `set_page_background` and `canvas-ops` 1.3](adr/0011-set-page-background-and-canvas-ops-1-3.md)
 - [ADR 0012: `set_page_title` and `canvas-ops` 1.4](adr/0012-set-page-title-and-canvas-ops-1-4.md)
+- [ADR 0013: `reorder_pages` and `canvas-ops` 1.5](adr/0013-reorder-pages-and-canvas-ops-1-5.md)
 
 Words in *italics* are defined in the [glossary](glossary.md).
 

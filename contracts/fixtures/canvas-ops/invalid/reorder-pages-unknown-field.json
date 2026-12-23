@@ -1,0 +1,13 @@
+{
+  "schemaVersion": "1.5",
+  "opId": "01J9ZQ4X7M2K8B3N5P6R7S8TK9",
+  "boardId": "b_42",
+  "author": {
+    "kind": "teacher",
+    "userId": "u_7"
+  },
+  "type": "reorder_pages",
+  "pageIds": ["p_2", "p_1"],
+  "extra": true,
+  "createdAt": "2026-12-23T12:00:00Z"
+}
