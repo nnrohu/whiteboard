@@ -229,6 +229,35 @@ class ChalkmateDatabaseTest {
     }
 
     @Test
+    fun setPageBackgroundPersistsBumpsRevisionAndReadsBackViaPageOpReader() = runTest {
+        val boardOps = BoardFixtureLogs.titledBoard()
+        val boardId = boardOps.first().boardId
+        val pageId = checkNotNull(boardOps.first().pageId)
+        val teacher = Author.Teacher(com.chalkmate.core.model.UserId("u_teacherBg"))
+        val summaryReader = createSummaryReader(db)
+        val pageOpReader = RoomPageOpReader(db.canvasOpDao(), TestIoDispatchers)
+
+        repository.appendAll(boardOps)
+        val revisionBefore = checkNotNull(summaryReader.getPageRevision(boardId, pageId))
+
+        val setBgOp = CanvasOp.SetPageBackground(
+            opId = OpId("01J9ZQ4X7M2K8B3N5P6R7S8TB9"),
+            boardId = boardId,
+            pageId = pageId,
+            author = teacher,
+            background = PageBackground.DOTS,
+            createdAt = boardOps.last().createdAt + 1.seconds,
+        )
+        repository.append(setBgOp)
+
+        val revisionAfter = checkNotNull(summaryReader.getPageRevision(boardId, pageId))
+        assertTrue(revisionAfter.lastSeq > revisionBefore.lastSeq)
+        val pageOps = pageOpReader.getPageOps(boardId, pageId)
+        assertTrue(pageOps.contains(setBgOp))
+        assertEquals(PageBackground.DOTS, BoardReducer.reduce(boardId, pageOps).pages.single().background)
+    }
+
+    @Test
     fun guardedDeleteRemovesOnlyTargetBoardAndRollsBackOnMidTransactionFailure() = runTest {
         val boardAOps = BoardFixtureLogs.renamedBoard()
         val boardA = boardAOps.first().boardId
