@@ -4,6 +4,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.chalkmate.core.designsystem.ChalkmateTheme
 import com.chalkmate.core.model.Viewport
@@ -145,6 +146,66 @@ class BoardScreenScreenshotTest {
         composeTestRule.waitForIdle()
         captureScreenRoboImage(
             file = File(roborazziSystemPropertyOutputDirectory(), "board_compact_popup_open_light.png"),
+        )
+    }
+
+    @Config(qualifiers = "w1280dp-h800dp-land-xhdpi")
+    @Test
+    fun `background picker light`() = captureBackgroundPicker(
+        name = "board_background_picker_light",
+        darkTheme = false,
+    )
+
+    @Config(qualifiers = "w1280dp-h800dp-land-xhdpi")
+    @Test
+    fun `background picker dark`() = captureBackgroundPicker(
+        name = "board_background_picker_dark",
+        darkTheme = true,
+    )
+
+    @Config(qualifiers = "w360dp-h800dp-port-xhdpi")
+    @Test
+    fun `page jump sheet light`() = capturePageJumpSheet(
+        name = "board_page_jump_sheet_light",
+        darkTheme = false,
+    )
+
+    @Config(qualifiers = "w360dp-h800dp-port-xhdpi")
+    @Test
+    fun `page jump sheet dark`() = capturePageJumpSheet(
+        name = "board_page_jump_sheet_dark",
+        darkTheme = true,
+    )
+
+    private fun captureBackgroundPicker(name: String, darkTheme: Boolean) {
+        composeTestRule.setContent {
+            ChalkmateTheme(darkTheme = darkTheme) {
+                BoardScreen(uiState = BoardScreenTestFixtures.multiBackgroundUiState()) { slotState ->
+                    TestStrokeCanvasStandIn(slotState)
+                }
+            }
+        }
+        val res = composeTestRule.activity.resources
+        composeTestRule.onNodeWithContentDescription(res.getString(R.string.board_page_background)).performClick()
+        composeTestRule.waitForIdle()
+        captureScreenRoboImage(
+            file = File(roborazziSystemPropertyOutputDirectory(), "$name.png"),
+        )
+    }
+
+    private fun capturePageJumpSheet(name: String, darkTheme: Boolean) {
+        composeTestRule.setContent {
+            ChalkmateTheme(darkTheme = darkTheme) {
+                BoardScreen(uiState = BoardScreenTestFixtures.multiBackgroundUiState()) { slotState ->
+                    TestStrokeCanvasStandIn(slotState)
+                }
+            }
+        }
+        val res = composeTestRule.activity.resources
+        composeTestRule.onNodeWithText(res.getString(R.string.board_page_counter, 2, 3)).performClick()
+        composeTestRule.waitForIdle()
+        captureScreenRoboImage(
+            file = File(roborazziSystemPropertyOutputDirectory(), "$name.png"),
         )
     }
 

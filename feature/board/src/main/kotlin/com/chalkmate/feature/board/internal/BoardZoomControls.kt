@@ -38,6 +38,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.verticalScrollAxisRange
 import com.chalkmate.core.designsystem.ChalkmateDimensions
+import com.chalkmate.core.designsystem.ChalkmateIcons
 import com.chalkmate.core.designsystem.ChalkmateTheme
 import com.chalkmate.core.model.Page
 import com.chalkmate.core.model.PanDirection
@@ -59,7 +60,7 @@ internal fun BoardZoomControls(
     val itemSpacing = ChalkmateDimensions.BarItemSpacing
     val content: @Composable () -> Unit = {
         ZoomIconButton(
-            icon = BoardIcons.ZoomOut,
+            icon = ChalkmateIcons.ZoomOut,
             label = stringResource(R.string.board_zoom_out),
             enabled = enabled && viewport.canZoomOut,
             onClick = onZoomOut,
@@ -70,7 +71,7 @@ internal fun BoardZoomControls(
             onClick = onFitPage,
         )
         ZoomIconButton(
-            icon = BoardIcons.ZoomIn,
+            icon = ChalkmateIcons.ZoomIn,
             label = stringResource(R.string.board_zoom_in),
             enabled = enabled && viewport.canZoomIn,
             onClick = onZoomIn,
@@ -147,7 +148,7 @@ internal fun BoxScope.BoardMovePageButtons(viewport: Viewport, enabled: Boolean,
     if (viewport.isFit || !enabled) return
     val margin = ChalkmateDimensions.BarPadding
     MovePageEdgeButton(
-        icon = BoardIcons.MoveUp,
+        icon = ChalkmateIcons.MoveUp,
         label = stringResource(R.string.board_move_up),
         enabled = viewport.canMove(PanDirection.UP),
         onClick = { onMovePage(PanDirection.UP) },
@@ -156,7 +157,7 @@ internal fun BoxScope.BoardMovePageButtons(viewport: Viewport, enabled: Boolean,
             .padding(top = margin),
     )
     MovePageEdgeButton(
-        icon = BoardIcons.MoveDown,
+        icon = ChalkmateIcons.MoveDown,
         label = stringResource(R.string.board_move_down),
         enabled = viewport.canMove(PanDirection.DOWN),
         onClick = { onMovePage(PanDirection.DOWN) },
@@ -165,7 +166,7 @@ internal fun BoxScope.BoardMovePageButtons(viewport: Viewport, enabled: Boolean,
             .padding(bottom = margin),
     )
     MovePageEdgeButton(
-        icon = BoardIcons.MoveLeft,
+        icon = ChalkmateIcons.MoveLeft,
         label = stringResource(R.string.board_move_left),
         enabled = viewport.canMove(PanDirection.LEFT),
         onClick = { onMovePage(PanDirection.LEFT) },
@@ -174,7 +175,7 @@ internal fun BoxScope.BoardMovePageButtons(viewport: Viewport, enabled: Boolean,
             .padding(start = margin),
     )
     MovePageEdgeButton(
-        icon = BoardIcons.MoveRight,
+        icon = ChalkmateIcons.MoveRight,
         label = stringResource(R.string.board_move_right),
         enabled = viewport.canMove(PanDirection.RIGHT),
         onClick = { onMovePage(PanDirection.RIGHT) },

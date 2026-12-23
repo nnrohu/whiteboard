@@ -20,6 +20,7 @@ import com.chalkmate.core.model.BrushFamily
 import com.chalkmate.core.model.ColorToken
 import com.chalkmate.core.model.Element
 import com.chalkmate.core.model.Page
+import com.chalkmate.core.model.PageBackground
 import com.chalkmate.core.model.Viewport
 import com.chalkmate.core.testing.api.FakeClock
 import com.chalkmate.core.testing.api.FakeIdGenerator
@@ -46,6 +47,9 @@ internal object BoardScreenTestFixtures {
         isCorrupt: Boolean = false,
         canDeletePage: Boolean = isReady && !isCorrupt,
         viewport: Viewport = Viewport.FIT,
+        pageBackgrounds: Map<Int, PageBackground> = emptyMap(),
+        pageTitles: Map<Int, String> = emptyMap(),
+        showPageJumpAnnouncement: Boolean = false,
     ): BoardUiState {
         val ids = FakeIdGenerator(FakeClock(), Random(FIXTURE_PAGE_SEED))
         val ops = FixtureBoards.onePageOfStrokesOps()
@@ -56,7 +60,12 @@ internal object BoardScreenTestFixtures {
             elements = listOf(richPage.elements.first()),
         )
         val thirdPage = Page(id = ids.nextPageId())
-        val pages = listOf(firstPage, richPage, thirdPage)
+        val pages = listOf(firstPage, richPage, thirdPage).mapIndexed { index, page ->
+            page.copy(
+                background = pageBackgrounds[index] ?: page.background,
+                title = pageTitles[index] ?: page.title,
+            )
+        }
         return BoardUiState(
             boardId = boardId,
             pages = pages,
@@ -75,8 +84,27 @@ internal object BoardScreenTestFixtures {
             deletedPageNumber = deletedPageNumber,
             isCorrupt = isCorrupt,
             viewport = viewport,
+            showPageJumpAnnouncement = showPageJumpAnnouncement,
         )
     }
+
+    fun multiBackgroundUiState(
+        currentPageIndex: Int = 1,
+        isReady: Boolean = true,
+        isCorrupt: Boolean = false,
+        showPageJumpAnnouncement: Boolean = false,
+    ): BoardUiState = sampleUiState(
+        currentPageIndex = currentPageIndex,
+        isReady = isReady,
+        isCorrupt = isCorrupt,
+        pageBackgrounds = mapOf(
+            0 to PageBackground.PLAIN,
+            1 to PageBackground.RULED,
+            2 to PageBackground.GRID,
+        ),
+        pageTitles = mapOf(0 to "Warm-up"),
+        showPageJumpAnnouncement = showPageJumpAnnouncement,
+    )
 
     private const val FIXTURE_PAGE_SEED = 707L
 }
@@ -88,12 +116,75 @@ internal fun TestStrokeCanvasStandIn(slotState: BoardPageSlotState, modifier: Mo
         val scaleX = size.width / Page.WIDTH.toFloat()
         val scaleY = size.height / Page.HEIGHT.toFloat()
         val scale = minOf(scaleX, scaleY) * slotState.viewport.zoom.toFloat()
+        drawSampleBackground(slotState)
         slotState.strokes.forEach { stroke ->
             drawSampleStroke(
                 stroke = stroke,
                 slotState = slotState,
                 scale = scale,
             )
+        }
+    }
+}
+
+private fun DrawScope.drawSampleBackground(slotState: BoardPageSlotState) {
+    val lineColor = slotState.patternLineColor
+    val dotColor = slotState.patternDotColor
+    val w = size.width.toDouble()
+    val h = size.height.toDouble()
+    when (slotState.pageBackground) {
+        PageBackground.PLAIN -> Unit
+
+        PageBackground.RULED -> if (lineColor != Color.Unspecified) {
+            var y = 60.0
+            while (y < Page.HEIGHT) {
+                val start = slotState.viewport.pageToScreen(0.0, y, w, h)
+                val end = slotState.viewport.pageToScreen(Page.WIDTH, y, w, h)
+                drawLine(
+                    lineColor,
+                    Offset(start.x.toFloat(), start.y.toFloat()),
+                    Offset(end.x.toFloat(), end.y.toFloat()),
+                )
+                y += 60.0
+            }
+        }
+
+        PageBackground.GRID -> if (lineColor != Color.Unspecified) {
+            var x = 50.0
+            while (x < Page.WIDTH) {
+                val start = slotState.viewport.pageToScreen(x, 0.0, w, h)
+                val end = slotState.viewport.pageToScreen(x, Page.HEIGHT, w, h)
+                drawLine(
+                    lineColor,
+                    Offset(start.x.toFloat(), start.y.toFloat()),
+                    Offset(end.x.toFloat(), end.y.toFloat()),
+                )
+                x += 50.0
+            }
+            var y = 50.0
+            while (y < Page.HEIGHT) {
+                val start = slotState.viewport.pageToScreen(0.0, y, w, h)
+                val end = slotState.viewport.pageToScreen(Page.WIDTH, y, w, h)
+                drawLine(
+                    lineColor,
+                    Offset(start.x.toFloat(), start.y.toFloat()),
+                    Offset(end.x.toFloat(), end.y.toFloat()),
+                )
+                y += 50.0
+            }
+        }
+
+        PageBackground.DOTS -> if (dotColor != Color.Unspecified) {
+            var x = 50.0
+            while (x < Page.WIDTH) {
+                var y = 50.0
+                while (y < Page.HEIGHT) {
+                    val p = slotState.viewport.pageToScreen(x, y, w, h)
+                    drawCircle(dotColor, radius = 2f, center = Offset(p.x.toFloat(), p.y.toFloat()))
+                    y += 50.0
+                }
+                x += 50.0
+            }
         }
     }
 }

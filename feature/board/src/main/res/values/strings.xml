@@ -6,6 +6,8 @@
     <string name="board_tool_stylus_only">Stylus only</string>
     <string name="board_stylus_only_hint">Stylus only is on</string>
     <string name="board_action_all_boards">All boards</string>
+    <string name="board_action_share_pdf">Share PDF</string>
+    <string name="board_action_settings">Settings</string>
     <string name="board_action_undo">Undo</string>
     <string name="board_action_redo">Redo</string>
 
@@ -16,6 +18,22 @@
     <string name="board_page_delete_description">Delete page %1$d</string>
     <string name="board_page_deleted_announcement" tools:ignore="PluralsCandidate">Page %1$d deleted. Undo to bring it back.</string>
     <string name="board_page_area_empty">Page loading</string>
+
+    <string name="board_page_background">Page background</string>
+    <string name="board_page_background_plain">Plain</string>
+    <string name="board_page_background_ruled">Ruled</string>
+    <string name="board_page_background_grid">Grid</string>
+    <string name="board_page_background_dots">Dots</string>
+
+    <string name="board_page_jump_action">Jump to page</string>
+    <string name="board_page_list_title">Pages</string>
+    <string name="board_page_list_item_number">Page %1$d</string>
+    <string name="board_page_list_item_title">Page %1$d: %2$s</string>
+    <string name="board_page_list_item_metadata">%1$s · %2$s</string>
+    <plurals name="board_page_list_item_count">
+        <item quantity="one">%1$d item</item>
+        <item quantity="other">%1$d items</item>
+    </plurals>
 
     <string name="board_corrupt_title">This board couldn\'t be opened</string>
     <string name="board_corrupt_message">Its saved history is damaged. Nothing new will be written to this board.</string>

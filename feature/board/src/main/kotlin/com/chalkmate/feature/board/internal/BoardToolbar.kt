@@ -248,19 +248,19 @@ private fun ToolSelectionGroup(selectedTool: DrawingTool, isVertical: Boolean, o
     val groupModifier = Modifier.selectableGroup()
     val tools: @Composable () -> Unit = {
         ToolToggleButton(
-            icon = BoardIcons.Pen,
+            icon = ChalkmateIcons.Pen,
             label = stringResource(R.string.board_tool_pen),
             selected = selectedTool == DrawingTool.PEN,
             onClick = { onSelectTool(DrawingTool.PEN) },
         )
         ToolToggleButton(
-            icon = BoardIcons.Highlighter,
+            icon = ChalkmateIcons.Highlighter,
             label = stringResource(R.string.board_tool_highlighter),
             selected = selectedTool == DrawingTool.HIGHLIGHTER,
             onClick = { onSelectTool(DrawingTool.HIGHLIGHTER) },
         )
         ToolToggleButton(
-            icon = BoardIcons.Eraser,
+            icon = ChalkmateIcons.Eraser,
             label = stringResource(R.string.board_tool_eraser),
             selected = selectedTool == DrawingTool.ERASER,
             onClick = { onSelectTool(DrawingTool.ERASER) },
@@ -383,7 +383,7 @@ private fun UndoRedoActions(canUndo: Boolean, canRedo: Boolean, onUndo: () -> Un
         modifier = Modifier.sizeIn(minWidth = targetMin, minHeight = targetMin),
     ) {
         Icon(
-            imageVector = BoardIcons.Undo,
+            imageVector = ChalkmateIcons.Undo,
             contentDescription = stringResource(R.string.board_action_undo),
             tint = if (canUndo) onSurface else disabledTint,
             modifier = Modifier.size(iconSize),
@@ -396,7 +396,7 @@ private fun UndoRedoActions(canUndo: Boolean, canRedo: Boolean, onUndo: () -> Un
         modifier = Modifier.sizeIn(minWidth = targetMin, minHeight = targetMin),
     ) {
         Icon(
-            imageVector = BoardIcons.Redo,
+            imageVector = ChalkmateIcons.Redo,
             contentDescription = stringResource(R.string.board_action_redo),
             tint = if (canRedo) onSurface else disabledTint,
             modifier = Modifier.size(iconSize),
