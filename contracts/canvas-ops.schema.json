@@ -1,14 +1,14 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:chalkmate:contracts:canvas-ops:1.3",
+  "$id": "urn:chalkmate:contracts:canvas-ops:1.4",
   "title": "CanvasOp",
   "description": "One change to a Chalkmate board. Every board change (teacher, UI command or AI) is a CanvasOp appended to the board's op log. See docs/adr/0002-canvas-ops-as-single-write-path.md.",
   "type": "object",
   "required": ["schemaVersion", "opId", "boardId", "author", "type", "createdAt"],
   "properties": {
     "schemaVersion": {
-      "description": "Contract version this op was written against. Major.minor; this schema accepts 1.0, 1.1, 1.2 and 1.3. A writer uses the lowest version that describes the op: 1.1 only when a page-level op has a groupId (docs/adr/0008-op-groups-and-canvas-ops-1-1.md), 1.2 only for board-level ops (docs/adr/0009-board-level-ops-and-board-delete.md), and 1.3 only for set_page_background (docs/adr/0011-set-page-background-and-canvas-ops-1-3.md). Pre-1.3 page-level ops never say 1.2 or 1.3.",
-      "enum": ["1.0", "1.1", "1.2", "1.3"]
+      "description": "Contract version this op was written against. Major.minor; this schema accepts 1.0, 1.1, 1.2, 1.3 and 1.4. A writer uses the lowest version that describes the op: 1.1 only when a page-level op has a groupId (docs/adr/0008-op-groups-and-canvas-ops-1-1.md), 1.2 only for board-level ops (docs/adr/0009-board-level-ops-and-board-delete.md), 1.3 only for set_page_background (docs/adr/0011-set-page-background-and-canvas-ops-1-3.md), and 1.4 only for set_page_title (docs/adr/0012-set-page-title-and-canvas-ops-1-4.md). Pre-1.4 ops never say 1.4, and pre-1.3 page-level ops never say 1.2, 1.3 or 1.4.",
+      "enum": ["1.0", "1.1", "1.2", "1.3", "1.4"]
     },
     "opId": { "$ref": "#/$defs/ulid" },
     "boardId": { "$ref": "#/$defs/boardId" },
@@ -18,7 +18,7 @@
     },
     "author": { "$ref": "#/$defs/author" },
     "type": {
-      "enum": ["add_element", "update_element", "remove_element", "create_page", "remove_page", "set_board_title", "set_page_background"]
+      "enum": ["add_element", "update_element", "remove_element", "create_page", "remove_page", "set_board_title", "set_page_background", "set_page_title"]
     },
     "createdAt": {
       "description": "When the op was created: RFC 3339 in UTC, with a capital T and Z (for example Instant.toString()).",
@@ -110,6 +110,17 @@
       },
       "required": ["type", "pageId", "background"],
       "not": { "required": ["groupId"] }
+    },
+    {
+      "title": "set_page_title",
+      "description": "Since 1.4. Page-level: sets or clears an existing page's title (null clears); undoable with revertsOpId, never in a group. See docs/adr/0012-set-page-title-and-canvas-ops-1-4.md.",
+      "properties": {
+        "schemaVersion": { "const": "1.4" },
+        "type": { "const": "set_page_title" },
+        "title": { "$ref": "#/$defs/pageTitle" }
+      },
+      "required": ["type", "pageId", "title"],
+      "not": { "required": ["groupId"] }
     }
   ],
   "unevaluatedProperties": false,
@@ -124,12 +135,19 @@
     "pageId": { "type": "string", "pattern": "^p_[A-Za-z0-9]{1,40}$" },
     "elementId": { "type": "string", "pattern": "^e_[A-Za-z0-9]{1,40}$" },
     "pageOpVersion": {
-      "description": "Versions a pre-1.3 page-level op may say: 1.0, or 1.1 with a groupId (ADR 0008). Never 1.2 or 1.3.",
+      "description": "Versions a pre-1.3 page-level op may say: 1.0, or 1.1 with a groupId (ADR 0008). Never 1.2, 1.3 or 1.4.",
       "enum": ["1.0", "1.1"]
     },
     "pageBackground": {
       "description": "Supported page backgrounds shared by create_page and set_page_background (ADR 0011).",
       "enum": ["plain", "ruled", "grid", "dots"]
+    },
+    "pageTitle": {
+      "description": "A page title for set_page_title: either null to clear the title, or a boardTitle-compatible string (1 to 80 Unicode code points, one line, no control characters U+0000-U+001F/U+007F or line/paragraph separators U+2028/U+2029, no leading or trailing whitespace; ADR 0012, matching ADR 0009).",
+      "oneOf": [
+        { "type": "null" },
+        { "$ref": "#/$defs/boardTitle" }
+      ]
     },
     "boardTitle": {
       "description": "A board title: 1 to 80 Unicode code points, one line, no control characters (U+0000-U+001F, U+007F) or line or paragraph separators, and no leading or trailing whitespace (ADR 0009).",

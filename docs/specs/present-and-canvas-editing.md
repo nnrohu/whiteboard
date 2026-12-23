@@ -1,6 +1,7 @@
 # Present mode and canvas editing (offline)
 
-- Status: Draft — awaiting product owner approval (open questions 1–8 below)
+- Status: Approved by the product owner, 2026-12-23, with every open-question proposal (see
+  [Open questions](#open-questions))
 - Owner: product owner (drafted by A0)
 - Sprint: 6 (weeks 11–12)
 - Builds on: [Board core](board-core.md), [Board essentials v2](board-essentials-v2.md),
@@ -8,8 +9,9 @@
   [Zoom and fast first open](zoom-and-fast-first-open.md) and
   [Classroom essentials](classroom-essentials.md). Everything there still holds unless this spec
   changes it.
-- CanvasOp contract: bumps `contracts/canvas-ops.schema.json` from `1.3` to `1.4` via ADR 0012
-  (to be written in `S6-01`), adding the undoable page-level `set_page_title` op. Lasso move uses
+- CanvasOp contract: bumps `contracts/canvas-ops.schema.json` from `1.3` to `1.4` via
+  [ADR 0012](../adr/0012-set-page-title-and-canvas-ops-1-4.md), adding the undoable page-level
+  `set_page_title` op. Lasso move uses
   the existing `update_element` op (`1.0`, or `1.1` with `groupId`), duplicate uses `add_element`
   (`1.1` group), and delete uses `remove_element` (`1.1` group). Existing ops keep their lowest
   valid `schemaVersion`.
@@ -186,7 +188,8 @@ tokens and string resources.
 
 ## Open questions
 
-Each has a proposed default for product owner review before any code starts:
+Each had a proposal. On 2026-12-23 the product owner approved the spec and accepted every proposal;
+the decisions are below.
 
 1. **Lasso hit-test rule.**
    *Proposal: any stroke with at least one sampled point inside the closed lasso polygon OR whose
