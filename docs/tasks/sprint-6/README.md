@@ -1,7 +1,7 @@
 # Sprint 6: present mode and canvas editing
 
-Tasks for the draft spec [docs/specs/present-and-canvas-editing.md](../../specs/present-and-canvas-editing.md)
-(awaiting product owner approval before any code starts), in the same format as
+Tasks for the approved spec [docs/specs/present-and-canvas-editing.md](../../specs/present-and-canvas-editing.md)
+(approved by the product owner, 2026-12-23), in the same format as
 [sprint 5](../sprint-5/README.md). A task starts only when everything it depends on is merged.
 Roles: A0, A1, A2, A5, A7 and A9.
 
@@ -46,7 +46,7 @@ Roles: A0, A1, A2, A5, A7 and A9.
 
 ## Rules for every task
 
-- Do not start coding until [present-and-canvas-editing.md](../../specs/present-and-canvas-editing.md) and its open questions are approved by the product owner.
+- Spec [present-and-canvas-editing.md](../../specs/present-and-canvas-editing.md) and its open questions were approved by the product owner on 2026-12-23.
 - Tests go in the module's `src/test` or `src/androidTest`, owned by A7; the builder writes them on the same branch and A7 reviews.
 - Keep PRs under ~400 changed lines; split multi-module or larger tasks into small PRs (e.g. `S6-06` may split into Present+laser vs lasso overlay vs `InkPngExporter`).
 - **Emulators:** the product owner authorized booting `Pixel_Tablet` (API 36), `Api24_Tablet` (API 24) and `Pixel_10` specifically for `S6-12`; shut every emulator down immediately after `S6-12` completes. Use physical `SM-M526B` (`RFCR91BNLAF`) for `S6-11` and benchmarks.

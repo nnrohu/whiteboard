@@ -14,6 +14,7 @@ rules CI enforces. The reasons behind the big choices are in the ADRs:
 - [ADR 0009: Board-level ops, canvas-ops 1.2 and deleting a board](adr/0009-board-level-ops-and-board-delete.md)
 - [ADR 0010: The viewport (zoom and pan) is view state](adr/0010-viewport-is-view-state.md)
 - [ADR 0011: `set_page_background` and `canvas-ops` 1.3](adr/0011-set-page-background-and-canvas-ops-1-3.md)
+- [ADR 0012: `set_page_title` and `canvas-ops` 1.4](adr/0012-set-page-title-and-canvas-ops-1-4.md)
 
 Words in *italics* are defined in the [glossary](glossary.md).
 
