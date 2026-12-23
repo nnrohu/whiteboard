@@ -5,12 +5,14 @@ import com.chalkmate.core.designsystem.ChalkmateStrokeTokens
 import com.chalkmate.core.domain.api.DrawingTool
 import com.chalkmate.core.domain.api.SessionSettings
 import com.chalkmate.core.model.BoardId
+import com.chalkmate.core.model.Bounds
 import com.chalkmate.core.model.ColorToken
 import com.chalkmate.core.model.Element
 import com.chalkmate.core.model.ElementId
 import com.chalkmate.core.model.Page
 import com.chalkmate.core.model.PageBackground
 import com.chalkmate.core.model.PageId
+import com.chalkmate.core.model.ShapeKind
 import com.chalkmate.core.model.Viewport
 
 /**
@@ -43,6 +45,13 @@ data class BoardUiState(
     val showPageJumpAnnouncement: Boolean = false,
     val isLassoActive: Boolean = false,
     val selectedElementIds: List<ElementId> = emptyList(),
+    val activeShapeKind: ShapeKind? = null,
+    val shapeFilled: Boolean = false,
+    val isTextToolActive: Boolean = false,
+    val pendingTextInsertBounds: Bounds? = null,
+    val editingTextElementId: ElementId? = null,
+    val editingImageAltElementId: ElementId? = null,
+    val hasPendingImageInsert: Boolean = false,
 ) {
     init {
         require(lastInkingTool != DrawingTool.ERASER) {
@@ -65,6 +74,43 @@ data class BoardUiState(
     /** Dry strokes on [currentPage] in z-order. */
     val currentStrokes: List<Element.Stroke>
         get() = currentPage?.elements?.filterIsInstance<Element.Stroke>().orEmpty()
+
+    /** All elements on [currentPage] in stacking order (`EL1`–`EL3`). */
+    val currentElements: List<Element>
+        get() = currentPage?.elements.orEmpty()
+
+    /** Fill colour token when shape fill is enabled (`EL1`). */
+    val activeShapeFillColor: ColorToken?
+        get() = if (shapeFilled) selectedColor else null
+
+    /** Single selected editable `Text` or `Image` element, or `null` otherwise (`EL2`, `EL3`, `LS5`). */
+    val singleSelectedEditableElement: Element?
+        get() {
+            val singleId = selectedElementIds.singleOrNull() ?: return null
+            return currentPage?.elements?.firstOrNull {
+                it.id == singleId && (it is Element.Text || it is Element.Image)
+            }
+        }
+
+    /** Whether the contextual selection bar shows an enabled `Edit` action. */
+    val canEditSelectedElement: Boolean
+        get() = singleSelectedEditableElement != null && isReady && !isWritingGroup && !isCorrupt
+
+    /** Active [Element.Text] being edited by the text dialog, or `null` when creating or closed. */
+    val editingTextElement: Element.Text?
+        get() = editingTextElementId?.let { id ->
+            currentPage?.elements?.firstOrNull { it.id == id } as? Element.Text
+        }
+
+    /** Active [Element.Image] whose `alt` text is being edited, or `null` when inserting or closed. */
+    val editingImageElement: Element.Image?
+        get() = editingImageAltElementId?.let { id ->
+            currentPage?.elements?.firstOrNull { it.id == id } as? Element.Image
+        }
+
+    /** Whether page reordering (`Move up` / `Move down`) is enabled (`RO2`). */
+    val canReorderPages: Boolean
+        get() = isReady && !isCorrupt && !isWritingGroup && pages.size >= 2
 
     /** Active page id, falling back to [pendingPageId] while the op log is still loading (`F5`). */
     val activePageId: PageId?

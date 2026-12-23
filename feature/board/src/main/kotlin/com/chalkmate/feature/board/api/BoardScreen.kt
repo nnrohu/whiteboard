@@ -42,16 +42,20 @@ import com.chalkmate.core.designsystem.ChalkmateDimensions
 import com.chalkmate.core.designsystem.ChalkmateTheme
 import com.chalkmate.core.domain.api.DrawingTool
 import com.chalkmate.core.model.BoardId
+import com.chalkmate.core.model.Bounds
 import com.chalkmate.core.model.ColorToken
 import com.chalkmate.core.model.Element
 import com.chalkmate.core.model.ElementId
 import com.chalkmate.core.model.PageBackground
 import com.chalkmate.core.model.PageId
 import com.chalkmate.core.model.PanDirection
+import com.chalkmate.core.model.ShapeKind
+import com.chalkmate.core.model.TextFont
 import com.chalkmate.core.model.Viewport
 import com.chalkmate.feature.board.R
 import com.chalkmate.feature.board.internal.BoardAnnouncementsOverlay
 import com.chalkmate.feature.board.internal.BoardCorruptErrorContent
+import com.chalkmate.feature.board.internal.BoardElementDialogHost
 import com.chalkmate.feature.board.internal.BoardLayoutConfiguration
 import com.chalkmate.feature.board.internal.BoardLayoutSpec
 import com.chalkmate.feature.board.internal.BoardMovePageButtons
@@ -109,6 +113,18 @@ data class BoardPageSlotState(
     val selectedElementIds: List<ElementId> = emptyList(),
     val onSelectionChanged: (List<ElementId>) -> Unit = {},
     val onMoveSelectionCommit: (List<ElementId>, Double, Double) -> Unit = { _, _, _ -> },
+    val elements: List<Element> = strokes,
+    val activeShapeKind: ShapeKind? = null,
+    val shapeFillColor: ColorToken? = null,
+    val textTapEnabled: Boolean = false,
+    val onShapeCreated: (ShapeKind, Bounds) -> Unit = { _, _ -> },
+    val onPageTap: (Double, Double, ElementId?) -> Unit = { _, _, _ -> },
+    val onResizeSelectionCommit: (List<ElementId>, Bounds, Bounds) -> Unit = { _, _, _ -> },
+    val resizeHandleFillColor: Color = Color.Unspecified,
+    val resizeHandleStrokeColor: Color = Color.Unspecified,
+    val imagePlaceholderSurfaceColor: Color = Color.Unspecified,
+    val imagePlaceholderBorderColor: Color = Color.Unspecified,
+    val imagePlaceholderIconColor: Color = Color.Unspecified,
 )
 
 /**
@@ -122,6 +138,7 @@ fun BoardRoute(
     onPresentClick: () -> Unit = {},
     onShareClick: () -> Unit = {},
     onSettingsClick: () -> Unit = {},
+    onInsertImageClick: () -> Unit = {},
     pageContent: @Composable (BoardPageSlotState) -> Unit,
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -137,6 +154,18 @@ fun BoardRoute(
         onDuplicateSelection = viewModel::onDuplicateSelection,
         onDeleteSelection = viewModel::onDeleteSelection,
         onClearSelection = viewModel::onClearSelection,
+        onEditSelectedElement = viewModel::onEditSelectedElement,
+        onResizeSelectionCommit = viewModel::onResizeSelectionCommit,
+        onSelectShape = viewModel::onSelectShape,
+        onToggleShapeFilled = viewModel::onToggleShapeFilled,
+        onShapeCreated = viewModel::onShapeCreated,
+        onSelectTextTool = viewModel::onSelectTextTool,
+        onPageTap = viewModel::onPageTap,
+        onSaveText = viewModel::onSaveText,
+        onDismissTextDialog = viewModel::onDismissTextDialog,
+        onInsertImageClick = onInsertImageClick,
+        onConfirmImageAlt = viewModel::onConfirmImageAlt,
+        onDismissImageAltDialog = viewModel::onDismissImageAltDialog,
         onSelectColor = viewModel::onSelectColor,
         onUndo = viewModel::onUndo,
         onRedo = viewModel::onRedo,
@@ -147,6 +176,7 @@ fun BoardRoute(
         onPageBackgroundSelected = viewModel::onPageBackgroundSelected,
         onJumpToPage = viewModel::onJumpToPage,
         onSetPageTitle = viewModel::onSetPageTitle,
+        onReorderPage = viewModel::onReorderPage,
         onToggleStylusOnly = viewModel::onToggleStylusOnly,
         onStylusOnlyFingerIgnored = viewModel::onStylusOnlyFingerIgnored,
         onStylusOnlyHintDismissed = viewModel::onStylusOnlyHintDismissed,
@@ -183,6 +213,18 @@ fun BoardScreen(
     onDuplicateSelection: () -> Unit = {},
     onDeleteSelection: () -> Unit = {},
     onClearSelection: () -> Unit = {},
+    onEditSelectedElement: () -> Unit = {},
+    onResizeSelectionCommit: (List<ElementId>, Bounds, Bounds) -> Unit = { _, _, _ -> },
+    onSelectShape: (ShapeKind) -> Unit = {},
+    onToggleShapeFilled: () -> Unit = {},
+    onShapeCreated: (ShapeKind, Bounds) -> Unit = { _, _ -> },
+    onSelectTextTool: () -> Unit = {},
+    onPageTap: (Double, Double, ElementId?) -> Unit = { _, _, _ -> },
+    onSaveText: (String, TextFont, ColorToken, Double) -> Unit = { _, _, _, _ -> },
+    onDismissTextDialog: () -> Unit = {},
+    onInsertImageClick: () -> Unit = {},
+    onConfirmImageAlt: (String) -> Unit = {},
+    onDismissImageAltDialog: () -> Unit = {},
     onSelectColor: (ColorToken) -> Unit = {},
     onUndo: () -> Unit = {},
     onRedo: () -> Unit = {},
@@ -193,6 +235,7 @@ fun BoardScreen(
     onPageBackgroundSelected: (PageBackground) -> Unit = {},
     onJumpToPage: (PageId) -> Unit = {},
     onSetPageTitle: (PageId, String?) -> Unit = { _, _ -> },
+    onReorderPage: (PageId, Int) -> Unit = { _, _ -> },
     onToggleStylusOnly: () -> Unit = {},
     onStylusOnlyFingerIgnored: () -> Unit = {},
     onStylusOnlyHintDismissed: () -> Unit = {},
@@ -219,42 +262,31 @@ fun BoardScreen(
         onViewportChange = onViewportChange,
         onSelectionChanged = onSelectionChanged,
         onMoveSelectionCommit = onMoveSelectionCommit,
+        onShapeCreated = onShapeCreated,
+        onPageTap = onPageTap,
+        onResizeSelectionCommit = onResizeSelectionCommit,
     )
     BoardScreenFrame(
         uiState = uiState,
         slotState = slotState,
         actions = BoardScreenActions(
-            onSelectTool = onSelectTool,
-            onSelectLasso = onSelectLasso,
-            onDuplicateSelection = onDuplicateSelection,
-            onDeleteSelection = onDeleteSelection,
-            onClearSelection = onClearSelection,
-            onSelectColor = onSelectColor,
-            onUndo = onUndo,
-            onRedo = onRedo,
-            onPreviousPage = onPreviousPage,
-            onNextPage = onNextPage,
-            onAddPage = onAddPage,
-            onDeletePage = onDeletePage,
-            onPageBackgroundSelected = onPageBackgroundSelected,
-            onJumpToPage = onJumpToPage,
-            onSetPageTitle = onSetPageTitle,
-            onToggleStylusOnly = onToggleStylusOnly,
-            onStylusOnlyHintDismissed = onStylusOnlyHintDismissed,
-            onDeletedPageAnnouncementShown = onDeletedPageAnnouncementShown,
-            onPageJumpAnnouncementShown = onPageJumpAnnouncementShown,
-            onAllBoardsClick = onAllBoardsClick,
-            onPresentClick = onPresentClick,
-            onShareClick = onShareClick,
-            onSettingsClick = onSettingsClick,
-            onViewportChange = onViewportChange,
-            onZoomOut = onZoomOut,
-            onFitPage = onFitPage,
-            onZoomIn = onZoomIn,
-            onMovePage = onMovePage,
+            onSelectTool, onSelectLasso, onDuplicateSelection, onDeleteSelection, onClearSelection,
+            onEditSelectedElement, onSelectShape, onToggleShapeFilled, onSelectTextTool, onInsertImageClick,
+            onSelectColor, onUndo, onRedo, onPreviousPage, onNextPage, onAddPage, onDeletePage,
+            onPageBackgroundSelected, onJumpToPage, onSetPageTitle, onReorderPage, onToggleStylusOnly,
+            onStylusOnlyHintDismissed, onDeletedPageAnnouncementShown, onPageJumpAnnouncementShown,
+            onAllBoardsClick, onPresentClick, onShareClick, onSettingsClick, onViewportChange,
+            onZoomOut, onFitPage, onZoomIn, onMovePage,
         ),
         modifier = modifier,
         pageContent = pageContent,
+    )
+    BoardElementDialogHost(
+        uiState = uiState,
+        onSaveText = onSaveText,
+        onDismissTextDialog = onDismissTextDialog,
+        onConfirmImageAlt = onConfirmImageAlt,
+        onDismissImageAltDialog = onDismissImageAltDialog,
     )
 }
 
@@ -264,6 +296,11 @@ private data class BoardScreenActions(
     val onDuplicateSelection: () -> Unit,
     val onDeleteSelection: () -> Unit,
     val onClearSelection: () -> Unit,
+    val onEditSelectedElement: () -> Unit,
+    val onSelectShape: (ShapeKind) -> Unit,
+    val onToggleShapeFilled: () -> Unit,
+    val onSelectTextTool: () -> Unit,
+    val onInsertImageClick: () -> Unit,
     val onSelectColor: (ColorToken) -> Unit,
     val onUndo: () -> Unit,
     val onRedo: () -> Unit,
@@ -274,6 +311,7 @@ private data class BoardScreenActions(
     val onPageBackgroundSelected: (PageBackground) -> Unit,
     val onJumpToPage: (PageId) -> Unit,
     val onSetPageTitle: (PageId, String?) -> Unit,
+    val onReorderPage: (PageId, Int) -> Unit,
     val onToggleStylusOnly: () -> Unit,
     val onStylusOnlyHintDismissed: () -> Unit,
     val onDeletedPageAnnouncementShown: () -> Unit,
@@ -350,44 +388,27 @@ private fun BoardScreenContent(
         safeInsets = safeInsets,
         pageBar = {
             BoardPageBar(
-                uiState = uiState,
-                placement = layoutConfig.pageBarPlacement,
-                onPreviousPage = actions.onPreviousPage,
-                onNextPage = actions.onNextPage,
-                onAddPage = actions.onAddPage,
-                onDeletePage = actions.onDeletePage,
-                showAllBoardsButton = !showAllBoardsInToolbar,
+                uiState, layoutConfig.pageBarPlacement, actions.onPreviousPage, actions.onNextPage,
+                actions.onAddPage, actions.onDeletePage, showAllBoardsButton = !showAllBoardsInToolbar,
                 onAllBoardsClick = actions.onAllBoardsClick,
-                onPageBackgroundSelected = actions.onPageBackgroundSelected,
-                onJumpToPage = actions.onJumpToPage,
-                onSetPageTitle = actions.onSetPageTitle,
-                onPresentClick = actions.onPresentClick,
-                onShareClick = actions.onShareClick,
-                onSettingsClick = actions.onSettingsClick,
-                showZoomControls = !showAllBoardsInToolbar,
-                onZoomOut = actions.onZoomOut,
-                onFitPage = actions.onFitPage,
-                onZoomIn = actions.onZoomIn,
+                onPageBackgroundSelected = actions.onPageBackgroundSelected, onJumpToPage = actions.onJumpToPage,
+                onSetPageTitle = actions.onSetPageTitle, onReorderPage = actions.onReorderPage,
+                onPresentClick = actions.onPresentClick, onShareClick = actions.onShareClick,
+                onSettingsClick = actions.onSettingsClick, showZoomControls = !showAllBoardsInToolbar,
+                onZoomOut = actions.onZoomOut, onFitPage = actions.onFitPage, onZoomIn = actions.onZoomIn,
             )
         },
         toolbar = {
             BoardToolbar(
-                uiState = uiState,
-                placement = layoutConfig.toolbarPlacement,
-                inlinePalette = layoutConfig.inlinePalette,
+                uiState, layoutConfig.toolbarPlacement, layoutConfig.inlinePalette,
                 hasTopBar = layoutConfig.pageBarPlacement == PageBarPlacement.TOP_BAR,
-                onSelectTool = actions.onSelectTool,
-                onSelectLasso = actions.onSelectLasso,
-                onSelectColor = actions.onSelectColor,
-                onToggleStylusOnly = actions.onToggleStylusOnly,
-                onUndo = actions.onUndo,
-                onRedo = actions.onRedo,
-                showAllBoardsButton = showAllBoardsInToolbar,
-                onAllBoardsClick = actions.onAllBoardsClick,
-                showZoomControls = showAllBoardsInToolbar,
-                onZoomOut = actions.onZoomOut,
-                onFitPage = actions.onFitPage,
-                onZoomIn = actions.onZoomIn,
+                onSelectTool = actions.onSelectTool, onSelectColor = actions.onSelectColor,
+                onToggleStylusOnly = actions.onToggleStylusOnly, onUndo = actions.onUndo, onRedo = actions.onRedo,
+                showAllBoardsButton = showAllBoardsInToolbar, onAllBoardsClick = actions.onAllBoardsClick,
+                showZoomControls = showAllBoardsInToolbar, onZoomOut = actions.onZoomOut,
+                onFitPage = actions.onFitPage, onZoomIn = actions.onZoomIn, onSelectLasso = actions.onSelectLasso,
+                onSelectShape = actions.onSelectShape, onToggleShapeFilled = actions.onToggleShapeFilled,
+                onSelectTextTool = actions.onSelectTextTool, onInsertImageClick = actions.onInsertImageClick,
             )
         },
         page = {
@@ -427,8 +448,12 @@ private fun rememberBoardPageSlotState(
     onViewportChange: (Viewport) -> Unit,
     onSelectionChanged: (List<ElementId>) -> Unit,
     onMoveSelectionCommit: (List<ElementId>, Double, Double) -> Unit,
+    onShapeCreated: (ShapeKind, Bounds) -> Unit,
+    onPageTap: (Double, Double, ElementId?) -> Unit,
+    onResizeSelectionCommit: (List<ElementId>, Bounds, Bounds) -> Unit,
 ): BoardPageSlotState {
     val colors = ChalkmateTheme.colors
+    val boardInteractive = uiState.isReady && !uiState.isCorrupt
     return BoardPageSlotState(
         pageId = uiState.activePageId,
         strokes = uiState.currentStrokes,
@@ -452,10 +477,22 @@ private fun rememberBoardPageSlotState(
         pageBackground = uiState.currentPageBackground,
         patternLineColor = colors.board.patternLine,
         patternDotColor = colors.board.patternDot,
-        lassoEnabled = uiState.isLassoActive && uiState.isReady && !uiState.isCorrupt,
+        lassoEnabled = uiState.isLassoActive && boardInteractive,
         selectedElementIds = uiState.selectedElementIds,
         onSelectionChanged = onSelectionChanged,
         onMoveSelectionCommit = onMoveSelectionCommit,
+        elements = uiState.currentElements,
+        activeShapeKind = uiState.activeShapeKind.takeIf { boardInteractive },
+        shapeFillColor = uiState.activeShapeFillColor,
+        textTapEnabled = uiState.isTextToolActive && boardInteractive,
+        onShapeCreated = onShapeCreated,
+        onPageTap = onPageTap,
+        onResizeSelectionCommit = onResizeSelectionCommit,
+        resizeHandleFillColor = colors.board.resizeHandleFill,
+        resizeHandleStrokeColor = colors.board.resizeHandleStroke,
+        imagePlaceholderSurfaceColor = colors.board.imagePlaceholderSurface,
+        imagePlaceholderBorderColor = colors.board.imagePlaceholderBorder,
+        imagePlaceholderIconColor = colors.board.imagePlaceholderIcon,
     )
 }
 
@@ -600,6 +637,8 @@ private fun androidx.compose.foundation.layout.BoxScope.BoardPageSurfaceBody(
             onDuplicate = actions.onDuplicateSelection,
             onDelete = actions.onDeleteSelection,
             onClear = actions.onClearSelection,
+            showEdit = uiState.singleSelectedEditableElement != null,
+            onEdit = actions.onEditSelectedElement,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .padding(ChalkmateDimensions.AnnouncementMargin),

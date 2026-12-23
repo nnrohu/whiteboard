@@ -181,12 +181,15 @@ private fun PageBackgroundMenuRow(background: PageBackground, selected: Boolean,
  * thumbnails per `classroom-essentials` Q4).
  */
 @OptIn(ExperimentalMaterial3Api::class)
+@Suppress("LongParameterList")
 @Composable
 internal fun PageJumpBottomSheet(
     pages: List<Page>,
     currentPageId: PageId?,
     onSelectPage: (PageId) -> Unit,
     onEditTitle: (PageId) -> Unit = {},
+    canReorderPages: Boolean = false,
+    onReorderPage: (PageId, Int) -> Unit = { _, _ -> },
     onDismiss: () -> Unit,
 ) {
     val sheetState = rememberBottomSheetState(
@@ -205,16 +208,21 @@ internal fun PageJumpBottomSheet(
                 onDismiss()
             },
             onEditTitle = onEditTitle,
+            canReorderPages = canReorderPages,
+            onReorderPage = onReorderPage,
         )
     }
 }
 
+@Suppress("LongParameterList")
 @Composable
 private fun PageJumpSheetContent(
     pages: List<Page>,
     currentPageId: PageId?,
     onSelectPage: (PageId) -> Unit,
     onEditTitle: (PageId) -> Unit,
+    canReorderPages: Boolean,
+    onReorderPage: (PageId, Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val itemSpacing = dimensionResource(R.dimen.board_page_list_item_spacing)
@@ -256,21 +264,32 @@ private fun PageJumpSheetContent(
                     pageNumber = index + 1,
                     page = page,
                     isCurrent = page.id == currentPageId,
+                    showReorderControls = pages.size >= 2,
+                    canMoveUp = canReorderPages && index > 0,
+                    canMoveDown = canReorderPages && index < pages.lastIndex,
                     onClick = { onSelectPage(page.id) },
                     onEditTitle = { onEditTitle(page.id) },
+                    onMoveUp = { onReorderPage(page.id, -1) },
+                    onMoveDown = { onReorderPage(page.id, 1) },
                 )
             }
         }
     }
 }
 
+@Suppress("LongParameterList")
 @Composable
 private fun PageJumpSheetRow(
     pageNumber: Int,
     page: Page,
     isCurrent: Boolean,
+    showReorderControls: Boolean,
+    canMoveUp: Boolean,
+    canMoveDown: Boolean,
     onClick: () -> Unit,
     onEditTitle: () -> Unit,
+    onMoveUp: () -> Unit,
+    onMoveDown: () -> Unit,
 ) {
     val rowContainer = if (isCurrent) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent
     val primaryColor = if (isCurrent) {
@@ -301,6 +320,16 @@ private fun PageJumpSheetRow(
             onClick = onClick,
             modifier = Modifier.weight(1f),
         )
+        if (showReorderControls) {
+            PageReorderButtons(
+                pageNumber = pageNumber,
+                canMoveUp = canMoveUp,
+                canMoveDown = canMoveDown,
+                tint = secondaryColor,
+                onMoveUp = onMoveUp,
+                onMoveDown = onMoveDown,
+            )
+        }
         EditPageTitleIconButton(
             pageNumber = pageNumber,
             tint = secondaryColor,

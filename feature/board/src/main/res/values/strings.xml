@@ -4,7 +4,17 @@
     <string name="board_tool_highlighter">Highlighter</string>
     <string name="board_tool_eraser">Eraser</string>
     <string name="board_tool_lasso">Lasso</string>
+    <string name="board_tool_shapes">Shapes</string>
+    <string name="board_tool_text">Text</string>
+    <string name="board_action_insert_image">Insert image</string>
     <string name="board_tool_stylus_only">Stylus only</string>
+
+    <string name="board_shape_line">Line</string>
+    <string name="board_shape_arrow">Arrow</string>
+    <string name="board_shape_rectangle">Rectangle</string>
+    <string name="board_shape_ellipse">Ellipse</string>
+    <string name="board_shape_triangle">Triangle</string>
+    <string name="board_shape_filled">Filled</string>
     <string name="board_stylus_only_hint">Stylus only is on</string>
     <string name="board_action_all_boards">All boards</string>
     <string name="board_action_present">Present</string>
@@ -13,12 +23,13 @@
     <string name="board_action_undo">Undo</string>
     <string name="board_action_redo">Redo</string>
 
+    <string name="board_lasso_edit">Edit selection</string>
     <string name="board_lasso_duplicate">Duplicate selection</string>
     <string name="board_lasso_delete">Delete selection</string>
     <string name="board_lasso_clear">Clear selection</string>
     <plurals name="board_lasso_selection_count">
-        <item quantity="one">%1$d stroke selected</item>
-        <item quantity="other">%1$d strokes selected</item>
+        <item quantity="one">%1$d item selected</item>
+        <item quantity="other">%1$d items selected</item>
     </plurals>
 
     <string name="board_page_previous">Previous page</string>
@@ -45,6 +56,8 @@
         <item quantity="other">%1$d items</item>
     </plurals>
     <string name="board_page_edit_title_description">Edit title for page %1$d</string>
+    <string name="board_page_move_up_description">Move page %1$d up</string>
+    <string name="board_page_move_down_description" tools:ignore="PluralsCandidate">Move page %1$d down</string>
     <string name="board_page_title_dialog_title" tools:ignore="PluralsCandidate">Edit page %1$d title</string>
     <string name="board_page_title_field_label">Page title</string>
     <string name="board_page_title_counter">%1$d / %2$d</string>
@@ -52,6 +65,25 @@
     <string name="board_page_title_action_clear">Clear</string>
     <string name="board_page_title_action_cancel">Cancel</string>
     <string name="board_page_title_error_invalid" tools:ignore="PluralsCandidate">Enter 1 to %1$d characters on one line without control characters.</string>
+
+    <string name="board_text_dialog_add_title">Add text</string>
+    <string name="board_text_dialog_edit_title">Edit text</string>
+    <string name="board_text_field_label">Text</string>
+    <string name="board_text_font_label">Font</string>
+    <string name="board_text_font_hand">Hand</string>
+    <string name="board_text_font_print">Print</string>
+    <string name="board_text_size_label">Size</string>
+    <string name="board_text_size_value">%1$d</string>
+    <string name="board_text_size_option_description">Text size %1$d</string>
+    <string name="board_text_color_label">Colour</string>
+    <string name="board_text_counter">%1$d / %2$d</string>
+    <string name="board_text_error_length" tools:ignore="PluralsCandidate">Enter 1 to %1$d characters.</string>
+
+    <string name="board_image_alt_dialog_add_title">Describe image</string>
+    <string name="board_image_alt_dialog_edit_title">Edit image description</string>
+    <string name="board_image_alt_supporting_hint">Required for screen readers.</string>
+    <string name="board_image_alt_field_label">Description</string>
+    <string name="board_image_alt_error_length" tools:ignore="PluralsCandidate">Enter 1 to %1$d characters.</string>
 
     <string name="board_corrupt_title">This board couldn\'t be opened</string>
     <string name="board_corrupt_message">Its saved history is damaged. Nothing new will be written to this board.</string>

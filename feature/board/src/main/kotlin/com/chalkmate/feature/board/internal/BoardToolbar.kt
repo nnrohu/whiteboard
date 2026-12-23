@@ -53,6 +53,7 @@ import com.chalkmate.core.designsystem.ChalkmateIcons
 import com.chalkmate.core.designsystem.ChalkmateTheme
 import com.chalkmate.core.domain.api.DrawingTool
 import com.chalkmate.core.model.ColorToken
+import com.chalkmate.core.model.ShapeKind
 import com.chalkmate.feature.board.R
 import com.chalkmate.feature.board.api.BoardUiState
 
@@ -79,10 +80,18 @@ internal fun BoardToolbar(
     onFitPage: () -> Unit = {},
     onZoomIn: () -> Unit = {},
     onSelectLasso: () -> Unit = {},
+    onSelectShape: (ShapeKind) -> Unit = {},
+    onToggleShapeFilled: () -> Unit = {},
+    onSelectTextTool: () -> Unit = {},
+    onInsertImageClick: () -> Unit = {},
 ) {
     var isPopupOpen by remember { mutableStateOf(false) }
+    var isShapeMenuOpen by remember { mutableStateOf(false) }
     LaunchedEffect(inlinePalette) {
         if (inlinePalette) isPopupOpen = false
+    }
+    LaunchedEffect(uiState.isCorrupt, uiState.isReady) {
+        if (uiState.isCorrupt || !uiState.isReady) isShapeMenuOpen = false
     }
 
     val barModifier = modifier
@@ -112,6 +121,13 @@ internal fun BoardToolbar(
             onFitPage = onFitPage,
             onZoomIn = onZoomIn,
             onSelectLasso = onSelectLasso,
+            isShapeMenuOpen = isShapeMenuOpen,
+            onToggleShapeMenu = { isShapeMenuOpen = !isShapeMenuOpen },
+            onDismissShapeMenu = { isShapeMenuOpen = false },
+            onSelectShape = onSelectShape,
+            onToggleShapeFilled = onToggleShapeFilled,
+            onSelectTextTool = onSelectTextTool,
+            onInsertImageClick = onInsertImageClick,
         )
     }
 
@@ -199,6 +215,13 @@ private fun ToolbarItemsContent(
     onFitPage: () -> Unit,
     onZoomIn: () -> Unit,
     onSelectLasso: () -> Unit,
+    isShapeMenuOpen: Boolean,
+    onToggleShapeMenu: () -> Unit,
+    onDismissShapeMenu: () -> Unit,
+    onSelectShape: (ShapeKind) -> Unit,
+    onToggleShapeFilled: () -> Unit,
+    onSelectTextTool: () -> Unit,
+    onInsertImageClick: () -> Unit,
 ) {
     val isVertical = placement == ToolbarPlacement.START_COLUMN
     if (showAllBoardsButton) {
@@ -206,11 +229,17 @@ private fun ToolbarItemsContent(
         ToolbarDivider(isVertical = isVertical)
     }
     ToolSelectionGroup(
-        selectedTool = uiState.selectedTool,
-        isLassoActive = uiState.isLassoActive,
+        uiState = uiState,
         isVertical = isVertical,
+        isShapeMenuOpen = isShapeMenuOpen,
+        onToggleShapeMenu = onToggleShapeMenu,
+        onDismissShapeMenu = onDismissShapeMenu,
         onSelectTool = onSelectTool,
         onSelectLasso = onSelectLasso,
+        onSelectShape = onSelectShape,
+        onToggleShapeFilled = onToggleShapeFilled,
+        onSelectTextTool = onSelectTextTool,
+        onInsertImageClick = onInsertImageClick,
     )
     ToolbarDivider(isVertical = isVertical)
     StylusOnlyToggle(
@@ -247,40 +276,35 @@ private fun ToolbarItemsContent(
     }
 }
 
+@Suppress("LongParameterList")
 @Composable
 private fun ToolSelectionGroup(
-    selectedTool: DrawingTool,
-    isLassoActive: Boolean,
+    uiState: BoardUiState,
     isVertical: Boolean,
+    isShapeMenuOpen: Boolean,
+    onToggleShapeMenu: () -> Unit,
+    onDismissShapeMenu: () -> Unit,
     onSelectTool: (DrawingTool) -> Unit,
     onSelectLasso: () -> Unit,
+    onSelectShape: (ShapeKind) -> Unit,
+    onToggleShapeFilled: () -> Unit,
+    onSelectTextTool: () -> Unit,
+    onInsertImageClick: () -> Unit,
 ) {
     val itemSpacing = ChalkmateDimensions.BarItemSpacing
     val groupModifier = Modifier.selectableGroup()
     val tools: @Composable () -> Unit = {
-        ToolToggleButton(
-            icon = ChalkmateIcons.Pen,
-            label = stringResource(R.string.board_tool_pen),
-            selected = !isLassoActive && selectedTool == DrawingTool.PEN,
-            onClick = { onSelectTool(DrawingTool.PEN) },
-        )
-        ToolToggleButton(
-            icon = ChalkmateIcons.Highlighter,
-            label = stringResource(R.string.board_tool_highlighter),
-            selected = !isLassoActive && selectedTool == DrawingTool.HIGHLIGHTER,
-            onClick = { onSelectTool(DrawingTool.HIGHLIGHTER) },
-        )
-        ToolToggleButton(
-            icon = ChalkmateIcons.Eraser,
-            label = stringResource(R.string.board_tool_eraser),
-            selected = !isLassoActive && selectedTool == DrawingTool.ERASER,
-            onClick = { onSelectTool(DrawingTool.ERASER) },
-        )
-        ToolToggleButton(
-            icon = ChalkmateIcons.Lasso,
-            label = stringResource(R.string.board_tool_lasso),
-            selected = isLassoActive,
-            onClick = onSelectLasso,
+        ToolButtonsList(
+            uiState = uiState,
+            isShapeMenuOpen = isShapeMenuOpen,
+            onToggleShapeMenu = onToggleShapeMenu,
+            onDismissShapeMenu = onDismissShapeMenu,
+            onSelectTool = onSelectTool,
+            onSelectLasso = onSelectLasso,
+            onSelectShape = onSelectShape,
+            onToggleShapeFilled = onToggleShapeFilled,
+            onSelectTextTool = onSelectTextTool,
+            onInsertImageClick = onInsertImageClick,
         )
     }
 
@@ -300,6 +324,81 @@ private fun ToolSelectionGroup(
         ) {
             tools()
         }
+    }
+}
+
+@Suppress("LongParameterList")
+@Composable
+private fun ToolButtonsList(
+    uiState: BoardUiState,
+    isShapeMenuOpen: Boolean,
+    onToggleShapeMenu: () -> Unit,
+    onDismissShapeMenu: () -> Unit,
+    onSelectTool: (DrawingTool) -> Unit,
+    onSelectLasso: () -> Unit,
+    onSelectShape: (ShapeKind) -> Unit,
+    onToggleShapeFilled: () -> Unit,
+    onSelectTextTool: () -> Unit,
+    onInsertImageClick: () -> Unit,
+) {
+    val drawingMode = !uiState.isLassoActive && uiState.activeShapeKind == null && !uiState.isTextToolActive
+    ToolToggleButton(
+        icon = ChalkmateIcons.Pen,
+        label = stringResource(R.string.board_tool_pen),
+        selected = drawingMode && uiState.selectedTool == DrawingTool.PEN,
+        onClick = { onSelectTool(DrawingTool.PEN) },
+    )
+    ToolToggleButton(
+        icon = ChalkmateIcons.Highlighter,
+        label = stringResource(R.string.board_tool_highlighter),
+        selected = drawingMode && uiState.selectedTool == DrawingTool.HIGHLIGHTER,
+        onClick = { onSelectTool(DrawingTool.HIGHLIGHTER) },
+    )
+    ToolToggleButton(
+        icon = ChalkmateIcons.Eraser,
+        label = stringResource(R.string.board_tool_eraser),
+        selected = drawingMode && uiState.selectedTool == DrawingTool.ERASER,
+        onClick = { onSelectTool(DrawingTool.ERASER) },
+    )
+    ToolToggleButton(
+        icon = ChalkmateIcons.Lasso,
+        label = stringResource(R.string.board_tool_lasso),
+        selected = uiState.isLassoActive,
+        onClick = onSelectLasso,
+    )
+    ShapesToolPickerButton(
+        activeShapeKind = uiState.activeShapeKind,
+        shapeFilled = uiState.shapeFilled,
+        expanded = isShapeMenuOpen,
+        onToggleMenu = onToggleShapeMenu,
+        onDismissMenu = onDismissShapeMenu,
+        onSelectShape = onSelectShape,
+        onToggleFilled = onToggleShapeFilled,
+    )
+    ToolToggleButton(
+        icon = ChalkmateIcons.TextTool,
+        label = stringResource(R.string.board_tool_text),
+        selected = uiState.isTextToolActive,
+        onClick = onSelectTextTool,
+    )
+    InsertImageActionButton(enabled = uiState.isReady && !uiState.isCorrupt, onClick = onInsertImageClick)
+}
+
+@Composable
+private fun InsertImageActionButton(enabled: Boolean, onClick: () -> Unit) {
+    val targetMin = ChalkmateDimensions.TouchTargetMin
+    val onSurface = MaterialTheme.colorScheme.onSurface
+    IconButton(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = Modifier.sizeIn(minWidth = targetMin, minHeight = targetMin),
+    ) {
+        Icon(
+            imageVector = ChalkmateIcons.InsertImage,
+            contentDescription = stringResource(R.string.board_action_insert_image),
+            tint = if (enabled) onSurface else onSurface.copy(alpha = DISABLED_ICON_ALPHA),
+            modifier = Modifier.size(ChalkmateDimensions.IconSize),
+        )
     }
 }
 

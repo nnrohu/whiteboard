@@ -4,13 +4,16 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.chalkmate.core.domain.api.AddPageUseCase
+import com.chalkmate.core.domain.api.AddShapeUseCase
 import com.chalkmate.core.domain.api.AddStrokeUseCase
+import com.chalkmate.core.domain.api.AddTextUseCase
 import com.chalkmate.core.domain.api.CorruptOpLogException
 import com.chalkmate.core.domain.api.DeleteElementsUseCase
 import com.chalkmate.core.domain.api.DispatcherProvider
 import com.chalkmate.core.domain.api.DrawingTool
 import com.chalkmate.core.domain.api.DuplicateElementsUseCase
 import com.chalkmate.core.domain.api.EraseStrokesUseCase
+import com.chalkmate.core.domain.api.InsertImageUseCase
 import com.chalkmate.core.domain.api.InvalidCanvasOpException
 import com.chalkmate.core.domain.api.MoveElementsUseCase
 import com.chalkmate.core.domain.api.ObserveBoardHistoryUseCase
@@ -20,12 +23,17 @@ import com.chalkmate.core.domain.api.PageOpReader
 import com.chalkmate.core.domain.api.PageRevision
 import com.chalkmate.core.domain.api.PageRevisionReader
 import com.chalkmate.core.domain.api.RedoUseCase
+import com.chalkmate.core.domain.api.ReorderPagesUseCase
+import com.chalkmate.core.domain.api.ResizeElementsUseCase
 import com.chalkmate.core.domain.api.SessionSettings
 import com.chalkmate.core.domain.api.SessionSettingsRepository
 import com.chalkmate.core.domain.api.SetPageBackgroundUseCase
 import com.chalkmate.core.domain.api.SetPageTitleUseCase
 import com.chalkmate.core.domain.api.UndoUseCase
+import com.chalkmate.core.domain.api.UpdateImageAltUseCase
+import com.chalkmate.core.domain.api.UpdateTextUseCase
 import com.chalkmate.core.model.BoardId
+import com.chalkmate.core.model.Bounds
 import com.chalkmate.core.model.CanvasOp
 import com.chalkmate.core.model.ColorToken
 import com.chalkmate.core.model.Element
@@ -34,8 +42,11 @@ import com.chalkmate.core.model.Page
 import com.chalkmate.core.model.PageBackground
 import com.chalkmate.core.model.PageId
 import com.chalkmate.core.model.PanDirection
+import com.chalkmate.core.model.ShapeKind
+import com.chalkmate.core.model.TextFont
 import com.chalkmate.core.model.UndoRedoHistory
 import com.chalkmate.core.model.Viewport
+import com.chalkmate.feature.board.internal.BoardElementsController
 import com.chalkmate.feature.board.internal.BoardLassoController
 import com.chalkmate.feature.board.internal.BoardSavedState
 import com.chalkmate.feature.board.internal.BoardSessionHelpers
@@ -66,7 +77,7 @@ import javax.inject.Inject
  * mode, error state, and ADR 0008 two-stack group undo/redo state (`S1-17`, `S2-11`).
  */
 @HiltViewModel
-@Suppress("LongParameterList", "TooManyFunctions")
+@Suppress("LongParameterList", "TooManyFunctions", "LargeClass")
 class BoardViewModel(
     private val savedStateHandle: SavedStateHandle,
     private val openOrCreateBoard: OpenOrCreateBoardUseCase,
@@ -86,6 +97,13 @@ class BoardViewModel(
     private val moveElements: MoveElementsUseCase? = null,
     private val duplicateElements: DuplicateElementsUseCase? = null,
     private val deleteElements: DeleteElementsUseCase? = null,
+    private val addShape: AddShapeUseCase? = null,
+    private val addText: AddTextUseCase? = null,
+    private val updateText: UpdateTextUseCase? = null,
+    private val insertImage: InsertImageUseCase? = null,
+    private val updateImageAlt: UpdateImageAltUseCase? = null,
+    private val resizeElements: ResizeElementsUseCase? = null,
+    private val reorderPages: ReorderPagesUseCase? = null,
 ) : ViewModel(CoroutineScope(SupervisorJob() + dispatchers.main)) {
 
     @Inject
@@ -111,6 +129,13 @@ class BoardViewModel(
         moveElements = dependencies.moveElements,
         duplicateElements = dependencies.duplicateElements,
         deleteElements = dependencies.deleteElements,
+        addShape = dependencies.addShape,
+        addText = dependencies.addText,
+        updateText = dependencies.updateText,
+        insertImage = dependencies.insertImage,
+        updateImageAlt = dependencies.updateImageAlt,
+        resizeElements = dependencies.resizeElements,
+        reorderPages = dependencies.reorderPages,
     )
 
     private val computeDispatcher = dispatchers.default
@@ -133,6 +158,7 @@ class BoardViewModel(
     private var deletedPageNumber: Int? = null
     private var showPageJumpAnnouncement: Boolean = false
     private val lasso = BoardLassoController()
+    private val elements = BoardElementsController()
     private var hintBoardId: BoardId? = null
     private var currentSettings: SessionSettings = BoardSavedState.readInitialSettings(savedStateHandle)
 
@@ -307,7 +333,126 @@ class BoardViewModel(
 
     /** Activates Lasso mode without mutating persisted `SessionSettings.selectedTool`. */
     fun onSelectLasso() {
-        if (!isCorruptFlow.value && lasso.activate()) publishUiState(historySnapshots.value)
+        if (isCorruptFlow.value) return
+        elements.exitTools()
+        if (lasso.activate() || !isCorruptFlow.value) publishUiState(historySnapshots.value)
+    }
+
+    /** Activates [kind] shape drawing mode without mutating persisted tool settings (`EL1`). */
+    fun onSelectShape(kind: ShapeKind) {
+        if (isCorruptFlow.value) return
+        lasso.exit()
+        elements.selectShape(kind)
+        publishUiState(historySnapshots.value)
+    }
+
+    /** Toggles optional translucent fill for newly drawn shapes (`EL1`). */
+    fun onToggleShapeFilled() {
+        elements.toggleShapeFilled()
+        publishUiState(historySnapshots.value)
+    }
+
+    /** Commits a dragged shape on the active page via `add_element` (`EL1`). */
+    fun onShapeCreated(kind: ShapeKind, bounds: Bounds) {
+        val useCase = addShape ?: return
+        val pageId = selectedPageId ?: return
+        val strokeColor = _uiState.value.selectedColor
+        val fillColor = _uiState.value.activeShapeFillColor
+        runReadyGroupCommand { boardId, previous ->
+            elements.createShape(useCase, boardId, pageId, kind, bounds, strokeColor, fillColor, previous) {
+                waitForNextSnapshot(previous)
+            }
+        }
+    }
+
+    /** Activates Text tool mode for tapping the page to add or edit text blocks (`EL2`). */
+    fun onSelectTextTool() {
+        if (isCorruptFlow.value) return
+        lasso.exit()
+        elements.activateTextTool()
+        publishUiState(historySnapshots.value)
+    }
+
+    /** Opens the text dialog for an existing [Element.Text] or a new text block at `(x, y)` (`EL2`). */
+    fun onPageTap(x: Double, y: Double, tappedElementId: ElementId?) {
+        if (!initialized || isCorruptFlow.value) return
+        elements.openTextEditorOrCreator(historySnapshots.value, selectedPageId, x, y, tappedElementId)
+        publishUiState(historySnapshots.value)
+    }
+
+    /** Saves the active create/edit text dialog via `add_element` or `update_element` (`EL2`). */
+    fun onSaveText(rawText: String, font: TextFont, color: ColorToken, size: Double) {
+        val pageId = selectedPageId ?: return
+        runReadyGroupCommand { boardId, previous ->
+            elements.saveText(addText, updateText, boardId, pageId, rawText, font, color, size, previous) {
+                waitForNextSnapshot(previous)
+            }
+        }
+    }
+
+    /** Closes the text create/edit dialog without committing an op (`EL2`). */
+    fun onDismissTextDialog() {
+        elements.dismissTextDialog()
+        publishUiState(historySnapshots.value)
+    }
+
+    /** Stages normalized PNG bytes returned by Photo Picker and opens the required `alt` dialog (`EL3`). */
+    fun onImagePicked(pngBytes: ByteArray, pixelWidth: Int, pixelHeight: Int) {
+        if (!initialized || isCorruptFlow.value) return
+        elements.stagePickedImage(pngBytes, pixelWidth, pixelHeight)
+        publishUiState(historySnapshots.value)
+    }
+
+    /** Commits either a newly picked image or an updated `alt` description for an existing image (`EL3`). */
+    fun onConfirmImageAlt(rawAlt: String) {
+        val pageId = selectedPageId ?: return
+        runReadyGroupCommand { boardId, previous ->
+            elements.confirmImageAlt(
+                insertImage = insertImage,
+                updateImageAlt = updateImageAlt,
+                boardId = boardId,
+                pageId = pageId,
+                rawAlt = rawAlt,
+                snapshot = previous,
+                onCorrupt = ::markCorrupt,
+                awaitNext = { waitForNextSnapshot(previous) },
+            )
+        }
+    }
+
+    /** Closes the image `alt` dialog without inserting or modifying an image (`EL3`). */
+    fun onDismissImageAltDialog() {
+        elements.dismissImageAltDialog()
+        publishUiState(historySnapshots.value)
+    }
+
+    /** Opens the matching editor dialog when a single `Text` or `Image` element is selected (`EL2`, `EL3`). */
+    fun onEditSelectedElement() {
+        if (!initialized || isCorruptFlow.value) return
+        if (elements.openSelectedElementEditor(historySnapshots.value, selectedPageId, lasso.selectedElementIds)) {
+            publishUiState(historySnapshots.value)
+        }
+    }
+
+    /** Commits a corner-handle resize batch across selected elements as one undoable step (`LS6`). */
+    fun onResizeSelectionCommit(elementIds: List<ElementId>, fromBounds: Bounds, toBounds: Bounds) {
+        val useCase = resizeElements?.takeIf { elementIds.isNotEmpty() } ?: return
+        val pageId = selectedPageId ?: return
+        runReadyGroupCommand { boardId, previous ->
+            elements.resizeSelection(useCase, boardId, pageId, elementIds, fromBounds, toBounds, previous) {
+                waitForNextSnapshot(previous)
+            }
+        }
+    }
+
+    /** Reorders [pageId] by [delta] (`-1` up, `+1` down) while keeping the active page selected (`RO2`). */
+    fun onReorderPage(pageId: PageId, delta: Int) {
+        val useCase = reorderPages ?: return
+        runReadyGroupCommand { boardId, previous ->
+            elements.reorderPage(useCase, boardId, pageId, delta, previous) {
+                waitForNextSnapshot(previous)
+            }
+        }
     }
 
     /** Replaces the active lasso selection with distinct element IDs currently on the active page. */
@@ -379,6 +524,7 @@ class BoardViewModel(
     /** Switches the active [DrawingTool], keeping each inking tool's remembered colour (`C4`). */
     fun onSelectTool(tool: DrawingTool) {
         lasso.exit()
+        elements.exitTools()
         updateToolSettings { settings -> settings.withSelectedTool(tool) }
     }
 
@@ -637,6 +783,7 @@ class BoardViewModel(
         }
         val activePageId = selectedPageId?.takeIf { id -> snapshot.board.pages.any { it.id == id } }
         lasso.clearIfAnyMissing(snapshot, activePageId)
+        elements.pruneMissingEditingTargets(snapshot, activePageId)
         currentPageRevision =
             activePageId?.let { readPageRevisionSafely(pageRevisionReader, snapshot.board.id, it)?.lastSeq }
         publishUiState(snapshot)
@@ -656,6 +803,7 @@ class BoardViewModel(
         showPageJumpAnnouncement = false
         if (pageChanged) {
             lasso.clearSelection()
+            elements.clearTransientDialogs()
             currentViewport = currentViewport.forPageSwitch()
             BoardSavedState.writeViewport(savedStateHandle, currentViewport)
         }
@@ -695,6 +843,7 @@ class BoardViewModel(
         }
         isCorruptFlow.value = true
         lasso.exit()
+        elements.exitTools()
         pendingPageId = null
         pageFirstPreview = null
         currentPageRevision = null
@@ -719,6 +868,13 @@ class BoardViewModel(
             showPageJumpAnnouncement = showPageJumpAnnouncement,
             isLassoActive = lasso.isLassoActive,
             selectedElementIds = lasso.selectedElementIds,
+            activeShapeKind = elements.activeShapeKind,
+            shapeFilled = elements.shapeFilled,
+            isTextToolActive = elements.isTextToolActive,
+            pendingTextInsertBounds = elements.pendingTextInsertBounds,
+            editingTextElementId = elements.editingTextElementId,
+            editingImageAltElementId = elements.editingImageAltElementId,
+            hasPendingImageInsert = elements.hasPendingImageInsert,
         )
     }
 
