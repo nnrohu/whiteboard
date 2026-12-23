@@ -8,6 +8,7 @@ import com.chalkmate.core.model.BoardId
 import com.chalkmate.core.model.ColorToken
 import com.chalkmate.core.model.Element
 import com.chalkmate.core.model.Page
+import com.chalkmate.core.model.PageBackground
 import com.chalkmate.core.model.PageId
 import com.chalkmate.core.model.Viewport
 
@@ -37,6 +38,8 @@ data class BoardUiState(
     val pageRevision: Long? = null,
     val strokesLoaded: Boolean = isReady,
     val viewport: Viewport = Viewport.FIT,
+    val defaultPageBackground: PageBackground = PageBackground.PLAIN,
+    val showPageJumpAnnouncement: Boolean = false,
 ) {
     init {
         require(lastInkingTool != DrawingTool.ERASER) {
@@ -63,6 +66,18 @@ data class BoardUiState(
     /** Active page id, falling back to [pendingPageId] while the op log is still loading (`F5`). */
     val activePageId: PageId?
         get() = currentPage?.id ?: pendingPageId
+
+    /** Active paper background for [currentPage], defaulting to [PageBackground.PLAIN]. */
+    val currentPageBackground: PageBackground
+        get() = currentPage?.background ?: PageBackground.PLAIN
+
+    /** Whether changing the current page's background is enabled. */
+    val canChangeBackground: Boolean
+        get() = isReady && !isCorrupt && currentPage != null
+
+    /** Whether opening the direct page-jump sheet is enabled. */
+    val canJumpToPage: Boolean
+        get() = isReady && !isCorrupt && pages.isNotEmpty()
 
     /** Whether moving to the previous page is enabled. */
     val canGoPrevious: Boolean

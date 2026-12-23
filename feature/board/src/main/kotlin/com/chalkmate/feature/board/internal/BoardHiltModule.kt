@@ -16,6 +16,7 @@ import com.chalkmate.core.domain.api.PageOpReader
 import com.chalkmate.core.domain.api.PageRevisionReader
 import com.chalkmate.core.domain.api.RedoUseCase
 import com.chalkmate.core.domain.api.SessionSettingsRepository
+import com.chalkmate.core.domain.api.SetPageBackgroundUseCase
 import com.chalkmate.core.domain.api.TeacherIdProvider
 import com.chalkmate.core.domain.api.UndoUseCase
 import com.chalkmate.core.model.BoardId
@@ -46,6 +47,7 @@ internal class BoardViewModelDependencies(
     val eraseStrokes: EraseStrokesUseCase,
     val addPage: AddPageUseCase,
     val deletePage: PageDeleter,
+    val setPageBackground: SetPageBackgroundUseCase,
     val pageRevisionReader: PageRevisionReader,
     val pageOpReader: PageOpReader,
     val undo: UndoUseCase,
@@ -90,6 +92,7 @@ internal abstract class BoardHiltModule {
                 eraseStrokes = EraseStrokesUseCase(opLogWriter, teacherIdProvider, ids),
                 addPage = AddPageUseCase(boardReader, opLogWriter, teacherIdProvider, ids),
                 deletePage = DeletePageUseCase(boardReader, opLogWriter, teacherIdProvider, ids),
+                setPageBackground = SetPageBackgroundUseCase(boardReader, opLogWriter, teacherIdProvider, ids),
                 pageRevisionReader = pageRevisionReader,
                 pageOpReader = pageOpReader,
                 undo = UndoUseCase(opLogReader, opLogWriter, ids, dispatchers),

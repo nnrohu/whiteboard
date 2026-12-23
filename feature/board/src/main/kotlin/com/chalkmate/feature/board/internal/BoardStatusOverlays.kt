@@ -14,6 +14,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.dimensionResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -64,15 +65,21 @@ internal fun BoardCorruptErrorContent(modifier: Modifier = Modifier) {
     }
 }
 
+@Suppress("LongParameterList")
 @Composable
 internal fun BoardAnnouncementsOverlay(
     deletedPageNumber: Int?,
     showStylusOnlyHint: Boolean,
+    showPageJumpAnnouncement: Boolean,
+    pageNumber: Int,
+    pageCount: Int,
+    itemCount: Int,
     onDeletedPageAnnouncementShown: () -> Unit,
     onStylusOnlyHintDismissed: () -> Unit,
+    onPageJumpAnnouncementShown: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    if (deletedPageNumber == null && !showStylusOnlyHint) return
+    if (deletedPageNumber == null && !showStylusOnlyHint && !showPageJumpAnnouncement) return
     val margin = ChalkmateDimensions.AnnouncementMargin
     val spacing = ChalkmateDimensions.BarItemSpacing
 
@@ -97,6 +104,21 @@ internal fun BoardAnnouncementsOverlay(
             }
             BoardAnnouncementPill(
                 text = stringResource(R.string.board_stylus_only_hint),
+            )
+        }
+        if (showPageJumpAnnouncement && pageCount > 0) {
+            LaunchedEffect(showPageJumpAnnouncement, pageNumber, pageCount, itemCount) {
+                delay(ANNOUNCEMENT_DURATION_MS)
+                onPageJumpAnnouncementShown()
+            }
+            BoardAnnouncementPill(
+                text = pluralStringResource(
+                    R.plurals.board_page_area_description,
+                    itemCount,
+                    pageNumber,
+                    pageCount,
+                    itemCount,
+                ),
             )
         }
     }

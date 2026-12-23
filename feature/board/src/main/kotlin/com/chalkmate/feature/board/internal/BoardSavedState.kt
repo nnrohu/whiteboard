@@ -2,9 +2,13 @@ package com.chalkmate.feature.board.internal
 
 import androidx.lifecycle.SavedStateHandle
 import com.chalkmate.core.domain.api.DrawingTool
+import com.chalkmate.core.domain.api.PageOpReader
+import com.chalkmate.core.domain.api.PageRevision
+import com.chalkmate.core.domain.api.PageRevisionReader
 import com.chalkmate.core.domain.api.SessionSettings
 import com.chalkmate.core.model.Board
 import com.chalkmate.core.model.BoardId
+import com.chalkmate.core.model.BoardReducer
 import com.chalkmate.core.model.CanvasOp
 import com.chalkmate.core.model.ColorToken
 import com.chalkmate.core.model.Page
@@ -12,6 +16,9 @@ import com.chalkmate.core.model.PageId
 import com.chalkmate.core.model.UndoRedoHistory
 import com.chalkmate.core.model.Viewport
 import com.chalkmate.feature.board.api.BoardUiState
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.withContext
 
 internal object BoardSavedState {
     private const val KEY_BOARD_ID = "board_id"
@@ -156,6 +163,7 @@ internal fun projectBoardUiState(
     pageRevision: Long? = null,
     viewport: Viewport = Viewport.FIT,
     pageFirstPreview: Page? = null,
+    showPageJumpAnnouncement: Boolean = false,
 ): BoardUiState {
     val showPreview = snapshot == null && pageFirstPreview != null && !isCorrupt
     val (pages, resolvedIndex) = resolveVisiblePages(snapshot, pageFirstPreview, showPreview, selectedPageId)
@@ -182,6 +190,8 @@ internal fun projectBoardUiState(
         pageRevision = pageRevision,
         strokesLoaded = isReady || showPreview,
         viewport = viewport,
+        defaultPageBackground = settings.defaultPageBackground,
+        showPageJumpAnnouncement = showPageJumpAnnouncement,
     )
 }
 
@@ -202,4 +212,67 @@ private fun resolveVisiblePages(
         else -> pages.indexOfFirst { it.id == selectedPageId }.let { found -> if (found >= 0) found else 0 }
     }
     return pages to index
+}
+
+internal fun mergeExternalSessionSettings(
+    current: SessionSettings,
+    emitted: SessionSettings,
+    lastObservedStylusOnly: Boolean?,
+): SessionSettings {
+    val stylusChangedExternally = lastObservedStylusOnly != null && emitted.stylusOnly != lastObservedStylusOnly
+    return current.copy(
+        defaultPageBackground = emitted.defaultPageBackground,
+        themeMode = emitted.themeMode,
+        stylusOnly = if (stylusChangedExternally) emitted.stylusOnly else current.stylusOnly,
+    )
+}
+
+internal fun applyBoardOwnedSettingsOnto(existing: SessionSettings, latest: SessionSettings): SessionSettings =
+    existing.copy(
+        lastBoardId = latest.lastBoardId,
+        lastPageId = latest.lastPageId,
+        selectedTool = latest.selectedTool,
+        lastInkingTool = latest.lastInkingTool,
+        penColor = latest.penColor,
+        highlighterColor = latest.highlighterColor,
+        stylusOnly = latest.stylusOnly,
+        lastPageByBoard = latest.lastPageByBoard,
+        startOnHome = latest.startOnHome,
+    )
+
+@Suppress("TooGenericExceptionCaught") // Corrupt or missing page-first data falls back silently to the full load.
+internal suspend fun readPageFirstPreviewSafely(
+    pageOpReader: PageOpReader,
+    computeDispatcher: CoroutineDispatcher,
+    boardId: BoardId,
+    pageId: PageId,
+): Page? = try {
+    val pageOps = pageOpReader.getPageOps(boardId, pageId)
+    if (pageOps.isEmpty()) {
+        null
+    } else {
+        withContext(computeDispatcher) {
+            val normalized = pageOps.map { op ->
+                if (op is CanvasOp.CreatePage) op.copy(page = op.page.copy(index = 0)) else op
+            }
+            BoardReducer.reduce(boardId, normalized).pages.firstOrNull { it.id == pageId }
+        }
+    }
+} catch (e: CancellationException) {
+    throw e
+} catch (_: Exception) {
+    null
+}
+
+@Suppress("TooGenericExceptionCaught") // Cache revision lookup failure falls back cleanly to stroke rendering.
+internal suspend fun readPageRevisionSafely(
+    pageRevisionReader: PageRevisionReader,
+    boardId: BoardId,
+    pageId: PageId,
+): PageRevision? = try {
+    pageRevisionReader.getPageRevision(boardId, pageId)
+} catch (e: CancellationException) {
+    throw e
+} catch (_: Exception) {
+    null
 }

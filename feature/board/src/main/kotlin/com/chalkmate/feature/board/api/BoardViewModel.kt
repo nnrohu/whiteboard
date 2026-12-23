@@ -19,14 +19,15 @@ import com.chalkmate.core.domain.api.PageRevisionReader
 import com.chalkmate.core.domain.api.RedoUseCase
 import com.chalkmate.core.domain.api.SessionSettings
 import com.chalkmate.core.domain.api.SessionSettingsRepository
+import com.chalkmate.core.domain.api.SetPageBackgroundUseCase
 import com.chalkmate.core.domain.api.UndoUseCase
 import com.chalkmate.core.model.BoardId
-import com.chalkmate.core.model.BoardReducer
 import com.chalkmate.core.model.CanvasOp
 import com.chalkmate.core.model.ColorToken
 import com.chalkmate.core.model.Element
 import com.chalkmate.core.model.ElementId
 import com.chalkmate.core.model.Page
+import com.chalkmate.core.model.PageBackground
 import com.chalkmate.core.model.PageId
 import com.chalkmate.core.model.PanDirection
 import com.chalkmate.core.model.UndoRedoHistory
@@ -35,9 +36,13 @@ import com.chalkmate.feature.board.internal.BoardSavedState
 import com.chalkmate.feature.board.internal.BoardViewModelDependencies
 import com.chalkmate.feature.board.internal.HistoryPageTransition
 import com.chalkmate.feature.board.internal.NoOpPageOpReader
+import com.chalkmate.feature.board.internal.applyBoardOwnedSettingsOnto
+import com.chalkmate.feature.board.internal.mergeExternalSessionSettings
 import com.chalkmate.feature.board.internal.pageBeforeRemovedPage
 import com.chalkmate.feature.board.internal.planHistoryPageTransition
 import com.chalkmate.feature.board.internal.projectBoardUiState
+import com.chalkmate.feature.board.internal.readPageFirstPreviewSafely
+import com.chalkmate.feature.board.internal.readPageRevisionSafely
 import com.chalkmate.feature.board.internal.resolvePageIdForBoard
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
@@ -52,7 +57,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.yield
 import javax.inject.Inject
 
@@ -76,6 +80,7 @@ class BoardViewModel(
     dispatchers: DispatcherProvider,
     private val pageRevisionReader: PageRevisionReader = NoOpPageRevisionReader,
     private val pageOpReader: PageOpReader = NoOpPageOpReader,
+    private val setPageBackground: SetPageBackgroundUseCase? = null,
 ) : ViewModel(CoroutineScope(SupervisorJob() + dispatchers.main)) {
 
     @Inject
@@ -96,6 +101,7 @@ class BoardViewModel(
         dispatchers = dependencies.dispatchers,
         pageRevisionReader = dependencies.pageRevisionReader,
         pageOpReader = dependencies.pageOpReader,
+        setPageBackground = dependencies.setPageBackground,
     )
 
     private val computeDispatcher = dispatchers.default
@@ -116,6 +122,7 @@ class BoardViewModel(
     private var stylusOnlyHintShownForOpen: Boolean = false
     private var showStylusOnlyHint: Boolean = false
     private var deletedPageNumber: Int? = null
+    private var showPageJumpAnnouncement: Boolean = false
     private var hintBoardId: BoardId? = null
     private var currentSettings: SessionSettings = BoardSavedState.readInitialSettings(savedStateHandle)
 
@@ -177,7 +184,7 @@ class BoardViewModel(
         }
     }
 
-    /** Inserts a new plain page after the active page and switches to it (`P2`). */
+    /** Inserts a new page using [SessionSettings.defaultPageBackground] after the active page (`P2`, `Q3`). */
     fun onAddPage() {
         if (!initialized || isCorruptFlow.value) return
         launchCommand {
@@ -187,12 +194,48 @@ class BoardViewModel(
                 ?: historySnapshots.value?.board?.pages?.lastOrNull()?.id
                 ?: return@launchCommand
             runGroupWrite {
-                val createdOp = addPage(boardId, afterPageId)
+                val createdOp = addPage(boardId, afterPageId, background = currentSettings.defaultPageBackground)
                 pendingCreatedPageId = createdOp.pageId
                 selectPage(boardId, createdOp.pageId)
                 historySnapshots.first { snap ->
                     snap != null && snap.board.pages.any { page -> page.id == createdOp.pageId }
                 }
+            }
+        }
+    }
+
+    /** Changes the active page's paper background via `set_page_background` (`1.3`, ADR 0011). */
+    fun onPageBackgroundSelected(background: PageBackground) {
+        if (!initialized || isCorruptFlow.value) return
+        launchCommand {
+            if (!initialized || isCorruptFlow.value) return@launchCommand
+            val boardId = currentBoardId ?: return@launchCommand
+            val pageId = selectedPageId ?: return@launchCommand
+            val useCase = setPageBackground ?: return@launchCommand
+            val previousSnapshot = historySnapshots.value
+            val currentPage = previousSnapshot?.board?.pages?.firstOrNull { it.id == pageId } ?: return@launchCommand
+            if (currentPage.background == background) return@launchCommand
+            runGroupWrite {
+                val appended = useCase(boardId, pageId, background)
+                if (appended != null) {
+                    historySnapshots.first { it != null && it !== previousSnapshot }
+                }
+            }
+        }
+    }
+
+    /** Jumps directly to [pageId], keeping zoom at top-left and announcing the destination (`PJ1`). */
+    fun onJumpToPage(pageId: PageId) {
+        if (!initialized || isCorruptFlow.value) return
+        launchCommand {
+            if (!initialized || isCorruptFlow.value) return@launchCommand
+            val boardId = currentBoardId ?: return@launchCommand
+            val pages = historySnapshots.value?.board?.pages.orEmpty()
+            val targetPage = pages.firstOrNull { it.id == pageId } ?: return@launchCommand
+            if (targetPage.id != selectedPageId) {
+                selectPage(boardId, targetPage.id)
+                showPageJumpAnnouncement = true
+                publishUiState(historySnapshots.value)
             }
         }
     }
@@ -321,6 +364,13 @@ class BoardViewModel(
     fun onDeletedPageAnnouncementShown() {
         if (deletedPageNumber == null) return
         deletedPageNumber = null
+        publishUiState(historySnapshots.value)
+    }
+
+    /** Clears the one-shot page-jump announcement after accessibility announces it (`PJ1`). */
+    fun onPageJumpAnnouncementShown() {
+        if (!showPageJumpAnnouncement) return
+        showPageJumpAnnouncement = false
         publishUiState(historySnapshots.value)
     }
 
@@ -482,7 +532,8 @@ class BoardViewModel(
         selectedPageId = resolvedPageId
         pendingPageId = null
         pageFirstPreview = null
-        currentPageRevision = readPageRevisionSafely(initialSnapshot.board.id, resolvedPageId)?.lastSeq
+        currentPageRevision =
+            readPageRevisionSafely(pageRevisionReader, initialSnapshot.board.id, resolvedPageId)?.lastSeq
         currentSettings = resolvedSettings
         initialized = true
         BoardSavedState.writeAll(savedStateHandle, resolvedSettings)
@@ -491,33 +542,35 @@ class BoardViewModel(
         if (resolvedSettings != persisted) {
             persistLatestSettings()
         }
+        startObservingSettings()
+    }
+
+    private fun startObservingSettings() {
+        viewModelScope.launch {
+            var lastObservedStylusOnly: Boolean? = null
+            sessionSettingsRepository.observeSettings()
+                .catch { error ->
+                    if (error is CancellationException) throw error
+                }
+                .collect { emitted ->
+                    val updated = mergeExternalSessionSettings(currentSettings, emitted, lastObservedStylusOnly)
+                    lastObservedStylusOnly = emitted.stylusOnly
+                    if (updated != currentSettings) {
+                        val stylusChanged = updated.stylusOnly != currentSettings.stylusOnly
+                        currentSettings = updated
+                        if (stylusChanged) BoardSavedState.writeAll(savedStateHandle, currentSettings)
+                        publishUiState(historySnapshots.value)
+                    }
+                }
+        }
     }
 
     private suspend fun publishPageFirstPreviewIfAvailable(boardId: BoardId, pageId: PageId) {
         if (currentPageRevision == null) return
-        val preview = readPageFirstSafely(boardId, pageId) ?: return
+        val preview = readPageFirstPreviewSafely(pageOpReader, computeDispatcher, boardId, pageId) ?: return
         pageFirstPreview = preview
         pendingPageId = null
         publishUiState(null)
-    }
-
-    @Suppress("TooGenericExceptionCaught") // Corrupt or missing page-first data falls back silently to the full load.
-    private suspend fun readPageFirstSafely(boardId: BoardId, pageId: PageId): Page? = try {
-        val pageOps = pageOpReader.getPageOps(boardId, pageId)
-        if (pageOps.isEmpty()) {
-            null
-        } else {
-            withContext(computeDispatcher) {
-                val normalized = pageOps.map { op ->
-                    if (op is CanvasOp.CreatePage) op.copy(page = op.page.copy(index = 0)) else op
-                }
-                BoardReducer.reduce(boardId, normalized).pages.firstOrNull { it.id == pageId }
-            }
-        }
-    } catch (e: CancellationException) {
-        throw e
-    } catch (_: Exception) {
-        null
     }
 
     private suspend fun publishPendingSavedImageState(
@@ -528,7 +581,7 @@ class BoardViewModel(
         currentBoardId = targetBoardId
         selectedPageId = targetPageId
         pendingPageId = targetPageId
-        currentPageRevision = readPageRevisionSafely(targetBoardId, targetPageId)?.lastSeq
+        currentPageRevision = readPageRevisionSafely(pageRevisionReader, targetBoardId, targetPageId)?.lastSeq
         currentSettings = baseToolSettings.copy(lastBoardId = targetBoardId, lastPageId = targetPageId)
         publishUiState(null)
     }
@@ -549,7 +602,8 @@ class BoardViewModel(
             BoardSavedState.writeAll(savedStateHandle, currentSettings)
         }
         val activePageId = selectedPageId?.takeIf { id -> snapshot.board.pages.any { it.id == id } }
-        currentPageRevision = activePageId?.let { readPageRevisionSafely(snapshot.board.id, it)?.lastSeq }
+        currentPageRevision =
+            activePageId?.let { readPageRevisionSafely(pageRevisionReader, snapshot.board.id, it)?.lastSeq }
         publishUiState(snapshot)
     }
 
@@ -576,6 +630,7 @@ class BoardViewModel(
         val pageChanged = selectedPageId != null && selectedPageId != pageId
         selectedPageId = pageId
         currentPageRevision = null
+        showPageJumpAnnouncement = false
         if (pageChanged) {
             currentViewport = currentViewport.forPageSwitch()
             BoardSavedState.writeViewport(savedStateHandle, currentViewport)
@@ -585,7 +640,7 @@ class BoardViewModel(
         BoardSavedState.writeAll(savedStateHandle, updated)
         publishUiState(historySnapshots.value)
         viewModelScope.launch {
-            val revision = readPageRevisionSafely(boardId, pageId)?.lastSeq
+            val revision = readPageRevisionSafely(pageRevisionReader, boardId, pageId)?.lastSeq
             if (currentBoardId == boardId && selectedPageId == pageId) {
                 currentPageRevision = revision
                 publishUiState(historySnapshots.value)
@@ -636,6 +691,7 @@ class BoardViewModel(
             pageRevision = currentPageRevision,
             viewport = currentViewport,
             pageFirstPreview = pageFirstPreview,
+            showPageJumpAnnouncement = showPageJumpAnnouncement,
         )
     }
 
@@ -677,21 +733,12 @@ class BoardViewModel(
         null
     }
 
-    @Suppress("TooGenericExceptionCaught") // Cache revision lookup failure falls back cleanly to stroke rendering.
-    private suspend fun readPageRevisionSafely(boardId: BoardId, pageId: PageId): PageRevision? = try {
-        pageRevisionReader.getPageRevision(boardId, pageId)
-    } catch (e: CancellationException) {
-        throw e
-    } catch (_: Exception) {
-        null
-    }
-
     @Suppress("TooGenericExceptionCaught") // Non-cancellation storage failures must not tear down active board session.
     private suspend fun persistLatestSettings() {
         settingsWriteMutex.withLock {
             val latest = currentSettings
             try {
-                sessionSettingsRepository.updateSettings { latest }
+                sessionSettingsRepository.updateSettings { existing -> applyBoardOwnedSettingsOnto(existing, latest) }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
