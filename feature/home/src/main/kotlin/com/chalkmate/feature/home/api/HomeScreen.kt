@@ -71,6 +71,7 @@ fun HomeRoute(
     gridState: LazyGridState = rememberLazyGridState(),
     onSettingsClick: () -> Unit = {},
     onShareBoardClick: (BoardId) -> Unit = {},
+    onPresentBoardClick: (BoardId) -> Unit = {},
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val openEvent = uiState.openBoardEvent
@@ -98,6 +99,7 @@ fun HomeRoute(
         onErrorDismissed = viewModel::onErrorDismissed,
         onSettingsClick = onSettingsClick,
         onShareBoardClick = onShareBoardClick,
+        onPresentBoardClick = onPresentBoardClick,
     )
 }
 
@@ -129,6 +131,7 @@ fun HomeScreen(
     onErrorDismissed: () -> Unit = {},
     onSettingsClick: () -> Unit = {},
     onShareBoardClick: (BoardId) -> Unit = {},
+    onPresentBoardClick: (BoardId) -> Unit = {},
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
     val errorMessage = stringResource(R.string.home_error_generic)
@@ -162,6 +165,7 @@ fun HomeScreen(
             gridState = gridState,
             onNewBoardClick = onNewBoardClick,
             onBoardClick = onBoardClick,
+            onPresentBoardClick = onPresentBoardClick,
             onShareBoardClick = onShareBoardClick,
             onOpenRename = onOpenRename,
             onOpenDelete = onOpenDelete,
@@ -254,6 +258,7 @@ private fun HomeContent(
     gridState: LazyGridState,
     onNewBoardClick: () -> Unit,
     onBoardClick: (BoardId) -> Unit,
+    onPresentBoardClick: (BoardId) -> Unit,
     onShareBoardClick: (BoardId) -> Unit,
     onOpenRename: (BoardId) -> Unit,
     onOpenDelete: (BoardId) -> Unit,
@@ -285,6 +290,7 @@ private fun HomeContent(
                     shouldRestoreFocus = uiState.focusReturnBoardId == item.id,
                     onFocusRestored = onFocusReturnConsumed,
                     onClick = { onBoardClick(item.id) },
+                    onPresentClick = { onPresentBoardClick(item.id) },
                     onShareClick = { onShareBoardClick(item.id) },
                     onRenameClick = { onOpenRename(item.id) },
                     onDeleteClick = { onOpenDelete(item.id) },
@@ -306,6 +312,7 @@ private fun HomeContent(
                     shouldRestoreFocus = uiState.focusReturnBoardId == item.id,
                     onFocusRestored = onFocusReturnConsumed,
                     onClick = { onBoardClick(item.id) },
+                    onPresentClick = { onPresentBoardClick(item.id) },
                     onShareClick = { onShareBoardClick(item.id) },
                     onRenameClick = { onOpenRename(item.id) },
                     onDeleteClick = { onOpenDelete(item.id) },

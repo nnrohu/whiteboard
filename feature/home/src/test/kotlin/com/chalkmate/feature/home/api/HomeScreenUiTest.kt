@@ -11,6 +11,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.getBoundsInRoot
@@ -57,6 +58,7 @@ class HomeScreenUiTest {
         composeTestRule.enableAccessibilityChecks()
         var windowSize by mutableStateOf(COMPACT_PORTRAIT)
         var darkTheme by mutableStateOf(false)
+        val presentedBoardIds = mutableListOf<BoardId>()
         val sharedBoardIds = mutableListOf<BoardId>()
         var renameClicks = 0
         var deleteClicks = 0
@@ -69,6 +71,7 @@ class HomeScreenUiTest {
                         onOpenRename = { renameClicks++ },
                         onOpenDelete = { deleteClicks++ },
                         onShareBoardClick = { sharedBoardIds += it },
+                        onPresentBoardClick = { presentedBoardIds += it },
                     )
                 }
             }
@@ -86,26 +89,23 @@ class HomeScreenUiTest {
 
         val customActions = itemNode.fetchSemanticsNode().config[SemanticsActions.CustomActions]
         val expectedLabels = listOf(
+            R.string.home_action_present,
             R.string.home_action_share_pdf,
             R.string.home_action_rename,
             R.string.home_action_delete,
         ).map(res::getString)
         assertEquals(expectedLabels, customActions.map { it.label })
         customActions.forEach { assertTrue(it.action()) }
+        assertEquals(listOf(BoardId("b_01")), presentedBoardIds)
         assertEquals(listOf(BoardId("b_01")), sharedBoardIds)
         assertEquals(1, renameClicks)
         assertEquals(1, deleteClicks)
 
-        val newBoardBounds = composeTestRule.onNodeWithText(res.getString(R.string.home_action_new_board))
-            .getBoundsInRoot()
-        assertTrue((newBoardBounds.bottom - newBoardBounds.top).value >= MIN_TOUCH_TARGET_DP)
-
+        assertMinHeight(composeTestRule.onNodeWithText(res.getString(R.string.home_action_new_board)))
         val moreButtons = composeTestRule.onAllNodesWithContentDescription(
             res.getString(R.string.home_action_more_options),
         )
-        val firstMoreBounds = moreButtons[0].getBoundsInRoot()
-        assertTrue((firstMoreBounds.right - firstMoreBounds.left).value >= MIN_TOUCH_TARGET_DP)
-        assertTrue((firstMoreBounds.bottom - firstMoreBounds.top).value >= MIN_TOUCH_TARGET_DP)
+        assertMinTouchTarget(moreButtons[0])
 
         listOf(COMPACT_PORTRAIT, FOLDABLE_MEDIUM, COMPACT_HEIGHT, TABLET_LANDSCAPE).forEach { size ->
             listOf(false, true).forEach { dark ->
@@ -202,9 +202,7 @@ class HomeScreenUiTest {
         }
         val res = composeTestRule.activity.resources
         val settingsButton = composeTestRule.onNodeWithContentDescription(res.getString(R.string.home_action_settings))
-        val settingsBounds = settingsButton.getBoundsInRoot()
-        assertTrue((settingsBounds.right - settingsBounds.left).value >= MIN_TOUCH_TARGET_DP)
-        assertTrue((settingsBounds.bottom - settingsBounds.top).value >= MIN_TOUCH_TARGET_DP)
+        assertMinTouchTarget(settingsButton)
         settingsButton.performClick()
         assertEquals(1, settingsClicks)
 
@@ -213,10 +211,42 @@ class HomeScreenUiTest {
         )
         moreButtons[1].performClick()
         val shareMenuItem = composeTestRule.onNodeWithText(res.getString(R.string.home_action_share_pdf))
-        val shareBounds = shareMenuItem.getBoundsInRoot()
-        assertTrue((shareBounds.bottom - shareBounds.top).value >= MIN_TOUCH_TARGET_DP)
+        assertMinHeight(shareMenuItem)
         shareMenuItem.performClick()
         assertEquals(listOf(BoardId("b_02")), sharedBoardIds)
+    }
+
+    @Test
+    fun `present overflow menu invokes callback with board id and meets touch target`() {
+        val presentedBoardIds = mutableListOf<BoardId>()
+        composeTestRule.setContent {
+            ChalkmateTheme(darkTheme = false) {
+                HomeScreen(
+                    uiState = HomeScreenTestFixtures.populatedState(),
+                    onPresentBoardClick = { presentedBoardIds += it },
+                )
+            }
+        }
+        val res = composeTestRule.activity.resources
+        val moreButtons = composeTestRule.onAllNodesWithContentDescription(
+            res.getString(R.string.home_action_more_options),
+        )
+        moreButtons[1].performClick()
+        val presentMenuItem = composeTestRule.onNodeWithText(res.getString(R.string.home_action_present))
+        assertMinHeight(presentMenuItem)
+        presentMenuItem.performClick()
+        assertEquals(listOf(BoardId("b_02")), presentedBoardIds)
+    }
+
+    private fun assertMinTouchTarget(node: SemanticsNodeInteraction) {
+        val bounds = node.getBoundsInRoot()
+        assertTrue((bounds.right - bounds.left).value >= MIN_TOUCH_TARGET_DP)
+        assertTrue((bounds.bottom - bounds.top).value >= MIN_TOUCH_TARGET_DP)
+    }
+
+    private fun assertMinHeight(node: SemanticsNodeInteraction) {
+        val bounds = node.getBoundsInRoot()
+        assertTrue((bounds.bottom - bounds.top).value >= MIN_TOUCH_TARGET_DP)
     }
 
     @Test
