@@ -56,15 +56,15 @@ class MainActivityUiConfigurationTest {
         val workTotal = initial.pageCount + 1
 
         try {
-            onDesc(BoardR.string.board_tool_pen).performClick()
+            onDesc(BoardR.string.board_tool_pen).performScrollTo().performClick()
             selectColor(BoardR.string.board_color_ink_blue)
-            onDesc(BoardR.string.board_page_add_description, initial.pageNumber).performClick()
+            onDesc(BoardR.string.board_page_add_description, initial.pageNumber).performScrollTo().performClick()
             awaitPage(workPage, workTotal, items = 0)
-            onDesc(BoardR.string.board_tool_highlighter).performClick()
+            onDesc(BoardR.string.board_tool_highlighter).performScrollTo().performClick()
             selectColor(BoardR.string.board_color_highlight_pink)
             drawStroke(workPage, workTotal, itemsAfter = 1, yFraction = STROKE_A_Y)
             drawStroke(workPage, workTotal, itemsAfter = 2, yFraction = STROKE_B_Y)
-            onDesc(BoardR.string.board_action_undo).performClick()
+            onDesc(BoardR.string.board_action_undo).performScrollTo().performClick()
             awaitPage(workPage, workTotal, items = 1)
 
             val opposite = if (initialOrientation == Configuration.ORIENTATION_LANDSCAPE) {
@@ -98,18 +98,24 @@ class MainActivityUiConfigurationTest {
             runShell("wm size ${longPx}x$shortPx")
         }
         assertBoardPreserved(page, total, items = 1, palette = PaletteForm.POPUP)
-        val undoLand = onDesc(BoardR.string.board_action_undo).getBoundsInRoot()
-        val prevLand = onDesc(BoardR.string.board_page_previous).getBoundsInRoot()
-        assertTrue(prevLand.left > undoLand.right, "Compact-height places toolbar left and page bar right")
+        val undoLand = onDesc(BoardR.string.board_action_undo).performScrollTo().getBoundsInRoot()
+        val prevLand = onDesc(BoardR.string.board_page_previous).performScrollTo().getBoundsInRoot()
+        assertTrue(
+            prevLand.left > undoLand.right,
+            "Compact-height places toolbar left ($undoLand) and page bar right ($prevLand)",
+        )
 
         awaitRecreation(expectedOrientation = Configuration.ORIENTATION_PORTRAIT) {
             runShell("wm size ${shortPx}x$longPx")
         }
         assertBoardPreserved(page, total, items = 1, palette = PaletteForm.POPUP)
         val pagePort = composeTestRule.onNodeWithContentDescription(pageDesc(page, total, items = 1)).getBoundsInRoot()
-        val prevPort = onDesc(BoardR.string.board_page_previous).getBoundsInRoot()
-        val undoPort = onDesc(BoardR.string.board_action_undo).getBoundsInRoot()
-        assertTrue(prevPort.top >= pagePort.bottom && undoPort.top > prevPort.bottom)
+        val prevPort = onDesc(BoardR.string.board_page_previous).performScrollTo().getBoundsInRoot()
+        val undoPort = onDesc(BoardR.string.board_action_undo).performScrollTo().getBoundsInRoot()
+        assertTrue(
+            prevPort.top >= pagePort.bottom && undoPort.top > prevPort.bottom,
+            "Compact-portrait stacks page ($pagePort), page bar ($prevPort), and toolbar ($undoPort)",
+        )
 
         runShell("wm size reset")
         assertBoardPreserved(page, total, items = 1, palette = PaletteForm.EITHER)
@@ -118,7 +124,7 @@ class MainActivityUiConfigurationTest {
     private fun verifyThemeAndUndo(page: Int, total: Int) {
         awaitRecreation(expectedNightMask = Configuration.UI_MODE_NIGHT_YES) { setNightMode(dark = true) }
         assertBoardPreserved(page, total, items = 1, palette = PaletteForm.EITHER)
-        onDesc(BoardR.string.board_tool_pen).performClick()
+        onDesc(BoardR.string.board_tool_pen).performScrollTo().performClick()
         assertColorSelected(BoardR.string.board_color_ink_blue)
         selectColor(BoardR.string.board_color_ink_default_dark)
 
@@ -126,13 +132,13 @@ class MainActivityUiConfigurationTest {
         awaitPage(page, total, items = 1)
         onDesc(BoardR.string.board_tool_pen).assertIsSelected()
         assertColorSelected(BoardR.string.board_color_ink_default_light)
-        onDesc(BoardR.string.board_tool_highlighter).performClick()
+        onDesc(BoardR.string.board_tool_highlighter).performScrollTo().performClick()
         assertColorSelected(BoardR.string.board_color_highlight_pink)
-        onDesc(BoardR.string.board_action_redo).performClick()
+        onDesc(BoardR.string.board_action_redo).performScrollTo().performClick()
         awaitPage(page, total, items = 2)
-        onDesc(BoardR.string.board_action_undo).performClick()
+        onDesc(BoardR.string.board_action_undo).performScrollTo().performClick()
         awaitPage(page, total, items = 1)
-        onDesc(BoardR.string.board_action_undo).performClick()
+        onDesc(BoardR.string.board_action_undo).performScrollTo().performClick()
         awaitPage(page, total, items = 0)
     }
 
