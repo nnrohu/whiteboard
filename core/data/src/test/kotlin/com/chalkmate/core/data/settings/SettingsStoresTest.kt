@@ -11,8 +11,10 @@ import androidx.datastore.preferences.core.stringSetPreferencesKey
 import com.chalkmate.core.domain.api.DrawingTool
 import com.chalkmate.core.domain.api.IdGenerator
 import com.chalkmate.core.domain.api.SessionSettings
+import com.chalkmate.core.domain.api.ThemeMode
 import com.chalkmate.core.model.BoardId
 import com.chalkmate.core.model.ColorToken
+import com.chalkmate.core.model.PageBackground
 import com.chalkmate.core.model.PageId
 import com.chalkmate.core.model.UserId
 import com.chalkmate.core.testing.api.FakeDispatcherProvider
@@ -218,6 +220,55 @@ class SettingsStoresTest {
         assertEquals(mapOf(boardA to pageA), repo2.getSettings().lastPageByBoard)
         scope2.coroutineContext[Job]!!.cancelAndJoin()
     }
+
+    @Test
+    fun `themeMode and defaultPageBackground round-trip and recover from invalid values without clearing others`() =
+        runTest {
+            val file = File(tempDir, "appearance_settings.preferences_pb")
+            val dispatchers = FakeDispatcherProvider(testScheduler)
+            val ids = FakeIdGenerator()
+            val boardId = ids.nextBoardId()
+            val pageId = ids.nextPageId()
+
+            // Seed pre-Sprint-5 keys without theme_mode or default_page_background.
+            val scope1 = newStoreScope()
+            val store1 = createStore(file, scope1)
+            store1.edit { prefs ->
+                prefs[stringPreferencesKey("last_board_id")] = boardId.value
+                prefs[stringPreferencesKey("last_page_id")] = pageId.value
+                prefs[stringPreferencesKey("pen_color")] = "ink.red"
+            }
+            val repo1 = DataStoreSessionSettingsRepository(store1, dispatchers)
+            val migrated = repo1.getSettings()
+            assertEquals(boardId, migrated.lastBoardId)
+            assertEquals(pageId, migrated.lastPageId)
+            assertEquals(ColorToken("ink.red"), migrated.penColor)
+            assertEquals(ThemeMode.SYSTEM, migrated.themeMode)
+            assertEquals(PageBackground.PLAIN, migrated.defaultPageBackground)
+
+            repo1.updateSettings {
+                it.withThemeMode(ThemeMode.DARK).withDefaultPageBackground(PageBackground.GRID)
+            }
+            scope1.coroutineContext[Job]!!.cancelAndJoin()
+
+            val scope2 = newStoreScope()
+            val store2 = createStore(file, scope2)
+            val repo2 = DataStoreSessionSettingsRepository(store2, dispatchers)
+            assertEquals(ThemeMode.DARK, repo2.getSettings().themeMode)
+            assertEquals(PageBackground.GRID, repo2.getSettings().defaultPageBackground)
+            assertEquals(ColorToken("ink.red"), repo2.getSettings().penColor)
+
+            store2.edit { prefs ->
+                prefs[stringPreferencesKey("theme_mode")] = "NEON"
+                prefs[stringPreferencesKey("default_page_background")] = "HEX"
+            }
+            val recovered = repo2.getSettings()
+            assertEquals(ThemeMode.SYSTEM, recovered.themeMode)
+            assertEquals(PageBackground.PLAIN, recovered.defaultPageBackground)
+            assertEquals(ColorToken("ink.red"), recovered.penColor)
+            assertEquals(boardId, recovered.lastBoardId)
+            scope2.coroutineContext[Job]!!.cancelAndJoin()
+        }
 
     @Test
     fun `session settings emit defaults on DataStore IOException and rethrow other errors`() = runTest {

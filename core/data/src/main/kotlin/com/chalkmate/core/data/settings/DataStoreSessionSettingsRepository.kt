@@ -12,8 +12,10 @@ import com.chalkmate.core.domain.api.DispatcherProvider
 import com.chalkmate.core.domain.api.DrawingTool
 import com.chalkmate.core.domain.api.SessionSettings
 import com.chalkmate.core.domain.api.SessionSettingsRepository
+import com.chalkmate.core.domain.api.ThemeMode
 import com.chalkmate.core.model.BoardId
 import com.chalkmate.core.model.ColorToken
+import com.chalkmate.core.model.PageBackground
 import com.chalkmate.core.model.PageId
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
@@ -72,6 +74,9 @@ internal class DataStoreSessionSettingsRepository(
         val stylusOnly = prefs[KEY_STYLUS_ONLY] ?: false
         val lastPageByBoard = decodeLastPageByBoard(prefs[KEY_LAST_PAGE_BY_BOARD])
         val startOnHome = prefs[KEY_START_ON_HOME] ?: false
+        val themeMode = prefs[KEY_THEME_MODE]?.let(::parseThemeModeOrNull) ?: ThemeMode.SYSTEM
+        val defaultPageBackground = prefs[KEY_DEFAULT_PAGE_BACKGROUND]?.let(::parseBackgroundOrNull)
+            ?: PageBackground.PLAIN
         return SessionSettings(
             lastBoardId = lastBoardId,
             lastPageId = lastPageId,
@@ -82,6 +87,8 @@ internal class DataStoreSessionSettingsRepository(
             stylusOnly = stylusOnly,
             lastPageByBoard = lastPageByBoard,
             startOnHome = startOnHome,
+            themeMode = themeMode,
+            defaultPageBackground = defaultPageBackground,
         )
     }
 
@@ -112,6 +119,8 @@ internal class DataStoreSessionSettingsRepository(
                 }
         }
         prefs[KEY_START_ON_HOME] = settings.startOnHome
+        prefs[KEY_THEME_MODE] = settings.themeMode.name
+        prefs[KEY_DEFAULT_PAGE_BACKGROUND] = settings.defaultPageBackground.name
     }
 
     private fun decodeLastPageByBoard(raw: Set<String>?): Map<BoardId, PageId> {
@@ -131,6 +140,11 @@ internal class DataStoreSessionSettingsRepository(
 
     private fun parseToolOrNull(raw: String): DrawingTool? = DrawingTool.entries.firstOrNull { it.name == raw }
 
+    private fun parseThemeModeOrNull(raw: String): ThemeMode? = ThemeMode.entries.firstOrNull { it.name == raw }
+
+    private fun parseBackgroundOrNull(raw: String): PageBackground? =
+        PageBackground.entries.firstOrNull { it.name == raw }
+
     private companion object {
         const val ENTRY_SEPARATOR = '='
         val KEY_LAST_BOARD_ID = stringPreferencesKey("last_board_id")
@@ -142,5 +156,7 @@ internal class DataStoreSessionSettingsRepository(
         val KEY_STYLUS_ONLY = booleanPreferencesKey("stylus_only")
         val KEY_LAST_PAGE_BY_BOARD = stringSetPreferencesKey("last_page_by_board")
         val KEY_START_ON_HOME = booleanPreferencesKey("start_on_home")
+        val KEY_THEME_MODE = stringPreferencesKey("theme_mode")
+        val KEY_DEFAULT_PAGE_BACKGROUND = stringPreferencesKey("default_page_background")
     }
 }
