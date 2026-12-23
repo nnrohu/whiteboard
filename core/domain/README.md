@@ -33,6 +33,9 @@ Types other modules may use live in `com.chalkmate.core.domain.api`. Everything 
 | `ObserveBoardHistoryUseCase` | Incrementally observes a board's reduced scene graph and two-stack group undo/redo state off the main thread |
 | `ExportedPdf`, `BoardPdfExporter`, `ExportBoardPdfUseCase` | Pure-Kotlin descriptor, port, and use case for exporting a non-empty board as an offline Notes PDF (`PDF1`–`PDF3`) |
 | `SetPageBackgroundUseCase` | Appends teacher-authored `set_page_background` (`1.3`, ADR 0011), suppressing no-op changes |
+| `MIME_TYPE_PNG`, `ExportedImage`, `BoardImageExporter`, `ExportPageImageUseCase` | Pure-Kotlin descriptor, port, and use case for exporting a single page as an offline light-paper PNG (`PNG1`–`PNG2`) |
+| `SetPageTitleUseCase` | Trims/validates and appends teacher-authored `set_page_title` (`1.4`, ADR 0012), mapping blank to `null` and suppressing no-op changes |
+| `MoveElementsUseCase`, `DuplicateElementsUseCase`, `DeleteElementsUseCase` | Atomic lasso editing use cases emitting `1.0` single or `1.1` grouped `update_element`, `add_element`, and `remove_element` ops (`LS2`–`LS4`) |
 | `ObserveThemeModeUseCase`, `UpdateThemeModeUseCase`, `UpdateDefaultPageBackgroundUseCase`, `UpdateStylusOnlyUseCase` | Single-action use cases updating persisted Settings preferences (`Q3`, `Q6`) |
 
 ## Allowed dependencies
