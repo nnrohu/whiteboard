@@ -21,6 +21,9 @@ Types other modules may use live in `com.chalkmate.core.testing.api`. Everything
 | `BoardFixtureLogs` | Sprint 3 multi-board and `canvas-ops` 1.2 fixtures (`titledBoard`, `renamedBoard`, `untitledSprint2Board`, `fiftyBoardsTwentyStrokesEach`, `allMultiBoardNamed`, `S3-05`) |
 | `FakeBoardPdfExporter` | Configurable in-memory `BoardPdfExporter` fake supporting delay, one-shot failure injection, and export recording (`S5-04`) |
 | `PageBackgroundFixtures` | Deterministic Sprint 5 fixture board exercising `plain`, `ruled`, `grid`, `dots`, and `set_page_background` (`1.3`) with undo/redo (`S5-04`) |
+| `FakeBoardImageExporter` | In-memory `BoardImageExporter` fake recording `(BoardId, PageId)` calls with success/failure overrides, `delayMs`, and a `hold`/`release` gate (`S6-04`) |
+| `PageTitleFixtures` | Deterministic Sprint 6 `set_page_title` (`1.4`, ADR 0012) fixture logs covering set, rename, clear (`null`), undo, and redo (`S6-04`) |
+| `LassoFixtures` | Deterministic Sprint 6 multi-stroke page, lasso polygon, and grouped (`1.1`) move, duplicate, and delete fixture logs (`S6-04`) |
 
 ## Allowed dependencies
 `core:domain`. See [docs/architecture.md](../../docs/architecture.md#modules); anything else fails the build.
