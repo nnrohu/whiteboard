@@ -9,11 +9,13 @@ import com.chalkmate.core.domain.api.SessionSettings
 import com.chalkmate.core.model.Board
 import com.chalkmate.core.model.BoardId
 import com.chalkmate.core.model.BoardReducer
+import com.chalkmate.core.model.Bounds
 import com.chalkmate.core.model.CanvasOp
 import com.chalkmate.core.model.ColorToken
 import com.chalkmate.core.model.ElementId
 import com.chalkmate.core.model.Page
 import com.chalkmate.core.model.PageId
+import com.chalkmate.core.model.ShapeKind
 import com.chalkmate.core.model.UndoRedoHistory
 import com.chalkmate.core.model.Viewport
 import com.chalkmate.feature.board.api.BoardUiState
@@ -116,6 +118,8 @@ internal fun planHistoryPageTransition(
     pages: List<Page>,
     currentPageId: PageId?,
 ): HistoryPageTransition = when {
+    targetGroup.ops.any { it.revertedOp.pageId == null } -> HistoryPageTransition.Stay
+
     targetGroup.ops.any { it.revertedOp is CanvasOp.RemovePage } ->
         HistoryPageTransition.ShowAfterMutation(targetGroup.pageId)
 
@@ -167,6 +171,13 @@ internal fun projectBoardUiState(
     showPageJumpAnnouncement: Boolean = false,
     isLassoActive: Boolean = false,
     selectedElementIds: List<ElementId> = emptyList(),
+    activeShapeKind: ShapeKind? = null,
+    shapeFilled: Boolean = false,
+    isTextToolActive: Boolean = false,
+    pendingTextInsertBounds: Bounds? = null,
+    editingTextElementId: ElementId? = null,
+    editingImageAltElementId: ElementId? = null,
+    hasPendingImageInsert: Boolean = false,
 ): BoardUiState {
     val showPreview = snapshot == null && pageFirstPreview != null && !isCorrupt
     val (pages, resolvedIndex) = resolveVisiblePages(snapshot, pageFirstPreview, showPreview, selectedPageId)
@@ -197,6 +208,13 @@ internal fun projectBoardUiState(
         showPageJumpAnnouncement = showPageJumpAnnouncement,
         isLassoActive = isLassoActive,
         selectedElementIds = selectedElementIds,
+        activeShapeKind = activeShapeKind,
+        shapeFilled = shapeFilled,
+        isTextToolActive = isTextToolActive,
+        pendingTextInsertBounds = pendingTextInsertBounds,
+        editingTextElementId = editingTextElementId,
+        editingImageAltElementId = editingImageAltElementId,
+        hasPendingImageInsert = hasPendingImageInsert,
     )
 }
 

@@ -29,6 +29,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.tryPerformAccessibilityChecks
@@ -96,26 +97,28 @@ class BoardScreenZoomUiTest {
             fitPage.fetchSemanticsNode().config[SemanticsProperties.LiveRegion],
         )
         listOf(zoomOut, fitPage, zoomIn).forEach { node ->
-            val bounds = node.getBoundsInRoot()
+            val bounds = node.performScrollTo().getBoundsInRoot()
             assertTrue((bounds.right - bounds.left).value >= ZOOM_MIN_TOUCH_TARGET_DP)
             assertTrue((bounds.bottom - bounds.top).value >= ZOOM_MIN_TOUCH_TARGET_DP)
         }
 
-        zoomIn.performClick()
+        zoomIn.performScrollTo().performClick()
         assertEquals(1, zoomInCalls)
 
         viewport = Viewport.FIT.zoomAroundCenter(2.5)
         composeTestRule.waitForIdle()
-        zoomOut.assertIsEnabled()
-        fitPage.assertIsEnabled()
-        zoomIn.assertIsEnabled()
-        composeTestRule.onNodeWithText(res.getString(R.string.board_zoom_percent, 250)).assertIsDisplayed()
+        zoomOut.performScrollTo().assertIsEnabled()
+        fitPage.performScrollTo().assertIsEnabled()
+        zoomIn.performScrollTo().assertIsEnabled()
+        composeTestRule.onNodeWithText(res.getString(R.string.board_zoom_percent, 250))
+            .performScrollTo()
+            .assertIsDisplayed()
         assertEquals(
             res.getString(R.string.board_zoom_state, 250),
             fitPage.fetchSemanticsNode().config[SemanticsProperties.StateDescription],
         )
-        zoomOut.performClick()
-        fitPage.performClick()
+        zoomOut.performScrollTo().performClick()
+        fitPage.performScrollTo().performClick()
         assertEquals(1, zoomOutCalls)
         assertEquals(1, fitCalls)
 

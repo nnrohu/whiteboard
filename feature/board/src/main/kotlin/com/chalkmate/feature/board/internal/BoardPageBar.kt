@@ -60,6 +60,7 @@ internal fun BoardPageBar(
     onPageBackgroundSelected: (PageBackground) -> Unit = {},
     onJumpToPage: (PageId) -> Unit = {},
     onSetPageTitle: (PageId, String?) -> Unit = { _, _ -> },
+    onReorderPage: (PageId, Int) -> Unit = { _, _ -> },
     onPresentClick: () -> Unit = {},
     onShareClick: () -> Unit = {},
     onSettingsClick: () -> Unit = {},
@@ -110,6 +111,8 @@ internal fun BoardPageBar(
             currentPageId = uiState.activePageId,
             onSelectPage = onJumpToPage,
             onEditTitle = { pageId -> editingTitlePageId = pageId },
+            canReorderPages = uiState.canReorderPages,
+            onReorderPage = onReorderPage,
             onDismiss = { showPageListSheet = false },
         )
     }

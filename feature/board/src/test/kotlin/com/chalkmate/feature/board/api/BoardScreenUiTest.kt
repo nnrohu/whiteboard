@@ -185,7 +185,7 @@ class BoardScreenUiTest {
             R.string.board_palette_button_description,
             res.getString(R.string.board_color_ink_default_light),
         )
-        composeTestRule.onNodeWithContentDescription(overflowDesc).performClick()
+        composeTestRule.onNodeWithContentDescription(overflowDesc).performScrollTo().performClick()
         composeTestRule.onNode(isPopup()).assertIsDisplayed()
         composeTestRule.onNodeWithContentDescription(res.getString(R.string.board_color_ink_blue)).performClick()
         composeTestRule.waitForIdle()
@@ -196,7 +196,7 @@ class BoardScreenUiTest {
             R.string.board_palette_button_description,
             res.getString(R.string.board_color_ink_blue),
         )
-        composeTestRule.onNodeWithContentDescription(updatedDesc).assertIsDisplayed()
+        composeTestRule.onNodeWithContentDescription(updatedDesc).performScrollTo().assertIsDisplayed()
     }
 
     @Test
@@ -272,7 +272,7 @@ class BoardScreenUiTest {
             R.string.board_palette_button_description,
             res.getString(R.string.board_color_ink_default_light),
         )
-        composeTestRule.onNodeWithContentDescription(defaultDesc).assertIsDisplayed()
+        composeTestRule.onNodeWithContentDescription(defaultDesc).performScrollTo().assertIsDisplayed()
 
         tool = DrawingTool.HIGHLIGHTER
         composeTestRule.waitForIdle()
@@ -280,7 +280,7 @@ class BoardScreenUiTest {
             R.string.board_palette_button_description,
             res.getString(R.string.board_color_highlight_yellow),
         )
-        composeTestRule.onNodeWithContentDescription(yellowDesc).assertIsDisplayed()
+        composeTestRule.onNodeWithContentDescription(yellowDesc).performScrollTo().assertIsDisplayed()
         assertFalse(
             BoardLayoutSpec.resolveLayoutConfiguration(540.dp, 400.dp, 0.dp, 0.dp).inlinePalette,
         )
@@ -511,9 +511,14 @@ class BoardScreenUiTest {
             R.string.board_palette_button_description,
             res.getString(R.string.board_color_ink_default_light),
         )
-        val paletteBounds = composeTestRule.onNodeWithContentDescription(paletteDesc).getBoundsInRoot()
+        val paletteNode = composeTestRule.onNodeWithContentDescription(paletteDesc).performScrollTo()
+        val paletteBounds = paletteNode.assertIsDisplayed().getBoundsInRoot()
+        val scrolledSwitchBounds = switchNode.getBoundsInRoot()
         assertTrue(switchBounds.left >= eraserBounds.right, "Stylus only sits after tools in compact bar")
-        assertTrue(paletteBounds.left >= switchBounds.right, "Stylus only sits before colour button in compact bar")
+        assertTrue(
+            paletteBounds.left >= scrolledSwitchBounds.right,
+            "Stylus only sits before colour button in compact bar",
+        )
     }
 
     @Test

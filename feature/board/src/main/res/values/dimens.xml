@@ -17,5 +17,8 @@
     <dimen name="board_vertical_page_bar_max_width">112dp</dimen>
     <dimen name="board_popup_elevation">6dp</dimen>
     <dimen name="board_background_menu_min_width">180dp</dimen>
+    <dimen name="board_shape_menu_min_width">188dp</dimen>
     <dimen name="board_page_list_item_spacing">12dp</dimen>
+    <dimen name="board_dialog_section_spacing">12dp</dimen>
+    <dimen name="board_dialog_item_spacing">8dp</dimen>
 </resources>

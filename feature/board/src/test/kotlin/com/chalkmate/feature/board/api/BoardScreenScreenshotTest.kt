@@ -2,12 +2,21 @@ package com.chalkmate.feature.board.api
 
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.chalkmate.core.designsystem.ChalkmateTheme
+import com.chalkmate.core.model.Bounds
+import com.chalkmate.core.model.ColorToken
+import com.chalkmate.core.model.Element
+import com.chalkmate.core.model.ElementId
+import com.chalkmate.core.model.TextFont
+import com.chalkmate.core.model.TextStyle
 import com.chalkmate.core.model.Viewport
 import com.chalkmate.core.testing.api.ViewportFixtures
 import com.chalkmate.feature.board.R
@@ -208,6 +217,146 @@ class BoardScreenScreenshotTest {
         name = "board_page_title_dialog_dark",
         darkTheme = true,
     )
+
+    @Config(qualifiers = "w1280dp-h800dp-land-xhdpi")
+    @Test
+    fun `shape picker light`() = captureShapePicker(name = "board_shape_picker_light", darkTheme = false)
+
+    @Config(qualifiers = "w1280dp-h800dp-land-xhdpi")
+    @Test
+    fun `shape picker dark`() = captureShapePicker(name = "board_shape_picker_dark", darkTheme = true)
+
+    @Config(qualifiers = "w360dp-h800dp-port-xhdpi")
+    @Test
+    fun `text dialog light`() = captureTextDialog(name = "board_text_dialog_light", darkTheme = false)
+
+    @Config(qualifiers = "w360dp-h800dp-port-xhdpi")
+    @Test
+    fun `text dialog dark`() = captureTextDialog(name = "board_text_dialog_dark", darkTheme = true)
+
+    @Config(qualifiers = "w360dp-h800dp-port-xhdpi")
+    @Test
+    fun `image alt dialog light`() = captureImageAltDialog(name = "board_image_alt_dialog_light", darkTheme = false)
+
+    @Config(qualifiers = "w360dp-h800dp-port-xhdpi")
+    @Test
+    fun `image alt dialog dark`() = captureImageAltDialog(name = "board_image_alt_dialog_dark", darkTheme = true)
+
+    @Config(qualifiers = "w1280dp-h800dp-land-xhdpi")
+    @Test
+    fun `lasso edit selection bar light`() = captureLassoEditSelectionBar(
+        name = "board_lasso_edit_selection_bar_light",
+        darkTheme = false,
+    )
+
+    @Config(qualifiers = "w1280dp-h800dp-land-xhdpi")
+    @Test
+    fun `lasso edit selection bar dark`() = captureLassoEditSelectionBar(
+        name = "board_lasso_edit_selection_bar_dark",
+        darkTheme = true,
+    )
+
+    private fun captureShapePicker(name: String, darkTheme: Boolean) {
+        composeTestRule.setContent {
+            ChalkmateTheme(darkTheme = darkTheme) {
+                BoardScreen(uiState = BoardScreenTestFixtures.sampleUiState()) { slotState ->
+                    TestStrokeCanvasStandIn(slotState)
+                }
+            }
+        }
+        val res = composeTestRule.activity.resources
+        composeTestRule.onNodeWithContentDescription(res.getString(R.string.board_tool_shapes)).performClick()
+        composeTestRule.waitForIdle()
+        captureScreenRoboImage(file = File(roborazziSystemPropertyOutputDirectory(), "$name.png"))
+    }
+
+    private fun captureTextDialog(name: String, darkTheme: Boolean) {
+        val base = BoardScreenTestFixtures.sampleUiState().copy(isTextToolActive = true)
+        val openState = base.copy(pendingTextInsertBounds = Bounds(100.0, 100.0, 420.0, 120.0))
+        captureFocusedDialog(
+            name = name,
+            darkTheme = darkTheme,
+            closedState = base,
+            openState = openState,
+            triggerDescRes = R.string.board_tool_text,
+            titleDescRes = R.string.board_text_dialog_add_title,
+        )
+    }
+
+    private fun captureImageAltDialog(name: String, darkTheme: Boolean) {
+        val base = BoardScreenTestFixtures.sampleUiState()
+        val openState = base.copy(hasPendingImageInsert = true)
+        captureFocusedDialog(
+            name = name,
+            darkTheme = darkTheme,
+            closedState = base,
+            openState = openState,
+            triggerDescRes = R.string.board_action_insert_image,
+            titleDescRes = R.string.board_image_alt_dialog_add_title,
+        )
+    }
+
+    @Suppress("LongParameterList")
+    private fun captureFocusedDialog(
+        name: String,
+        darkTheme: Boolean,
+        closedState: BoardUiState,
+        openState: BoardUiState,
+        triggerDescRes: Int,
+        titleDescRes: Int,
+    ) {
+        var open by mutableStateOf(false)
+        composeTestRule.setContent {
+            ChalkmateTheme(darkTheme = darkTheme) {
+                BoardScreen(
+                    uiState = if (open) openState else closedState,
+                    onSelectTextTool = { open = true },
+                    onInsertImageClick = { open = true },
+                ) { slotState ->
+                    TestStrokeCanvasStandIn(slotState)
+                }
+            }
+        }
+        composeTestRule.waitForIdle()
+        val res = composeTestRule.activity.resources
+        try {
+            composeTestRule.mainClock.autoAdvance = false
+            composeTestRule.onNodeWithContentDescription(res.getString(triggerDescRes)).performClick()
+            repeat(DIALOG_FRAME_ADVANCES) {
+                composeTestRule.mainClock.advanceTimeByFrame()
+                Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+            }
+            composeTestRule.onNodeWithText(res.getString(titleDescRes)).assertIsDisplayed()
+            captureScreenRoboImage(file = File(roborazziSystemPropertyOutputDirectory(), "$name.png"))
+        } finally {
+            composeTestRule.mainClock.autoAdvance = true
+        }
+    }
+
+    private fun captureLassoEditSelectionBar(name: String, darkTheme: Boolean) {
+        val textElement = Element.Text(
+            id = ElementId("e_shotTxt"),
+            bounds = Bounds(120.0, 140.0, 320.0, 100.0),
+            text = "Title",
+            style = TextStyle(TextFont.PRINT, ColorToken("ink.default"), size = 36.0),
+        )
+        val base = BoardScreenTestFixtures.sampleUiState(isLassoActive = true)
+        val pages = base.pages.mapIndexed { idx, page ->
+            if (idx == base.currentPageIndex) page.copy(elements = page.elements + textElement) else page
+        }
+        val state = base.copy(
+            pages = pages,
+            currentPage = pages[base.currentPageIndex],
+            selectedElementIds = listOf(textElement.id),
+        )
+        composeTestRule.setContent {
+            ChalkmateTheme(darkTheme = darkTheme) {
+                BoardScreen(uiState = state) { slotState -> TestStrokeCanvasStandIn(slotState) }
+            }
+        }
+        composeTestRule.waitForIdle()
+        captureScreenRoboImage(file = File(roborazziSystemPropertyOutputDirectory(), "$name.png"))
+    }
 
     private fun captureLassoSelectionBar(name: String, darkTheme: Boolean) {
         val base = BoardScreenTestFixtures.sampleUiState(isLassoActive = true)

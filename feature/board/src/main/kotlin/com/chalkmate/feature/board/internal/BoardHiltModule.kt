@@ -1,7 +1,9 @@
 package com.chalkmate.feature.board.internal
 
 import com.chalkmate.core.domain.api.AddPageUseCase
+import com.chalkmate.core.domain.api.AddShapeUseCase
 import com.chalkmate.core.domain.api.AddStrokeUseCase
+import com.chalkmate.core.domain.api.AddTextUseCase
 import com.chalkmate.core.domain.api.BoardReader
 import com.chalkmate.core.domain.api.DeleteElementsUseCase
 import com.chalkmate.core.domain.api.DeletePageUseCase
@@ -9,6 +11,8 @@ import com.chalkmate.core.domain.api.DispatcherProvider
 import com.chalkmate.core.domain.api.DuplicateElementsUseCase
 import com.chalkmate.core.domain.api.EraseStrokesUseCase
 import com.chalkmate.core.domain.api.IdGenerator
+import com.chalkmate.core.domain.api.InsertImageUseCase
+import com.chalkmate.core.domain.api.LocalImageAssetStore
 import com.chalkmate.core.domain.api.MoveElementsUseCase
 import com.chalkmate.core.domain.api.ObserveBoardHistoryUseCase
 import com.chalkmate.core.domain.api.OpLogReader
@@ -18,11 +22,15 @@ import com.chalkmate.core.domain.api.PageDeleter
 import com.chalkmate.core.domain.api.PageOpReader
 import com.chalkmate.core.domain.api.PageRevisionReader
 import com.chalkmate.core.domain.api.RedoUseCase
+import com.chalkmate.core.domain.api.ReorderPagesUseCase
+import com.chalkmate.core.domain.api.ResizeElementsUseCase
 import com.chalkmate.core.domain.api.SessionSettingsRepository
 import com.chalkmate.core.domain.api.SetPageBackgroundUseCase
 import com.chalkmate.core.domain.api.SetPageTitleUseCase
 import com.chalkmate.core.domain.api.TeacherIdProvider
 import com.chalkmate.core.domain.api.UndoUseCase
+import com.chalkmate.core.domain.api.UpdateImageAltUseCase
+import com.chalkmate.core.domain.api.UpdateTextUseCase
 import com.chalkmate.core.model.BoardId
 import com.chalkmate.core.model.CanvasOp
 import com.chalkmate.core.model.ElementId
@@ -56,6 +64,13 @@ internal class BoardViewModelDependencies(
     val moveElements: MoveElementsUseCase,
     val duplicateElements: DuplicateElementsUseCase,
     val deleteElements: DeleteElementsUseCase,
+    val addShape: AddShapeUseCase,
+    val addText: AddTextUseCase,
+    val updateText: UpdateTextUseCase,
+    val insertImage: InsertImageUseCase?,
+    val updateImageAlt: UpdateImageAltUseCase,
+    val resizeElements: ResizeElementsUseCase,
+    val reorderPages: ReorderPagesUseCase,
     val pageRevisionReader: PageRevisionReader,
     val pageOpReader: PageOpReader,
     val undo: UndoUseCase,
@@ -77,6 +92,9 @@ internal abstract class BoardHiltModule {
     @BindsOptionalOf
     abstract fun bindOptionalPageOpReader(): PageOpReader
 
+    @BindsOptionalOf
+    abstract fun bindOptionalLocalImageAssetStore(): LocalImageAssetStore
+
     companion object {
         @Suppress("LongParameterList") // Hilt factory method assembling domain use cases from bound interfaces.
         @Provides
@@ -90,10 +108,14 @@ internal abstract class BoardHiltModule {
             optionalDispatchers: Optional<DispatcherProvider>,
             optionalIdGenerator: Optional<IdGenerator>,
             optionalPageOpReader: Optional<PageOpReader>,
+            optionalLocalImageAssetStore: Optional<LocalImageAssetStore>,
         ): BoardViewModelDependencies {
             val dispatchers = optionalDispatchers.orElse(DefaultBoardDispatchers)
             val ids = optionalIdGenerator.orElseGet { DefaultBoardIdGenerator }
             val pageOpReader = optionalPageOpReader.orElse(NoOpPageOpReader)
+            val insertImage = optionalLocalImageAssetStore.map { store ->
+                InsertImageUseCase(boardReader, opLogWriter, store, teacherIdProvider, ids)
+            }.orElse(null)
             return BoardViewModelDependencies(
                 openOrCreateBoard = OpenOrCreateBoardUseCase(boardReader, opLogWriter, ids),
                 addStroke = AddStrokeUseCase(opLogWriter, teacherIdProvider, ids),
@@ -105,6 +127,13 @@ internal abstract class BoardHiltModule {
                 moveElements = MoveElementsUseCase(boardReader, opLogWriter, teacherIdProvider, ids),
                 duplicateElements = DuplicateElementsUseCase(boardReader, opLogWriter, teacherIdProvider, ids),
                 deleteElements = DeleteElementsUseCase(boardReader, opLogWriter, teacherIdProvider, ids),
+                addShape = AddShapeUseCase(boardReader, opLogWriter, teacherIdProvider, ids),
+                addText = AddTextUseCase(boardReader, opLogWriter, teacherIdProvider, ids),
+                updateText = UpdateTextUseCase(boardReader, opLogWriter, teacherIdProvider, ids),
+                insertImage = insertImage,
+                updateImageAlt = UpdateImageAltUseCase(boardReader, opLogWriter, teacherIdProvider, ids),
+                resizeElements = ResizeElementsUseCase(boardReader, opLogWriter, teacherIdProvider, ids),
+                reorderPages = ReorderPagesUseCase(boardReader, opLogWriter, teacherIdProvider, ids),
                 pageRevisionReader = pageRevisionReader,
                 pageOpReader = pageOpReader,
                 undo = UndoUseCase(opLogReader, opLogWriter, ids, dispatchers),

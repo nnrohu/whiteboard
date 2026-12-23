@@ -31,6 +31,7 @@ import com.chalkmate.feature.board.R
 
 private const val DISABLED_ACTION_ALPHA = 0.38f
 
+@Suppress("LongParameterList")
 @Composable
 internal fun LassoSelectionBar(
     selectedCount: Int,
@@ -39,56 +40,81 @@ internal fun LassoSelectionBar(
     onDelete: () -> Unit,
     onClear: () -> Unit,
     modifier: Modifier = Modifier,
+    showEdit: Boolean = false,
+    onEdit: () -> Unit = {},
 ) {
-    val onSurface = MaterialTheme.colorScheme.onSurface
-    val disabledTint = onSurface.copy(alpha = DISABLED_ACTION_ALPHA)
     Surface(
         modifier = modifier,
         color = ChalkmateTheme.colors.board.toolbarSurface,
-        contentColor = onSurface,
+        contentColor = MaterialTheme.colorScheme.onSurface,
         shape = RoundedCornerShape(ChalkmateDimensions.PresentHudCornerRadius),
         shadowElevation = ChalkmateDimensions.AnnouncementElevation,
         border = BorderStroke(ChalkmateDimensions.ToggleBorderStroke, MaterialTheme.colorScheme.outlineVariant),
     ) {
-        Row(
+        LassoSelectionRow(selectedCount, enabled, showEdit, onEdit, onDuplicate, onDelete, onClear)
+    }
+}
+
+@Suppress("LongParameterList")
+@Composable
+private fun LassoSelectionRow(
+    selectedCount: Int,
+    enabled: Boolean,
+    showEdit: Boolean,
+    onEdit: () -> Unit,
+    onDuplicate: () -> Unit,
+    onDelete: () -> Unit,
+    onClear: () -> Unit,
+) {
+    val onSurface = MaterialTheme.colorScheme.onSurface
+    val disabledTint = onSurface.copy(alpha = DISABLED_ACTION_ALPHA)
+    Row(
+        modifier = Modifier
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = ChalkmateDimensions.BarPadding),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(ChalkmateDimensions.BarItemSpacing),
+    ) {
+        Text(
+            text = pluralStringResource(R.plurals.board_lasso_selection_count, selectedCount, selectedCount),
+            style = MaterialTheme.typography.labelLarge,
+            color = onSurface,
+            maxLines = 1,
             modifier = Modifier
-                .horizontalScroll(rememberScrollState())
-                .padding(horizontal = ChalkmateDimensions.BarPadding),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(ChalkmateDimensions.BarItemSpacing),
-        ) {
-            Text(
-                text = pluralStringResource(R.plurals.board_lasso_selection_count, selectedCount, selectedCount),
-                style = MaterialTheme.typography.labelLarge,
-                color = onSurface,
-                maxLines = 1,
-                modifier = Modifier
-                    .padding(start = ChalkmateDimensions.AnnouncementHorizontalPadding)
-                    .padding(end = ChalkmateDimensions.BarItemSpacing)
-                    .semantics { liveRegion = LiveRegionMode.Polite },
-            )
+                .padding(start = ChalkmateDimensions.AnnouncementHorizontalPadding)
+                .padding(end = ChalkmateDimensions.BarItemSpacing)
+                .semantics { liveRegion = LiveRegionMode.Polite },
+        )
+        if (showEdit) {
             LassoActionButton(
-                icon = ChalkmateIcons.Duplicate,
-                contentDescription = stringResource(R.string.board_lasso_duplicate),
+                icon = ChalkmateIcons.Edit,
+                contentDescription = stringResource(R.string.board_lasso_edit),
                 enabled = enabled,
                 tint = if (enabled) onSurface else disabledTint,
-                onClick = onDuplicate,
-            )
-            LassoActionButton(
-                icon = ChalkmateIcons.DeletePage,
-                contentDescription = stringResource(R.string.board_lasso_delete),
-                enabled = enabled,
-                tint = if (enabled) MaterialTheme.colorScheme.error else disabledTint,
-                onClick = onDelete,
-            )
-            LassoActionButton(
-                icon = ChalkmateIcons.Close,
-                contentDescription = stringResource(R.string.board_lasso_clear),
-                enabled = true,
-                tint = onSurface,
-                onClick = onClear,
+                onClick = onEdit,
             )
         }
+        LassoActionButton(
+            icon = ChalkmateIcons.Duplicate,
+            contentDescription = stringResource(R.string.board_lasso_duplicate),
+            enabled = enabled,
+            tint = if (enabled) onSurface else disabledTint,
+            onClick = onDuplicate,
+        )
+        LassoActionButton(
+            icon = ChalkmateIcons.DeletePage,
+            contentDescription = stringResource(R.string.board_lasso_delete),
+            enabled = enabled,
+            tint = if (enabled) MaterialTheme.colorScheme.error else disabledTint,
+            onClick = onDelete,
+        )
+        LassoActionButton(
+            icon = ChalkmateIcons.Close,
+            contentDescription = stringResource(R.string.board_lasso_clear),
+            enabled = true,
+            tint = onSurface,
+            onClick = onClear,
+        )
     }
 }
 

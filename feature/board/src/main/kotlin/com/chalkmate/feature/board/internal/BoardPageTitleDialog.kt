@@ -49,6 +49,46 @@ internal fun EditPageTitleIconButton(pageNumber: Int, tint: Color, onClick: () -
     }
 }
 
+private const val REORDER_DISABLED_ALPHA = 0.38f
+
+@Suppress("LongParameterList")
+@Composable
+internal fun PageReorderButtons(
+    pageNumber: Int,
+    canMoveUp: Boolean,
+    canMoveDown: Boolean,
+    tint: Color,
+    onMoveUp: () -> Unit,
+    onMoveDown: () -> Unit,
+) {
+    val targetMin = ChalkmateDimensions.TouchTargetMin
+    val disabledTint = tint.copy(alpha = REORDER_DISABLED_ALPHA)
+    IconButton(
+        onClick = onMoveUp,
+        enabled = canMoveUp,
+        modifier = Modifier.sizeIn(minWidth = targetMin, minHeight = targetMin),
+    ) {
+        Icon(
+            imageVector = ChalkmateIcons.MoveUp,
+            contentDescription = stringResource(R.string.board_page_move_up_description, pageNumber),
+            tint = if (canMoveUp) tint else disabledTint,
+            modifier = Modifier.size(ChalkmateDimensions.IconSize),
+        )
+    }
+    IconButton(
+        onClick = onMoveDown,
+        enabled = canMoveDown,
+        modifier = Modifier.sizeIn(minWidth = targetMin, minHeight = targetMin),
+    ) {
+        Icon(
+            imageVector = ChalkmateIcons.MoveDown,
+            contentDescription = stringResource(R.string.board_page_move_down_description, pageNumber),
+            tint = if (canMoveDown) tint else disabledTint,
+            modifier = Modifier.size(ChalkmateDimensions.IconSize),
+        )
+    }
+}
+
 @Composable
 internal fun EditPageTitleDialog(
     pageId: PageId,
