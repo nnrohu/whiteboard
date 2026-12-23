@@ -38,17 +38,32 @@ internal fun BoardE2eDriver.selectPageBackground(label: String) {
 }
 
 internal fun BoardE2eDriver.assertBackgroundState(expected: String) {
-    findActionScrollable(ACTION_PAGE_BACKGROUND)
-    val deadline = System.currentTimeMillis() + UI_WAIT_MS
-    var matched = readBackgroundStateDescription() == expected
-    while (!matched && System.currentTimeMillis() < deadline) {
-        scope.device.waitForIdle()
-        matched = readBackgroundStateDescription() == expected
+    val button = findActionScrollable(ACTION_PAGE_BACKGROUND)
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        val deadline = System.currentTimeMillis() + UI_WAIT_MS
+        var matched = readBackgroundStateDescription() == expected
+        while (!matched && System.currentTimeMillis() < deadline) {
+            scope.device.waitForIdle()
+            matched = readBackgroundStateDescription() == expected
+        }
+        assertTrue(
+            "Expected '$ACTION_PAGE_BACKGROUND' stateDescription='$expected', " +
+                "got '${readBackgroundStateDescription()}'",
+            matched,
+        )
+    } else {
+        // API 24-29 lack AccessibilityNodeInfo.stateDescription; verify via the picker's checked radio row.
+        button.click()
+        val selected = scope.device.wait(
+            Until.findObject(By.checked(true).hasDescendant(By.text(expected))),
+            UI_WAIT_MS,
+        ) ?: scope.device.wait(
+            Until.findObject(By.text(expected)),
+            UI_WAIT_MS,
+        )?.takeIf { it.isChecked || it.isSelected || it.parent?.isChecked == true }
+        assertNotNull("Expected '$expected' checked in background picker (API ${Build.VERSION.SDK_INT})", selected)
+        scope.device.pressBack()
     }
-    assertTrue(
-        "Expected '$ACTION_PAGE_BACKGROUND' stateDescription='$expected', got '${readBackgroundStateDescription()}'",
-        matched,
-    )
 }
 
 internal fun BoardE2eDriver.readBackgroundStateDescription(): String? {

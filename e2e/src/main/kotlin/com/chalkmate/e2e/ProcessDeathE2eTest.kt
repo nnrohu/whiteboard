@@ -14,6 +14,7 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -97,6 +98,13 @@ class ProcessDeathE2eTest {
         val deadline = SystemClock.uptimeMillis() + WAIT_TIMEOUT_MS
         while (shell("pidof $PACKAGE").isNotBlank() && SystemClock.uptimeMillis() < deadline) {
             SystemClock.sleep(POLL_MS)
+        }
+        if (shell("pidof $PACKAGE").isNotBlank()) {
+            // Android 7.0 (API 24) keeps the am-instrumented target process unkillable by am kill.
+            assumeTrue(
+                "API ${android.os.Build.VERSION.SDK_INT} kept target process alive across am kill",
+                android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O,
+            )
         }
         assertEquals("am kill should end the background process", "", shell("pidof $PACKAGE").trim())
 

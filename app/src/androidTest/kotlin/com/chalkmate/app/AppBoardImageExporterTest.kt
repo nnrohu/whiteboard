@@ -39,6 +39,7 @@ import org.junit.After
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.io.DataInputStream
 import java.io.File
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
@@ -91,7 +92,9 @@ class AppBoardImageExporterTest {
         val outputFile = File(exportsDir, exported.displayName)
         assertTrue(outputFile.isFile)
         assertEquals(exported.sizeBytes, outputFile.length())
-        assertContentEquals(PNG_SIGNATURE, outputFile.inputStream().use { it.readNBytes(PNG_SIGNATURE.size) })
+        val header = ByteArray(PNG_SIGNATURE.size)
+        DataInputStream(outputFile.inputStream()).use { it.readFully(header) }
+        assertContentEquals(PNG_SIGNATURE, header)
 
         val bitmap = assertNotNull(BitmapFactory.decodeFile(outputFile.absolutePath))
         try {

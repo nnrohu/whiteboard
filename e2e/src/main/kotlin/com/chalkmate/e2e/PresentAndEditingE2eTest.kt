@@ -39,8 +39,8 @@ class PresentAndEditingE2eTest {
         val laserBtn = findActionScrollable(ACTION_LASER)
         laserBtn.click()
         assertTrue(
-            "Expected laser pointer state 'On'",
-            waitForActionState(ACTION_LASER, LASER_ON),
+            "Expected laser pointer enabled",
+            waitForLaserEnabled(ACTION_LASER, LASER_ON),
         )
         val bounds = scope.device.displayWidth to scope.device.displayHeight
         scope.device.swipe(
@@ -142,11 +142,16 @@ class PresentAndEditingE2eTest {
         assertTrue("Lasso swipe rejected on $b", scope.device.swipe(flat, LASSO_SEGMENT_STEPS))
     }
 
-    private fun BoardE2eDriver.waitForActionState(label: String, expected: String): Boolean {
+    private fun BoardE2eDriver.waitForLaserEnabled(label: String, expectedState: String): Boolean {
         val deadline = System.currentTimeMillis() + UI_WAIT_MS
         while (System.currentTimeMillis() < deadline) {
-            val state = readNodeState(scope.uiAutomation.rootInActiveWindow, label)
-            if (state == expected) return true
+            val matched = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                readNodeState(scope.uiAutomation.rootInActiveWindow, label) == expectedState
+            } else {
+                // API 24-29 lack AccessibilityNodeInfo.stateDescription; IconToggleButton exposes isChecked.
+                findActionScrollable(label).isChecked
+            }
+            if (matched) return true
             scope.device.waitForIdle()
         }
         return false
