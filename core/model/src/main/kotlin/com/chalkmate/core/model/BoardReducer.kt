@@ -46,6 +46,13 @@ object BoardReducer {
                     activePageMeta[op.pageId] = op.background to current.second
                 }
 
+                is CanvasOp.SetPageTitle -> {
+                    val current = requireNotNull(activePageMeta[op.pageId]) {
+                        "Page ${op.pageId.value} does not exist on board ${boardId.value}"
+                    }
+                    activePageMeta[op.pageId] = current.first to op.title
+                }
+
                 is CanvasOp.SetBoardTitle -> title = op.title
             }
             seenOpIds.add(op.opId)

@@ -23,7 +23,7 @@ import kotlin.time.Instant
 class CanvasOpFixturesTest {
     private companion object {
         /** canvas-ops versions core:model reads. Add a version in the PR that teaches the model to read it. */
-        val MODEL_SCHEMA_VERSIONS: Set<String> = setOf("1.0", "1.1", "1.2", "1.3")
+        val MODEL_SCHEMA_VERSIONS: Set<String> = setOf("1.0", "1.1", "1.2", "1.3", "1.4")
     }
 
     private val repoRoot: File = generateSequence(File("").absoluteFile) { it.parentFile }

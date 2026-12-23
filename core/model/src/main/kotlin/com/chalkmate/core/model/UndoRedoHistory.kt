@@ -369,6 +369,7 @@ private class GroupStager(
                 is CanvasOp.RemoveElement -> stageRemoveElement(op)
                 is CanvasOp.UpdateElement -> stageUpdateElement(op)
                 is CanvasOp.SetPageBackground -> stageSetPageBackground(op)
+                is CanvasOp.SetPageTitle -> stageSetPageTitle(op)
                 is CanvasOp.SetBoardTitle -> error("Board-level op ${op.opId.value} cannot enter page group staging")
             }
             if (computeInverses) inverses.add(requireNotNull(inverse))
@@ -444,6 +445,15 @@ private class GroupStager(
         }
         val inverse = if (computeInverses) InverseSpec.SetPageBackground(op.pageId, current.background) else null
         pageSpec = current.copy(background = op.background)
+        return inverse
+    }
+
+    private fun stageSetPageTitle(op: CanvasOp.SetPageTitle): InverseSpec? {
+        val current = requireNotNull(pageSpec) {
+            "Page ${op.pageId.value} does not exist on board ${boardSession.boardId.value}"
+        }
+        val inverse = if (computeInverses) InverseSpec.SetPageTitle(op.pageId, current.title) else null
+        pageSpec = current.copy(title = op.title)
         return inverse
     }
 
