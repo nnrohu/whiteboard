@@ -20,7 +20,7 @@ Types other modules may use live in `com.chalkmate.core.domain.api`. Everything 
 | `TeacherIdProvider` | Supplies the persistent local teacher `UserId` (`u_<ulid>`) for teacher-authored ops |
 | `SessionSettingsRepository`, `SessionSettings`, `DrawingTool`, `ThemeMode` | Reactive persistence and transition rules for active board/page, `lastPageByBoard`, `startOnHome`, `lastPageFor`, `withStartOnHome`, `withoutBoard`, tool, per-tool colour tokens, `stylusOnly`, `themeMode`, and `defaultPageBackground` (`SO1`, `BH3`, `N1`, `Q3`, `Q6`) |
 | `BoardTitleFormatter` | Formats locale-aware creation-time default board titles (`BH2`) |
-| `IdGenerator` | Generates schema-valid typed IDs (`OpId`, `BoardId`, `PageId`, `ElementId`, `GroupId`, `UserId`, `RunId`) |
+| `IdGenerator` | Generates schema-valid typed IDs (`OpId`, `BoardId`, `PageId`, `ElementId`, `GroupId`, `AssetId`, `UserId`, `RunId`) |
 | `DispatcherProvider` | Injectable `main`, `io`, and `default` `CoroutineDispatcher` contract (`ARCH-002` pure Kotlin) |
 | `OpenOrCreateBoardUseCase` | Opens the requested board ID, or creates a new distinct board when `null` |
 | `CreateBoardUseCase`, `RenameBoardUseCase`, `DeleteBoardUseCase`, `ObserveBoardSummariesUseCase` | Board management use cases (`BH1`–`BH6`, ADR 0009): atomic `create_page` + `set_board_title`, trimmed 80-code-point rename (no-op if unchanged), guarded whole-board delete, and newest-first summary stream |
@@ -35,7 +35,8 @@ Types other modules may use live in `com.chalkmate.core.domain.api`. Everything 
 | `SetPageBackgroundUseCase` | Appends teacher-authored `set_page_background` (`1.3`, ADR 0011), suppressing no-op changes |
 | `MIME_TYPE_PNG`, `ExportedImage`, `BoardImageExporter`, `ExportPageImageUseCase` | Pure-Kotlin descriptor, port, and use case for exporting a single page as an offline light-paper PNG (`PNG1`–`PNG2`) |
 | `SetPageTitleUseCase` | Trims/validates and appends teacher-authored `set_page_title` (`1.4`, ADR 0012), mapping blank to `null` and suppressing no-op changes |
-| `MoveElementsUseCase`, `DuplicateElementsUseCase`, `DeleteElementsUseCase` | Atomic lasso editing use cases emitting `1.0` single or `1.1` grouped `update_element`, `add_element`, and `remove_element` ops (`LS2`–`LS4`) |
+| `MoveElementsUseCase`, `DuplicateElementsUseCase`, `DeleteElementsUseCase`, `ResizeElementsUseCase` | Atomic lasso editing use cases across strokes, shapes, text and images emitting `1.0` single or `1.1` grouped `update_element`, `add_element`, and `remove_element` ops (`LS2`–`LS6`) |
+| `LocalImageAssetStore`, `AddShapeUseCase`, `AddTextUseCase`, `UpdateTextUseCase`, `InsertImageUseCase`, `UpdateImageAltUseCase`, `ReorderPagesUseCase` | Pure-Kotlin local PNG asset store contract and Sprint 7 use cases for shapes (`EL1`), text (`EL2`), images with required `alt` (`EL3`), and undoable page reordering (`1.5`, ADR 0013, `RO1`–`RO2`) |
 | `ObserveThemeModeUseCase`, `UpdateThemeModeUseCase`, `UpdateDefaultPageBackgroundUseCase`, `UpdateStylusOnlyUseCase` | Single-action use cases updating persisted Settings preferences (`Q3`, `Q6`) |
 
 ## Allowed dependencies

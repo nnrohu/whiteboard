@@ -1,5 +1,6 @@
 package com.chalkmate.core.domain.api
 
+import com.chalkmate.core.model.AssetId
 import com.chalkmate.core.model.BoardId
 import com.chalkmate.core.model.ElementId
 import com.chalkmate.core.model.GroupId
@@ -47,6 +48,9 @@ interface IdGenerator {
 
     /** Returns a new [ElementId] (`e_<ulid>`). */
     fun nextElementId(): ElementId
+
+    /** Returns a new [AssetId] (`a_<ulid>`) for app-private local image storage (`EL3`). */
+    fun nextAssetId(): AssetId = AssetId("a_${nextOpId().value}")
 
     /** Returns a new local teacher [UserId] (`u_<ulid>`). */
     fun nextUserId(): UserId
