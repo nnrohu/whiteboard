@@ -61,8 +61,20 @@ Device state: unlocked, `100%` battery, `37.3 °C` start / `37.7 °C` end. All r
 
 All cached cold-start medians remain well under `1,000 ms` and faster than Sprint 4 baselines (`520 ms`, `379 ms`, `535 ms`, `1,118 ms`) despite running ~`4 °C` warmer than Sprint 5.
 
+## `S6-12`: PO-authorized emulator matrix (`S4-17` / `S5-12` carry-over)
+
+Ran sequentially one emulator at a time on `c52dcc9` (with every emulator shut down cleanly after its run; zero emulators left running).
+
+| Emulator | API | `:app` | `:core:ink` | `:e2e` | Notes |
+| --- | ---: | ---: | ---: | ---: | --- |
+| `Pixel_Tablet` | 36 | **9/9** | **42/42** | **22/22** | 100% green (`:core:ink` run on `6982404`, identical `core:ink`) |
+| `Pixel_10` | 37 | **9/9** | **42/42** | **22/22** | 100% green (`wear.companion` disabled, `stylus_handwriting_enabled=0`) |
+| `Api24_Tablet` | 24 | 7/9 | **41/41** | 17/22 | Follow-ups filed: `#178` (`readNBytes`, `stateDescription`, `am kill`), `#179` (`11.8 MB` OOM) |
+
+Updated [docs/tasks/sprint-4/S4-17-results.md](../sprint-4/S4-17-results.md) with all three emulator rows.
+
 ## Remaining items
 
-- **`S6-12` (`S4-17` / `S5-12` carry-over):** emulator matrix (`Pixel_Tablet` API 36, `Api24_Tablet` API 24, `Pixel_10`) runs in the follow-up `S6-12` PR (PO authorized booting emulators in Sprint 6).
+- **`#178` / `#179`:** API 24 test compatibility (`readNBytes`, `stateDescription`, `am kill`) and API 24 low-heap OOM investigation.
 - **`S6-13` (`S4-18` / `S5-13` carry-over + Sprint 6 flows):** manual TalkBack walkthroughs using [S6-13-results.md](S6-13-results.md) — **PENDING MANUAL**.
 - **`#63`:** physical active-stylus tablet check (`D1`), optional projector check (`C2`), and reference device selection — waiting on hardware and PO decision.
