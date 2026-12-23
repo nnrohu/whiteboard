@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_title">Settings</string>
+    <string name="settings_action_back">Back</string>
+    <string name="settings_section_appearance">Appearance</string>
+    <string name="settings_theme_label">Theme</string>
+    <string name="settings_theme_system">System</string>
+    <string name="settings_theme_light">Light</string>
+    <string name="settings_theme_dark">Dark</string>
+    <string name="settings_section_new_pages">New pages</string>
+    <string name="settings_default_background_label">Default background</string>
+    <string name="settings_background_plain">Plain</string>
+    <string name="settings_background_ruled">Ruled</string>
+    <string name="settings_background_grid">Grid</string>
+    <string name="settings_background_dots">Dots</string>
+    <string name="settings_section_input">Input</string>
+    <string name="settings_stylus_only_title">Stylus only</string>
+    <string name="settings_stylus_only_description">Ignore finger touches while drawing</string>
+    <string name="settings_section_about_privacy">About and privacy</string>
+    <string name="settings_privacy_offline_note">Boards stay on this device.</string>
+</resources>
