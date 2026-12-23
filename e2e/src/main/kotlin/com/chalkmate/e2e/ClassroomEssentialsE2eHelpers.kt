@@ -27,7 +27,7 @@ internal const val THEME_DARK = "Dark"
 internal const val UI_WAIT_MS = 5_000L
 internal const val SHARE_WAIT_MS = 10_000L
 private const val PROBE_MS = 400L
-private const val MAX_SCROLL_ATTEMPTS = 4
+private const val MAX_SCROLL_ATTEMPTS = 6
 private const val SCROLL_RATIO = 0.8f
 
 internal fun BoardE2eDriver.selectPageBackground(label: String) {
@@ -129,8 +129,13 @@ internal fun BoardE2eDriver.findScrollableMatch(find: () -> UiObject2?): UiObjec
     var match: UiObject2? = null
     val containers = scope.device.findObjects(By.scrollable(true))
     for (container in containers) {
-        match = scrollAndProbe(container, Direction.RIGHT, find)
-            ?: scrollAndProbe(container, Direction.LEFT, find)
+        val b = container.visibleBounds
+        val dirs = if (b.height() > b.width()) {
+            listOf(Direction.DOWN, Direction.UP)
+        } else {
+            listOf(Direction.RIGHT, Direction.LEFT)
+        }
+        match = dirs.firstNotNullOfOrNull { dir -> scrollAndProbe(container, dir, find) }
         if (match != null) break
     }
     return match ?: find()
@@ -138,11 +143,12 @@ internal fun BoardE2eDriver.findScrollableMatch(find: () -> UiObject2?): UiObjec
 
 private fun scrollAndProbe(container: UiObject2, direction: Direction, find: () -> UiObject2?): UiObject2? {
     var match = find()
-    repeat(MAX_SCROLL_ATTEMPTS) {
-        if (match == null) {
-            container.scroll(direction, SCROLL_RATIO)
-            match = find()
-        }
+    var canScroll = true
+    var attempts = 0
+    while (match == null && canScroll && attempts < MAX_SCROLL_ATTEMPTS) {
+        canScroll = container.scroll(direction, SCROLL_RATIO)
+        match = find()
+        attempts++
     }
     return match
 }

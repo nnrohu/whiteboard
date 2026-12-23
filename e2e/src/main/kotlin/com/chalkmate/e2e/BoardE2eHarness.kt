@@ -269,15 +269,48 @@ internal class BoardE2eDriver(val scope: UiAutomatorTestScope) {
         },
     )
 
-    fun clickAction(label: String) =
-        scope.onElement(timeoutMs = UI_TIMEOUT_MS) { isClickable && hasDesc(label) && isEnabled }.click()
+    fun clickAction(label: String) = findActionButton(label, expectedEnabled = true).click()
 
     fun assertActionEnabled(label: String, expectedEnabled: Boolean) = assertNotNull(
         "Expected action '$label' enabled=$expectedEnabled",
-        scope.onElementOrNull(timeoutMs = UI_TIMEOUT_MS) {
-            isClickable && hasDesc(label) && isEnabled == expectedEnabled
-        },
+        findActionButtonOrNull(label, expectedEnabled = expectedEnabled),
     )
+
+    private fun findActionButton(label: String, expectedEnabled: Boolean): UiObject2 =
+        findActionButtonOrNull(label, expectedEnabled = expectedEnabled)
+            ?: scope.onElement(timeoutMs = UI_TIMEOUT_MS) {
+                isClickable && hasDesc(label) && isEnabled == expectedEnabled
+            }
+
+    private fun findActionButtonOrNull(label: String, expectedEnabled: Boolean): UiObject2? {
+        val quickProbe: () -> UiObject2? = {
+            scope.onElementOrNull(timeoutMs = SCROLL_PROBE_MS) {
+                isClickable && hasDesc(label) && isEnabled == expectedEnabled
+            }
+        }
+        return quickProbe() ?: scope.device.findObjects(By.scrollable(true)).firstNotNullOfOrNull { container ->
+            // On compact phones (360-411 dp), toolbar/page-bar buttons (Undo/Redo/Zoom) can scroll off-screen.
+            val bounds = container.visibleBounds
+            val dirs = if (bounds.height() > bounds.width()) {
+                listOf(Direction.DOWN, Direction.UP)
+            } else {
+                listOf(Direction.RIGHT, Direction.LEFT)
+            }
+            dirs.firstNotNullOfOrNull { dir -> scrollContainerFor(container, dir, quickProbe) }
+        }
+    }
+
+    private fun scrollContainerFor(container: UiObject2, direction: Direction, probe: () -> UiObject2?): UiObject2? {
+        var found: UiObject2? = null
+        var canScroll = true
+        var attempts = 0
+        while (found == null && canScroll && attempts < MAX_ACTION_SCROLLS) {
+            canScroll = container.scroll(direction, SCROLL_PERCENT)
+            found = probe()
+            attempts++
+        }
+        return found
+    }
 
     fun waitForPage(pageNumber: Int, pageCount: Int, itemCount: Int) {
         val counter = "Page $pageNumber of $pageCount"
@@ -391,6 +424,7 @@ internal class BoardE2eDriver(val scope: UiAutomatorTestScope) {
         const val ITEM_UNCHANGED_SETTLE_MS = 1_000L
         const val POINTER_STEP_MS = 16L
         const val FAST_PROBE_MS = 300L
+        const val SCROLL_PROBE_MS = 100L
         const val STROKE_START_X = 0.25f
         const val STROKE_END_X = 0.75f
         const val ERASE_START_X = 0.10f
@@ -398,6 +432,7 @@ internal class BoardE2eDriver(val scope: UiAutomatorTestScope) {
         const val STROKE_STEPS = 12
         const val ERASE_STEPS = 20
         const val SCROLL_PERCENT = 0.8f
+        const val MAX_ACTION_SCROLLS = 3
         const val COLOR_PREFIX = "Colour: "
 
         fun pageDescription(pageNumber: Int, pageCount: Int, itemCount: Int): String =
