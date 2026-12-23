@@ -233,6 +233,72 @@ class ChalkmateColorTokensTest {
     }
 
     @Test
+    fun `resize handle tokens meet non-text contrast rules in both themes`() {
+        THEMES.forEach { (themeName, colors) ->
+            val board = colors.board
+            assertEquals(OPAQUE_ALPHA, board.resizeHandleFill.alpha, "$themeName resizeHandleFill must be opaque")
+            assertEquals(OPAQUE_ALPHA, board.resizeHandleStroke.alpha, "$themeName resizeHandleStroke must be opaque")
+            assertTrue(board.resizeHandleStroke !in AI_TOKENS, "$themeName resizeHandleStroke must not use AI colour")
+
+            val strokeVsPage = contrastRatio(board.resizeHandleStroke, board.page)
+            assertTrue(strokeVsPage >= MIN_CONTRAST, "$themeName handle stroke vs page $strokeVsPage < $MIN_CONTRAST")
+            val strokeVsFill = contrastRatio(board.resizeHandleStroke, board.resizeHandleFill)
+            assertTrue(strokeVsFill >= MIN_CONTRAST, "$themeName handle stroke vs fill $strokeVsFill < $MIN_CONTRAST")
+        }
+
+        assertNotEquals(LightChalkmateColors.board.resizeHandleFill, DarkChalkmateColors.board.resizeHandleFill)
+        assertNotEquals(LightChalkmateColors.board.resizeHandleStroke, DarkChalkmateColors.board.resizeHandleStroke)
+    }
+
+    @Test
+    fun `image placeholder tokens meet non-text contrast rules in both themes`() {
+        THEMES.forEach { (themeName, colors) ->
+            val board = colors.board
+            listOf(
+                "imagePlaceholderSurface" to board.imagePlaceholderSurface,
+                "imagePlaceholderBorder" to board.imagePlaceholderBorder,
+                "imagePlaceholderIcon" to board.imagePlaceholderIcon,
+            ).forEach { (name, tokenColor) ->
+                assertEquals(OPAQUE_ALPHA, tokenColor.alpha, "$themeName $name must be opaque")
+            }
+
+            assertNotEquals(
+                board.page,
+                board.imagePlaceholderSurface,
+                "$themeName imagePlaceholderSurface must differ from page",
+            )
+            val borderVsPage = contrastRatio(board.imagePlaceholderBorder, board.page)
+            assertTrue(
+                borderVsPage >= MIN_CONTRAST,
+                "$themeName placeholder border vs page $borderVsPage < $MIN_CONTRAST",
+            )
+            val borderVsSurface = contrastRatio(board.imagePlaceholderBorder, board.imagePlaceholderSurface)
+            assertTrue(
+                borderVsSurface >= MIN_CONTRAST,
+                "$themeName placeholder border vs surface $borderVsSurface < $MIN_CONTRAST",
+            )
+            val iconVsSurface = contrastRatio(board.imagePlaceholderIcon, board.imagePlaceholderSurface)
+            assertTrue(
+                iconVsSurface >= MIN_CONTRAST,
+                "$themeName placeholder icon vs surface $iconVsSurface < $MIN_CONTRAST",
+            )
+        }
+
+        assertNotEquals(
+            LightChalkmateColors.board.imagePlaceholderSurface,
+            DarkChalkmateColors.board.imagePlaceholderSurface,
+        )
+        assertNotEquals(
+            LightChalkmateColors.board.imagePlaceholderBorder,
+            DarkChalkmateColors.board.imagePlaceholderBorder,
+        )
+        assertNotEquals(
+            LightChalkmateColors.board.imagePlaceholderIcon,
+            DarkChalkmateColors.board.imagePlaceholderIcon,
+        )
+    }
+
+    @Test
     fun `switching between light and dark theme re-colours strokes and exposes theme tokens`() {
         assertEquals(LightChalkmateColors, ChalkmateTheme.colors(darkTheme = false))
         assertEquals(DarkChalkmateColors, ChalkmateTheme.colors(darkTheme = true))
