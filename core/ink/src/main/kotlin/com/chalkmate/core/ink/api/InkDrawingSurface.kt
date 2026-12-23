@@ -39,6 +39,8 @@ import com.chalkmate.core.ink.internal.DryPageDiskCache
 import com.chalkmate.core.ink.internal.DryPageDrawNotifier
 import com.chalkmate.core.ink.internal.DryPageImageKey
 import com.chalkmate.core.ink.internal.DryStrokeCache
+import com.chalkmate.core.ink.internal.ElementOverlayParams
+import com.chalkmate.core.ink.internal.ElementToolOverlayHost
 import com.chalkmate.core.ink.internal.EraseGestureListener
 import com.chalkmate.core.ink.internal.EraseSnapshot
 import com.chalkmate.core.ink.internal.LassoGestureCallbacks
@@ -62,7 +64,9 @@ import com.chalkmate.core.ink.internal.drawPageBackground
 import com.chalkmate.core.ink.internal.dryPageImageKey
 import com.chalkmate.core.ink.internal.guardInkAndEraserInput
 import com.chalkmate.core.ink.internal.notifyDryPageDrawn
+import com.chalkmate.core.ink.internal.rememberAllSelectableElements
 import com.chalkmate.core.ink.internal.rememberNonStrokeOverlay
+import com.chalkmate.core.ink.internal.rememberViewportGestureState
 import com.chalkmate.core.ink.internal.resolveDryPageBitmapSize
 import com.chalkmate.core.ink.internal.resolveSelectedElements
 import com.chalkmate.core.ink.internal.resolveStrokeArgb
@@ -73,6 +77,7 @@ import com.chalkmate.core.model.Element
 import com.chalkmate.core.model.ElementId
 import com.chalkmate.core.model.PageBackground
 import com.chalkmate.core.model.PageId
+import com.chalkmate.core.model.ShapeKind
 import com.chalkmate.core.model.StrokeTransform
 import com.chalkmate.core.model.Ulid
 import com.chalkmate.core.model.Viewport
@@ -112,13 +117,24 @@ private val DEFAULT_SELECTION_FILL_COLOR: Color = DEFAULT_SELECTION_STROKE_COLOR
 private val DEFAULT_LASSO_STROKE_WIDTH: Dp = 2.dp
 private val DEFAULT_LASSO_DASH_LENGTH: Dp = 8.dp
 private val DEFAULT_LASSO_DASH_GAP: Dp = 6.dp
+private val DEFAULT_HANDLE_VISUAL_SIZE: Dp = 12.dp
+private val DEFAULT_HANDLE_STROKE_WIDTH: Dp = 2.dp
+private val DEFAULT_HANDLE_TOUCH_TARGET: Dp = 48.dp
+
+/** Active shape tool configuration passed to [InkDrawingSurface] for draw-phase shape previews (`EL1`). */
+@Immutable
+data class InkShapeTool(
+    val kind: ShapeKind,
+    val strokeColor: ColorToken,
+    val fillColor: ColorToken? = null,
+    val strokeWidth: Double = 4.0,
+)
 
 /**
- * Colours and stroke widths for the draw-phase lasso overlay (`S6-06`, `LS1`, `LS2`).
+ * Colours and stroke widths for the draw-phase lasso overlay (`S6-06`, `S7-07`, `LS1`, `LS2`, `LS6`).
  *
  * Passed into [InkDrawingSurface] so `core:ink` remains decoupled from `core:designsystem`
- * (`ADR 0007`). Callers should forward `ChalkmateTheme.colors.board.lassoStroke`, `lassoFill`,
- * `selectionStroke`, and `selectionFill`.
+ * (`ADR 0007`). Callers should forward `ChalkmateTheme.colors.board` tokens.
  */
 @Immutable
 data class InkLassoStyle(
@@ -129,6 +145,11 @@ data class InkLassoStyle(
     val strokeWidth: Dp = DEFAULT_LASSO_STROKE_WIDTH,
     val dashLength: Dp = DEFAULT_LASSO_DASH_LENGTH,
     val dashGap: Dp = DEFAULT_LASSO_DASH_GAP,
+    val resizeHandleFillColor: Color = Color.White,
+    val resizeHandleStrokeColor: Color = DEFAULT_SELECTION_STROKE_COLOR,
+    val resizeHandleVisualSize: Dp = DEFAULT_HANDLE_VISUAL_SIZE,
+    val resizeHandleStrokeWidth: Dp = DEFAULT_HANDLE_STROKE_WIDTH,
+    val resizeHandleTouchTarget: Dp = DEFAULT_HANDLE_TOUCH_TARGET,
 )
 
 /**
@@ -221,6 +242,12 @@ fun InkDrawingSurface(
     onMoveSelectionCommit: (elementIds: List<ElementId>, dx: Double, dy: Double) -> Unit = { _, _, _ -> },
     elements: List<Element> = strokes,
     imageProvider: InkImageProvider? = null,
+    shapeTool: InkShapeTool? = null,
+    onShapeCreated: (ShapeKind, Bounds) -> Unit = { _, _ -> },
+    textTapEnabled: Boolean = false,
+    onPageTap: (x: Double, y: Double, tappedElementId: ElementId?) -> Unit = { _, _, _ -> },
+    onResizeSelectionCommit: (elementIds: List<ElementId>, fromBounds: Bounds, toBounds: Bounds) -> Unit =
+        { _, _, _ -> },
 ) {
     val holder = rememberInkSurfaceHolder()
     val hostView = LocalView.current
@@ -228,29 +255,27 @@ fun InkDrawingSurface(
     DisposableEffect(drawNotifier) { onDispose { drawNotifier.dispose() } }
     val canvasSizeState = remember { mutableStateOf(IntSize.Zero) }
     val layerRevision = remember { mutableIntStateOf(0) }
-    val gestureViewportState = remember { mutableStateOf<Viewport?>(null) }
-    val isGestureActiveState = remember { mutableStateOf(false) }
-    val lastCommittedViewport = remember { mutableStateOf(viewport) }
-    SideEffect {
-        if (lastCommittedViewport.value != viewport) {
-            lastCommittedViewport.value = viewport
-            if (!isGestureActiveState.value) gestureViewportState.value = null
-        }
-    }
+    val (gestureViewportState, isGestureActiveState) = rememberViewportGestureState(viewport)
     EvictSettledHandoffs(strokes = strokes, pageId = pageId, holder = holder, drawNotifier = drawNotifier)
     ExpireStaleHandoffs(handoff = holder.handoff)
     val visibleStrokes = holder.handoff.visibleStrokes(strokes, pageId)
     val erasableStrokes = holder.handoff.erasableStrokes(strokes)
     val overlay = rememberNonStrokeOverlay(elements, palette, imageProvider)
-    val lassoBundle = holder.rememberLassoOverlay(pageId, lassoEnabled, visibleStrokes, selectedElementIds, palette)
+    val allSelectable = rememberAllSelectableElements(visibleStrokes, overlay.elements)
+    val lassoBundle =
+        holder.rememberLassoOverlay(pageId, lassoEnabled, visibleStrokes, allSelectable, selectedElementIds, palette)
+    val overlayParams = remember(shapeTool, textTapEnabled, onShapeCreated, onPageTap) {
+        ElementOverlayParams(shapeTool, textTapEnabled, onShapeCreated, onPageTap)
+    }
     val wetBrush = remember(tool, palette, lassoEnabled) {
         if (lassoEnabled) null else createWetBrushForTool(tool, palette)
     }
     val latestCallbacks = rememberUpdatedInkCallbacks(
-        tool, wetBrush, pageId, palette, idProvider, erasableStrokes, stylusOnly, strokesLoaded, viewport,
+        tool, wetBrush, pageId, palette, idProvider, erasableStrokes, allSelectable,
+        stylusOnly, strokesLoaded, viewport,
         lassoEnabled, selectedElementIds, lassoBundle.selectionBounds, lassoBundle.state,
         onStrokesFinished, onEraseHits, onFingerIgnored, onDryPageDrawn, onViewportChange,
-        onSelectionChanged, onMoveSelectionCommit,
+        onSelectionChanged, onMoveSelectionCommit, onResizeSelectionCommit,
     )
     val canvasSize = canvasSizeState.value
     val bitmapSize = remember(canvasSize) { resolveDryPageBitmapSize(canvasSize.width, canvasSize.height) }
@@ -267,8 +292,7 @@ fun InkDrawingSurface(
     if (viewport.isFit) {
         SyncDryPageLayer(
             holder.pageBitmapCache, pageId, canvasSize, palette, pageToCanvasMatrix, diskImageKey,
-            visibleStrokes, strokesLoaded, pageRevision == null, strokeBuildDispatcher, layerRevision,
-            pageBackground,
+            visibleStrokes, strokesLoaded, pageRevision == null, strokeBuildDispatcher, layerRevision, pageBackground,
         )
     }
     SyncZoomedDryPageLayer(
@@ -278,7 +302,8 @@ fun InkDrawingSurface(
     InkSurfaceLayout(
         holder, drawNotifier, latestCallbacks, pageId, visibleStrokes, overlay, wetBrush,
         palette, maskPath, canvasSizeState, pageToCanvasMatrix, layerRevision, strokesLoaded, diskImageKey, viewport,
-        gestureViewportState, isGestureActiveState, pageBackground, lassoEnabled, lassoStyle, lassoBundle, modifier,
+        gestureViewportState, isGestureActiveState, pageBackground, lassoEnabled, lassoStyle, lassoBundle,
+        overlayParams, modifier,
     )
 }
 
@@ -331,6 +356,7 @@ private fun rememberUpdatedInkCallbacks(
     palette: InkSurfacePalette,
     idProvider: () -> ElementId,
     erasableStrokes: List<Element.Stroke>,
+    selectableElements: List<Element>,
     stylusOnly: Boolean,
     strokesLoaded: Boolean,
     viewport: Viewport,
@@ -345,6 +371,7 @@ private fun rememberUpdatedInkCallbacks(
     onViewportChange: (Viewport) -> Unit,
     onSelectionChanged: (List<ElementId>) -> Unit,
     onMoveSelectionCommit: (List<ElementId>, Double, Double) -> Unit,
+    onResizeSelectionCommit: (List<ElementId>, Bounds, Bounds) -> Unit,
 ): InkSurfaceCallbacks {
     val latestTool = rememberUpdatedState(tool)
     val latestWetBrush = rememberUpdatedState(wetBrush)
@@ -352,6 +379,7 @@ private fun rememberUpdatedInkCallbacks(
     val latestPalette = rememberUpdatedState(palette)
     val latestIdProvider = rememberUpdatedState(idProvider)
     val latestErasableStrokes = rememberUpdatedState(erasableStrokes)
+    val latestSelectableElements = rememberUpdatedState(selectableElements)
     val latestStylusOnly = rememberUpdatedState(stylusOnly)
     val latestStrokesLoaded = rememberUpdatedState(strokesLoaded)
     val latestViewport = rememberUpdatedState(viewport)
@@ -366,6 +394,7 @@ private fun rememberUpdatedInkCallbacks(
     val latestOnViewportChange = rememberUpdatedState(onViewportChange)
     val latestOnSelectionChanged = rememberUpdatedState(onSelectionChanged)
     val latestOnMoveSelectionCommit = rememberUpdatedState(onMoveSelectionCommit)
+    val latestOnResizeSelectionCommit = rememberUpdatedState(onResizeSelectionCommit)
     return remember {
         InkSurfaceCallbacks(
             tool = latestTool,
@@ -374,6 +403,7 @@ private fun rememberUpdatedInkCallbacks(
             palette = latestPalette,
             idProvider = latestIdProvider,
             erasableStrokes = latestErasableStrokes,
+            selectableElements = latestSelectableElements,
             stylusOnly = latestStylusOnly,
             strokesLoaded = latestStrokesLoaded,
             viewport = latestViewport,
@@ -388,6 +418,7 @@ private fun rememberUpdatedInkCallbacks(
             onViewportChange = latestOnViewportChange,
             onSelectionChanged = latestOnSelectionChanged,
             onMoveSelectionCommit = latestOnMoveSelectionCommit,
+            onResizeSelectionCommit = latestOnResizeSelectionCommit,
         )
     }
 }
@@ -400,6 +431,7 @@ private class InkSurfaceCallbacks(
     val palette: State<InkSurfacePalette>,
     val idProvider: State<() -> ElementId>,
     val erasableStrokes: State<List<Element.Stroke>>,
+    val selectableElements: State<List<Element>>,
     val stylusOnly: State<Boolean>,
     val strokesLoaded: State<Boolean>,
     val viewport: State<Viewport>,
@@ -414,6 +446,7 @@ private class InkSurfaceCallbacks(
     val onViewportChange: State<(Viewport) -> Unit>,
     val onSelectionChanged: State<(List<ElementId>) -> Unit>,
     val onMoveSelectionCommit: State<(List<ElementId>, Double, Double) -> Unit>,
+    val onResizeSelectionCommit: State<(List<ElementId>, Bounds, Bounds) -> Unit>,
 ) {
     fun eraseSnapshot(epoch: Int): EraseSnapshot = EraseSnapshot(
         pageId = pageId.value,
@@ -422,18 +455,28 @@ private class InkSurfaceCallbacks(
         palette = palette.value,
     )
 
-    fun lassoSnapshot(): LassoGestureSnapshot = LassoGestureSnapshot(
-        strokes = erasableStrokes.value,
-        selectedElementIds = selectedElementIds.value,
-        selectedBounds = selectionBounds.value,
-        state = lassoState.value,
-    )
+    fun lassoSnapshot(): LassoGestureSnapshot {
+        val selectedIds = selectedElementIds.value.toSet()
+        val elements = selectableElements.value
+        val hasImage = elements.any { it is Element.Image && it.id in selectedIds }
+        return LassoGestureSnapshot(
+            strokes = erasableStrokes.value,
+            selectedElementIds = selectedElementIds.value,
+            selectedBounds = selectionBounds.value,
+            state = lassoState.value,
+            elements = elements,
+            selectionContainsImage = hasImage,
+        )
+    }
 
     fun lassoCallbacks(): LassoGestureCallbacks = object : LassoGestureCallbacks {
         override fun onSelectionChanged(ids: List<ElementId>) = onSelectionChanged.value(ids)
 
         override fun onMoveSelectionCommit(elementIds: List<ElementId>, dx: Double, dy: Double) =
             onMoveSelectionCommit.value(elementIds, dx, dy)
+
+        override fun onResizeSelectionCommit(elementIds: List<ElementId>, fromBounds: Bounds, toBounds: Bounds) =
+            onResizeSelectionCommit.value(elementIds, fromBounds, toBounds)
     }
 
     fun nextBrush(holder: InkSurfaceStateHolder): InkBrush? = wetBrush.value?.takeUnless { lassoEnabled.value }?.let {
@@ -465,6 +508,7 @@ private fun InkSurfaceLayout(
     lassoEnabled: Boolean,
     lassoStyle: InkLassoStyle,
     lassoBundle: LassoOverlayBundle,
+    overlayParams: ElementOverlayParams,
     modifier: Modifier = Modifier,
 ) {
     val nextBrushProvider = remember(holder, callbacks) { { callbacks.nextBrush(holder) } }
@@ -519,6 +563,7 @@ private fun InkSurfaceLayout(
                 maskPath = maskPath,
                 onStrokesFinished = finishedHandler,
             )
+            ElementToolOverlayHost(overlayParams, overlay.elements, palette, gestureViewportState.value ?: viewport)
         },
         measurePolicy = FullBoundsMeasurePolicy,
     )
@@ -637,16 +682,25 @@ internal class InkSurfaceStateHolder(diskCache: DryPageDiskCache? = null) {
         pageId: PageId,
         lassoEnabled: Boolean,
         visibleStrokes: List<Element.Stroke>,
+        allElements: List<Element>,
         selectedElementIds: List<ElementId>,
         palette: InkSurfacePalette,
     ): LassoOverlayBundle {
         val state = remember(pageId, lassoEnabled, selectedElementIds) { LassoOverlayState() }
-        val selectedElements = remember(lassoEnabled, visibleStrokes, selectedElementIds) {
+        val selectedStrokes = remember(lassoEnabled, visibleStrokes, selectedElementIds) {
             if (lassoEnabled) resolveSelectedElements(visibleStrokes, selectedElementIds) else emptyList()
         }
-        val selectionBounds = remember(selectedElements) { StrokeTransform.combinedBounds(selectedElements) }
-        val selectedPreviews = remember(selectedElements, palette) {
-            buildSelectedStrokePreviews(selectedElements, palette)
+        val selectedAll = remember(lassoEnabled, allElements, selectedElementIds) {
+            if (lassoEnabled && selectedElementIds.isNotEmpty()) {
+                val idSet = selectedElementIds.toHashSet()
+                allElements.filter { it.id in idSet }
+            } else {
+                emptyList()
+            }
+        }
+        val selectionBounds = remember(selectedAll) { StrokeTransform.combinedBounds(selectedAll) }
+        val selectedPreviews = remember(selectedStrokes, palette) {
+            buildSelectedStrokePreviews(selectedStrokes, palette)
         }
         val scratchPath = remember { Path() }
         return remember(state, selectionBounds, selectedPreviews, scratchPath) {
