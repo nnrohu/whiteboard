@@ -7,6 +7,7 @@ import com.chalkmate.core.domain.api.SessionSettings
 import com.chalkmate.core.model.BoardId
 import com.chalkmate.core.model.ColorToken
 import com.chalkmate.core.model.Element
+import com.chalkmate.core.model.ElementId
 import com.chalkmate.core.model.Page
 import com.chalkmate.core.model.PageBackground
 import com.chalkmate.core.model.PageId
@@ -40,6 +41,8 @@ data class BoardUiState(
     val viewport: Viewport = Viewport.FIT,
     val defaultPageBackground: PageBackground = PageBackground.PLAIN,
     val showPageJumpAnnouncement: Boolean = false,
+    val isLassoActive: Boolean = false,
+    val selectedElementIds: List<ElementId> = emptyList(),
 ) {
     init {
         require(lastInkingTool != DrawingTool.ERASER) {
@@ -78,6 +81,18 @@ data class BoardUiState(
     /** Whether opening the direct page-jump sheet is enabled. */
     val canJumpToPage: Boolean
         get() = isReady && !isCorrupt && pages.isNotEmpty()
+
+    /** Whether editing page titles in the page-jump sheet is enabled. */
+    val canEditPageTitle: Boolean
+        get() = isReady && !isCorrupt && pages.isNotEmpty()
+
+    /** Number of currently selected lasso elements on [currentPage]. */
+    val selectedElementCount: Int
+        get() = selectedElementIds.size
+
+    /** Whether the floating contextual lasso selection bar should be shown. */
+    val hasSelection: Boolean
+        get() = selectedElementIds.isNotEmpty() && currentPage != null && !isCorrupt
 
     /** Whether moving to the previous page is enabled. */
     val canGoPrevious: Boolean

@@ -186,6 +186,7 @@ internal fun PageJumpBottomSheet(
     pages: List<Page>,
     currentPageId: PageId?,
     onSelectPage: (PageId) -> Unit,
+    onEditTitle: (PageId) -> Unit = {},
     onDismiss: () -> Unit,
 ) {
     val sheetState = rememberBottomSheetState(
@@ -203,6 +204,7 @@ internal fun PageJumpBottomSheet(
                 onSelectPage(pageId)
                 onDismiss()
             },
+            onEditTitle = onEditTitle,
         )
     }
 }
@@ -212,6 +214,7 @@ private fun PageJumpSheetContent(
     pages: List<Page>,
     currentPageId: PageId?,
     onSelectPage: (PageId) -> Unit,
+    onEditTitle: (PageId) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val itemSpacing = dimensionResource(R.dimen.board_page_list_item_spacing)
@@ -254,6 +257,7 @@ private fun PageJumpSheetContent(
                     page = page,
                     isCurrent = page.id == currentPageId,
                     onClick = { onSelectPage(page.id) },
+                    onEditTitle = { onEditTitle(page.id) },
                 )
             }
         }
@@ -261,7 +265,13 @@ private fun PageJumpSheetContent(
 }
 
 @Composable
-private fun PageJumpSheetRow(pageNumber: Int, page: Page, isCurrent: Boolean, onClick: () -> Unit) {
+private fun PageJumpSheetRow(
+    pageNumber: Int,
+    page: Page,
+    isCurrent: Boolean,
+    onClick: () -> Unit,
+    onEditTitle: () -> Unit,
+) {
     val rowContainer = if (isCurrent) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent
     val primaryColor = if (isCurrent) {
         MaterialTheme.colorScheme.onSecondaryContainer
@@ -277,12 +287,48 @@ private fun PageJumpSheetRow(pageNumber: Int, page: Page, isCurrent: Boolean, on
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .sizeIn(minHeight = ChalkmateDimensions.TouchTargetMin)
             .background(rowContainer)
+            .padding(end = ChalkmateDimensions.BarPadding),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        PageJumpRowSelectableBody(
+            pageNumber = pageNumber,
+            page = page,
+            isCurrent = isCurrent,
+            primaryColor = primaryColor,
+            secondaryColor = secondaryColor,
+            itemSpacing = itemSpacing,
+            onClick = onClick,
+            modifier = Modifier.weight(1f),
+        )
+        EditPageTitleIconButton(
+            pageNumber = pageNumber,
+            tint = secondaryColor,
+            onClick = onEditTitle,
+        )
+    }
+}
+
+@Composable
+private fun PageJumpRowSelectableBody(
+    pageNumber: Int,
+    page: Page,
+    isCurrent: Boolean,
+    primaryColor: Color,
+    secondaryColor: Color,
+    itemSpacing: androidx.compose.ui.unit.Dp,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier
+            .sizeIn(minHeight = ChalkmateDimensions.TouchTargetMin)
             .selectable(selected = isCurrent, role = Role.RadioButton, onClick = onClick)
             .padding(
-                horizontal = ChalkmateDimensions.SheetHorizontalPadding,
-                vertical = ChalkmateDimensions.ListItemVerticalPadding,
+                start = ChalkmateDimensions.SheetHorizontalPadding,
+                top = ChalkmateDimensions.ListItemVerticalPadding,
+                bottom = ChalkmateDimensions.ListItemVerticalPadding,
+                end = ChalkmateDimensions.BarItemSpacing,
             ),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(itemSpacing),
@@ -299,7 +345,11 @@ private fun PageJumpSheetRow(pageNumber: Int, page: Page, isCurrent: Boolean, on
                 style = MaterialTheme.typography.bodyLarge,
                 color = primaryColor,
             )
-            Text(text = pageJumpRowMetadata(page), style = MaterialTheme.typography.bodyMedium, color = secondaryColor)
+            Text(
+                text = pageJumpRowMetadata(page),
+                style = MaterialTheme.typography.bodyMedium,
+                color = secondaryColor,
+            )
         }
         RadioButton(selected = isCurrent, onClick = null)
     }

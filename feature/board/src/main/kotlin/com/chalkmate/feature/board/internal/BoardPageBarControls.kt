@@ -51,7 +51,13 @@ internal fun PageBarIconButton(
 }
 
 @Composable
-internal fun PageBarUtilityButtons(onShareClick: () -> Unit, onSettingsClick: () -> Unit) {
+internal fun PageBarUtilityButtons(onPresentClick: () -> Unit, onShareClick: () -> Unit, onSettingsClick: () -> Unit) {
+    PageBarIconButton(
+        icon = ChalkmateIcons.Present,
+        contentDescription = stringResource(R.string.board_action_present),
+        enabled = true,
+        onClick = onPresentClick,
+    )
     PageBarIconButton(
         icon = ChalkmateIcons.Share,
         contentDescription = stringResource(R.string.board_action_share_pdf),

@@ -50,7 +50,8 @@ class BoardThemeColorsTest {
         // With zoom controls in the rail, 1280x800 collapses swatches into the popup so all buttons fit.
         assertFalse(tabletLandscape.inlinePalette)
 
-        val tallTabletLandscape = BoardLayoutSpec.resolveLayoutConfiguration(1280.dp, 980.dp, 0.dp, 48.dp)
+        // With Lasso and zoom controls in the rail, 1280x1040 fits inline swatches comfortably.
+        val tallTabletLandscape = BoardLayoutSpec.resolveLayoutConfiguration(1280.dp, 1040.dp, 0.dp, 48.dp)
         assertTrue(tallTabletLandscape.inlinePalette)
 
         val tabletPortrait = BoardLayoutSpec.resolveLayoutConfiguration(800.dp, 1280.dp, 0.dp, 48.dp)

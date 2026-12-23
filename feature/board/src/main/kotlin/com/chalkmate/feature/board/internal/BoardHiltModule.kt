@@ -3,10 +3,13 @@ package com.chalkmate.feature.board.internal
 import com.chalkmate.core.domain.api.AddPageUseCase
 import com.chalkmate.core.domain.api.AddStrokeUseCase
 import com.chalkmate.core.domain.api.BoardReader
+import com.chalkmate.core.domain.api.DeleteElementsUseCase
 import com.chalkmate.core.domain.api.DeletePageUseCase
 import com.chalkmate.core.domain.api.DispatcherProvider
+import com.chalkmate.core.domain.api.DuplicateElementsUseCase
 import com.chalkmate.core.domain.api.EraseStrokesUseCase
 import com.chalkmate.core.domain.api.IdGenerator
+import com.chalkmate.core.domain.api.MoveElementsUseCase
 import com.chalkmate.core.domain.api.ObserveBoardHistoryUseCase
 import com.chalkmate.core.domain.api.OpLogReader
 import com.chalkmate.core.domain.api.OpLogWriter
@@ -17,6 +20,7 @@ import com.chalkmate.core.domain.api.PageRevisionReader
 import com.chalkmate.core.domain.api.RedoUseCase
 import com.chalkmate.core.domain.api.SessionSettingsRepository
 import com.chalkmate.core.domain.api.SetPageBackgroundUseCase
+import com.chalkmate.core.domain.api.SetPageTitleUseCase
 import com.chalkmate.core.domain.api.TeacherIdProvider
 import com.chalkmate.core.domain.api.UndoUseCase
 import com.chalkmate.core.model.BoardId
@@ -48,6 +52,10 @@ internal class BoardViewModelDependencies(
     val addPage: AddPageUseCase,
     val deletePage: PageDeleter,
     val setPageBackground: SetPageBackgroundUseCase,
+    val setPageTitle: SetPageTitleUseCase,
+    val moveElements: MoveElementsUseCase,
+    val duplicateElements: DuplicateElementsUseCase,
+    val deleteElements: DeleteElementsUseCase,
     val pageRevisionReader: PageRevisionReader,
     val pageOpReader: PageOpReader,
     val undo: UndoUseCase,
@@ -93,6 +101,10 @@ internal abstract class BoardHiltModule {
                 addPage = AddPageUseCase(boardReader, opLogWriter, teacherIdProvider, ids),
                 deletePage = DeletePageUseCase(boardReader, opLogWriter, teacherIdProvider, ids),
                 setPageBackground = SetPageBackgroundUseCase(boardReader, opLogWriter, teacherIdProvider, ids),
+                setPageTitle = SetPageTitleUseCase(boardReader, opLogWriter, teacherIdProvider, ids),
+                moveElements = MoveElementsUseCase(boardReader, opLogWriter, teacherIdProvider, ids),
+                duplicateElements = DuplicateElementsUseCase(boardReader, opLogWriter, teacherIdProvider, ids),
+                deleteElements = DeleteElementsUseCase(boardReader, opLogWriter, teacherIdProvider, ids),
                 pageRevisionReader = pageRevisionReader,
                 pageOpReader = pageOpReader,
                 undo = UndoUseCase(opLogReader, opLogWriter, ids, dispatchers),

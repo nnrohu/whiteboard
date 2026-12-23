@@ -1,0 +1,116 @@
+package com.chalkmate.feature.board.internal
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import com.chalkmate.core.designsystem.ChalkmateDimensions
+import com.chalkmate.core.designsystem.ChalkmateIcons
+import com.chalkmate.core.designsystem.ChalkmateTheme
+import com.chalkmate.feature.board.R
+
+private const val DISABLED_ACTION_ALPHA = 0.38f
+
+@Composable
+internal fun LassoSelectionBar(
+    selectedCount: Int,
+    enabled: Boolean,
+    onDuplicate: () -> Unit,
+    onDelete: () -> Unit,
+    onClear: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val onSurface = MaterialTheme.colorScheme.onSurface
+    val disabledTint = onSurface.copy(alpha = DISABLED_ACTION_ALPHA)
+    Surface(
+        modifier = modifier,
+        color = ChalkmateTheme.colors.board.toolbarSurface,
+        contentColor = onSurface,
+        shape = RoundedCornerShape(ChalkmateDimensions.PresentHudCornerRadius),
+        shadowElevation = ChalkmateDimensions.AnnouncementElevation,
+        border = BorderStroke(ChalkmateDimensions.ToggleBorderStroke, MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        Row(
+            modifier = Modifier
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = ChalkmateDimensions.BarPadding),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(ChalkmateDimensions.BarItemSpacing),
+        ) {
+            Text(
+                text = pluralStringResource(R.plurals.board_lasso_selection_count, selectedCount, selectedCount),
+                style = MaterialTheme.typography.labelLarge,
+                color = onSurface,
+                maxLines = 1,
+                modifier = Modifier
+                    .padding(start = ChalkmateDimensions.AnnouncementHorizontalPadding)
+                    .padding(end = ChalkmateDimensions.BarItemSpacing)
+                    .semantics { liveRegion = LiveRegionMode.Polite },
+            )
+            LassoActionButton(
+                icon = ChalkmateIcons.Duplicate,
+                contentDescription = stringResource(R.string.board_lasso_duplicate),
+                enabled = enabled,
+                tint = if (enabled) onSurface else disabledTint,
+                onClick = onDuplicate,
+            )
+            LassoActionButton(
+                icon = ChalkmateIcons.DeletePage,
+                contentDescription = stringResource(R.string.board_lasso_delete),
+                enabled = enabled,
+                tint = if (enabled) MaterialTheme.colorScheme.error else disabledTint,
+                onClick = onDelete,
+            )
+            LassoActionButton(
+                icon = ChalkmateIcons.Close,
+                contentDescription = stringResource(R.string.board_lasso_clear),
+                enabled = true,
+                tint = onSurface,
+                onClick = onClear,
+            )
+        }
+    }
+}
+
+@Composable
+private fun LassoActionButton(
+    icon: ImageVector,
+    contentDescription: String,
+    enabled: Boolean,
+    tint: Color,
+    onClick: () -> Unit,
+) {
+    val targetMin = ChalkmateDimensions.TouchTargetMin
+    IconButton(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = Modifier.sizeIn(minWidth = targetMin, minHeight = targetMin),
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = tint,
+            modifier = Modifier.size(ChalkmateDimensions.IconSize),
+        )
+    }
+}

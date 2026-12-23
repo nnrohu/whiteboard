@@ -2,6 +2,7 @@ package com.chalkmate.feature.board.api
 
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -17,9 +18,12 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
+
+private const val DIALOG_FRAME_ADVANCES = 10
 
 @OptIn(ExperimentalRoborazziApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -176,6 +180,79 @@ class BoardScreenScreenshotTest {
         name = "board_page_jump_sheet_dark",
         darkTheme = true,
     )
+
+    @Config(qualifiers = "w1280dp-h800dp-land-xhdpi")
+    @Test
+    fun `lasso selection bar light`() = captureLassoSelectionBar(
+        name = "board_lasso_selection_bar_light",
+        darkTheme = false,
+    )
+
+    @Config(qualifiers = "w1280dp-h800dp-land-xhdpi")
+    @Test
+    fun `lasso selection bar dark`() = captureLassoSelectionBar(
+        name = "board_lasso_selection_bar_dark",
+        darkTheme = true,
+    )
+
+    @Config(qualifiers = "w360dp-h800dp-port-xhdpi")
+    @Test
+    fun `page title dialog light`() = capturePageTitleDialog(
+        name = "board_page_title_dialog_light",
+        darkTheme = false,
+    )
+
+    @Config(qualifiers = "w360dp-h800dp-port-xhdpi")
+    @Test
+    fun `page title dialog dark`() = capturePageTitleDialog(
+        name = "board_page_title_dialog_dark",
+        darkTheme = true,
+    )
+
+    private fun captureLassoSelectionBar(name: String, darkTheme: Boolean) {
+        val base = BoardScreenTestFixtures.sampleUiState(isLassoActive = true)
+        val selected = base.currentStrokes.take(2).map { it.id }
+        composeTestRule.setContent {
+            ChalkmateTheme(darkTheme = darkTheme) {
+                BoardScreen(uiState = base.copy(selectedElementIds = selected)) { slotState ->
+                    TestStrokeCanvasStandIn(slotState)
+                }
+            }
+        }
+        composeTestRule.waitForIdle()
+        captureScreenRoboImage(
+            file = File(roborazziSystemPropertyOutputDirectory(), "$name.png"),
+        )
+    }
+
+    private fun capturePageTitleDialog(name: String, darkTheme: Boolean) {
+        composeTestRule.setContent {
+            ChalkmateTheme(darkTheme = darkTheme) {
+                BoardScreen(uiState = BoardScreenTestFixtures.multiBackgroundUiState()) { slotState ->
+                    TestStrokeCanvasStandIn(slotState)
+                }
+            }
+        }
+        val res = composeTestRule.activity.resources
+        composeTestRule.onNodeWithText(res.getString(R.string.board_page_counter, 2, 3)).performClick()
+        composeTestRule.waitForIdle()
+        try {
+            composeTestRule.mainClock.autoAdvance = false
+            composeTestRule.onNodeWithContentDescription(res.getString(R.string.board_page_edit_title_description, 1))
+                .performClick()
+            repeat(DIALOG_FRAME_ADVANCES) {
+                composeTestRule.mainClock.advanceTimeByFrame()
+                Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+            }
+            composeTestRule.onNodeWithText(res.getString(R.string.board_page_title_dialog_title, 1))
+                .assertIsDisplayed()
+            captureScreenRoboImage(
+                file = File(roborazziSystemPropertyOutputDirectory(), "$name.png"),
+            )
+        } finally {
+            composeTestRule.mainClock.autoAdvance = true
+        }
+    }
 
     private fun captureBackgroundPicker(name: String, darkTheme: Boolean) {
         composeTestRule.setContent {

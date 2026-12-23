@@ -19,6 +19,7 @@ import com.chalkmate.core.model.BoardReducer
 import com.chalkmate.core.model.BrushFamily
 import com.chalkmate.core.model.ColorToken
 import com.chalkmate.core.model.Element
+import com.chalkmate.core.model.ElementId
 import com.chalkmate.core.model.Page
 import com.chalkmate.core.model.PageBackground
 import com.chalkmate.core.model.Viewport
@@ -50,6 +51,8 @@ internal object BoardScreenTestFixtures {
         pageBackgrounds: Map<Int, PageBackground> = emptyMap(),
         pageTitles: Map<Int, String> = emptyMap(),
         showPageJumpAnnouncement: Boolean = false,
+        isLassoActive: Boolean = false,
+        selectedElementIds: List<ElementId> = emptyList(),
     ): BoardUiState {
         val ids = FakeIdGenerator(FakeClock(), Random(FIXTURE_PAGE_SEED))
         val ops = FixtureBoards.onePageOfStrokesOps()
@@ -85,6 +88,8 @@ internal object BoardScreenTestFixtures {
             isCorrupt = isCorrupt,
             viewport = viewport,
             showPageJumpAnnouncement = showPageJumpAnnouncement,
+            isLassoActive = isLassoActive,
+            selectedElementIds = selectedElementIds,
         )
     }
 

@@ -31,8 +31,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.dimensionResource
-import androidx.compose.ui.res.pluralStringResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.semantics
@@ -40,6 +38,7 @@ import androidx.compose.ui.semantics.traversalIndex
 import androidx.compose.ui.unit.Dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.chalkmate.core.designsystem.ChalkmateDimensions
 import com.chalkmate.core.designsystem.ChalkmateTheme
 import com.chalkmate.core.domain.api.DrawingTool
 import com.chalkmate.core.model.BoardId
@@ -58,10 +57,12 @@ import com.chalkmate.feature.board.internal.BoardLayoutSpec
 import com.chalkmate.feature.board.internal.BoardMovePageButtons
 import com.chalkmate.feature.board.internal.BoardPageBar
 import com.chalkmate.feature.board.internal.BoardToolbar
+import com.chalkmate.feature.board.internal.LassoSelectionBar
 import com.chalkmate.feature.board.internal.LayoutSpacingPx
 import com.chalkmate.feature.board.internal.PageBarPlacement
 import com.chalkmate.feature.board.internal.SafeEdgeInsetsPx
 import com.chalkmate.feature.board.internal.ToolbarPlacement
+import com.chalkmate.feature.board.internal.boardPageAreaDescription
 import com.chalkmate.feature.board.internal.boardPageScrollSemantics
 import com.chalkmate.feature.board.internal.boardZoomShortcuts
 import com.chalkmate.feature.board.internal.measureAndPositionBoardFrame
@@ -104,6 +105,10 @@ data class BoardPageSlotState(
     val pageBackground: PageBackground = PageBackground.PLAIN,
     val patternLineColor: Color = Color.Unspecified,
     val patternDotColor: Color = Color.Unspecified,
+    val lassoEnabled: Boolean = false,
+    val selectedElementIds: List<ElementId> = emptyList(),
+    val onSelectionChanged: (List<ElementId>) -> Unit = {},
+    val onMoveSelectionCommit: (List<ElementId>, Double, Double) -> Unit = { _, _, _ -> },
 )
 
 /**
@@ -114,6 +119,7 @@ fun BoardRoute(
     modifier: Modifier = Modifier,
     viewModel: BoardViewModel = hiltViewModel(),
     onAllBoardsClick: () -> Unit = {},
+    onPresentClick: () -> Unit = {},
     onShareClick: () -> Unit = {},
     onSettingsClick: () -> Unit = {},
     pageContent: @Composable (BoardPageSlotState) -> Unit,
@@ -125,6 +131,12 @@ fun BoardRoute(
         onStrokesFinished = viewModel::onStrokesFinished,
         onEraseHits = viewModel::onEraseHits,
         onSelectTool = viewModel::onSelectTool,
+        onSelectLasso = viewModel::onSelectLasso,
+        onSelectionChanged = viewModel::onSelectionChanged,
+        onMoveSelectionCommit = viewModel::onMoveSelectionCommit,
+        onDuplicateSelection = viewModel::onDuplicateSelection,
+        onDeleteSelection = viewModel::onDeleteSelection,
+        onClearSelection = viewModel::onClearSelection,
         onSelectColor = viewModel::onSelectColor,
         onUndo = viewModel::onUndo,
         onRedo = viewModel::onRedo,
@@ -134,12 +146,14 @@ fun BoardRoute(
         onDeletePage = viewModel::onDeletePage,
         onPageBackgroundSelected = viewModel::onPageBackgroundSelected,
         onJumpToPage = viewModel::onJumpToPage,
+        onSetPageTitle = viewModel::onSetPageTitle,
         onToggleStylusOnly = viewModel::onToggleStylusOnly,
         onStylusOnlyFingerIgnored = viewModel::onStylusOnlyFingerIgnored,
         onStylusOnlyHintDismissed = viewModel::onStylusOnlyHintDismissed,
         onDeletedPageAnnouncementShown = viewModel::onDeletedPageAnnouncementShown,
         onPageJumpAnnouncementShown = viewModel::onPageJumpAnnouncementShown,
         onAllBoardsClick = onAllBoardsClick,
+        onPresentClick = onPresentClick,
         onShareClick = onShareClick,
         onSettingsClick = onSettingsClick,
         onViewportChange = viewModel::onViewportChange,
@@ -163,6 +177,12 @@ fun BoardScreen(
     onStrokesFinished: (PageId, List<Element.Stroke>) -> Unit = { _, _ -> },
     onEraseHits: (List<ElementId>) -> Unit = {},
     onSelectTool: (DrawingTool) -> Unit = {},
+    onSelectLasso: () -> Unit = {},
+    onSelectionChanged: (List<ElementId>) -> Unit = {},
+    onMoveSelectionCommit: (List<ElementId>, Double, Double) -> Unit = { _, _, _ -> },
+    onDuplicateSelection: () -> Unit = {},
+    onDeleteSelection: () -> Unit = {},
+    onClearSelection: () -> Unit = {},
     onSelectColor: (ColorToken) -> Unit = {},
     onUndo: () -> Unit = {},
     onRedo: () -> Unit = {},
@@ -172,12 +192,14 @@ fun BoardScreen(
     onDeletePage: () -> Unit = {},
     onPageBackgroundSelected: (PageBackground) -> Unit = {},
     onJumpToPage: (PageId) -> Unit = {},
+    onSetPageTitle: (PageId, String?) -> Unit = { _, _ -> },
     onToggleStylusOnly: () -> Unit = {},
     onStylusOnlyFingerIgnored: () -> Unit = {},
     onStylusOnlyHintDismissed: () -> Unit = {},
     onDeletedPageAnnouncementShown: () -> Unit = {},
     onPageJumpAnnouncementShown: () -> Unit = {},
     onAllBoardsClick: () -> Unit = {},
+    onPresentClick: () -> Unit = {},
     onShareClick: () -> Unit = {},
     onSettingsClick: () -> Unit = {},
     onViewportChange: (Viewport) -> Unit = {},
@@ -195,65 +217,84 @@ fun BoardScreen(
         onFingerIgnored = onStylusOnlyFingerIgnored,
         onDryPageDrawn = onDryPageDrawn,
         onViewportChange = onViewportChange,
+        onSelectionChanged = onSelectionChanged,
+        onMoveSelectionCommit = onMoveSelectionCommit,
     )
     BoardScreenFrame(
         uiState = uiState,
         slotState = slotState,
+        actions = BoardScreenActions(
+            onSelectTool = onSelectTool,
+            onSelectLasso = onSelectLasso,
+            onDuplicateSelection = onDuplicateSelection,
+            onDeleteSelection = onDeleteSelection,
+            onClearSelection = onClearSelection,
+            onSelectColor = onSelectColor,
+            onUndo = onUndo,
+            onRedo = onRedo,
+            onPreviousPage = onPreviousPage,
+            onNextPage = onNextPage,
+            onAddPage = onAddPage,
+            onDeletePage = onDeletePage,
+            onPageBackgroundSelected = onPageBackgroundSelected,
+            onJumpToPage = onJumpToPage,
+            onSetPageTitle = onSetPageTitle,
+            onToggleStylusOnly = onToggleStylusOnly,
+            onStylusOnlyHintDismissed = onStylusOnlyHintDismissed,
+            onDeletedPageAnnouncementShown = onDeletedPageAnnouncementShown,
+            onPageJumpAnnouncementShown = onPageJumpAnnouncementShown,
+            onAllBoardsClick = onAllBoardsClick,
+            onPresentClick = onPresentClick,
+            onShareClick = onShareClick,
+            onSettingsClick = onSettingsClick,
+            onViewportChange = onViewportChange,
+            onZoomOut = onZoomOut,
+            onFitPage = onFitPage,
+            onZoomIn = onZoomIn,
+            onMovePage = onMovePage,
+        ),
         modifier = modifier,
-        onSelectTool = onSelectTool,
-        onSelectColor = onSelectColor,
-        onUndo = onUndo,
-        onRedo = onRedo,
-        onPreviousPage = onPreviousPage,
-        onNextPage = onNextPage,
-        onAddPage = onAddPage,
-        onDeletePage = onDeletePage,
-        onPageBackgroundSelected = onPageBackgroundSelected,
-        onJumpToPage = onJumpToPage,
-        onToggleStylusOnly = onToggleStylusOnly,
-        onStylusOnlyHintDismissed = onStylusOnlyHintDismissed,
-        onDeletedPageAnnouncementShown = onDeletedPageAnnouncementShown,
-        onPageJumpAnnouncementShown = onPageJumpAnnouncementShown,
-        onAllBoardsClick = onAllBoardsClick,
-        onShareClick = onShareClick,
-        onSettingsClick = onSettingsClick,
-        onViewportChange = onViewportChange,
-        onZoomOut = onZoomOut,
-        onFitPage = onFitPage,
-        onZoomIn = onZoomIn,
-        onMovePage = onMovePage,
         pageContent = pageContent,
     )
 }
 
-@Suppress("LongParameterList")
+private data class BoardScreenActions(
+    val onSelectTool: (DrawingTool) -> Unit,
+    val onSelectLasso: () -> Unit,
+    val onDuplicateSelection: () -> Unit,
+    val onDeleteSelection: () -> Unit,
+    val onClearSelection: () -> Unit,
+    val onSelectColor: (ColorToken) -> Unit,
+    val onUndo: () -> Unit,
+    val onRedo: () -> Unit,
+    val onPreviousPage: () -> Unit,
+    val onNextPage: () -> Unit,
+    val onAddPage: () -> Unit,
+    val onDeletePage: () -> Unit,
+    val onPageBackgroundSelected: (PageBackground) -> Unit,
+    val onJumpToPage: (PageId) -> Unit,
+    val onSetPageTitle: (PageId, String?) -> Unit,
+    val onToggleStylusOnly: () -> Unit,
+    val onStylusOnlyHintDismissed: () -> Unit,
+    val onDeletedPageAnnouncementShown: () -> Unit,
+    val onPageJumpAnnouncementShown: () -> Unit,
+    val onAllBoardsClick: () -> Unit,
+    val onPresentClick: () -> Unit,
+    val onShareClick: () -> Unit,
+    val onSettingsClick: () -> Unit,
+    val onViewportChange: (Viewport) -> Unit,
+    val onZoomOut: () -> Unit,
+    val onFitPage: () -> Unit,
+    val onZoomIn: () -> Unit,
+    val onMovePage: (PanDirection) -> Unit,
+)
+
 @Composable
 private fun BoardScreenFrame(
     uiState: BoardUiState,
     slotState: BoardPageSlotState,
+    actions: BoardScreenActions,
     modifier: Modifier,
-    onSelectTool: (DrawingTool) -> Unit,
-    onSelectColor: (ColorToken) -> Unit,
-    onUndo: () -> Unit,
-    onRedo: () -> Unit,
-    onPreviousPage: () -> Unit,
-    onNextPage: () -> Unit,
-    onAddPage: () -> Unit,
-    onDeletePage: () -> Unit,
-    onPageBackgroundSelected: (PageBackground) -> Unit,
-    onJumpToPage: (PageId) -> Unit,
-    onToggleStylusOnly: () -> Unit,
-    onStylusOnlyHintDismissed: () -> Unit,
-    onDeletedPageAnnouncementShown: () -> Unit,
-    onPageJumpAnnouncementShown: () -> Unit,
-    onAllBoardsClick: () -> Unit,
-    onShareClick: () -> Unit,
-    onSettingsClick: () -> Unit,
-    onViewportChange: (Viewport) -> Unit,
-    onZoomOut: () -> Unit,
-    onFitPage: () -> Unit,
-    onZoomIn: () -> Unit,
-    onMovePage: (PanDirection) -> Unit,
     pageContent: @Composable (BoardPageSlotState) -> Unit,
 ) {
     val colors = ChalkmateTheme.colors
@@ -266,9 +307,9 @@ private fun BoardScreenFrame(
             .background(colors.board.surround)
             .boardZoomShortcuts(
                 enabled = !uiState.isCorrupt,
-                onZoomIn = onZoomIn,
-                onZoomOut = onZoomOut,
-                onFitPage = onFitPage,
+                onZoomIn = actions.onZoomIn,
+                onZoomOut = actions.onZoomOut,
+                onFitPage = actions.onFitPage,
             )
             .focusable(),
     ) {
@@ -285,28 +326,7 @@ private fun BoardScreenFrame(
             safeInsets = safeInsets,
             pageEdgeColor = colors.board.pageEdge,
             pageDescription = pageDescription,
-            onSelectTool = onSelectTool,
-            onSelectColor = onSelectColor,
-            onToggleStylusOnly = onToggleStylusOnly,
-            onUndo = onUndo,
-            onRedo = onRedo,
-            onPreviousPage = onPreviousPage,
-            onNextPage = onNextPage,
-            onAddPage = onAddPage,
-            onDeletePage = onDeletePage,
-            onPageBackgroundSelected = onPageBackgroundSelected,
-            onJumpToPage = onJumpToPage,
-            onStylusOnlyHintDismissed = onStylusOnlyHintDismissed,
-            onDeletedPageAnnouncementShown = onDeletedPageAnnouncementShown,
-            onPageJumpAnnouncementShown = onPageJumpAnnouncementShown,
-            onAllBoardsClick = onAllBoardsClick,
-            onShareClick = onShareClick,
-            onSettingsClick = onSettingsClick,
-            onViewportChange = onViewportChange,
-            onZoomOut = onZoomOut,
-            onFitPage = onFitPage,
-            onZoomIn = onZoomIn,
-            onMovePage = onMovePage,
+            actions = actions,
             pageContent = pageContent,
         )
     }
@@ -321,28 +341,7 @@ private fun BoardScreenContent(
     safeInsets: SafeEdgeInsetsDp,
     pageEdgeColor: Color,
     pageDescription: String,
-    onSelectTool: (DrawingTool) -> Unit,
-    onSelectColor: (ColorToken) -> Unit,
-    onToggleStylusOnly: () -> Unit,
-    onUndo: () -> Unit,
-    onRedo: () -> Unit,
-    onPreviousPage: () -> Unit,
-    onNextPage: () -> Unit,
-    onAddPage: () -> Unit,
-    onDeletePage: () -> Unit,
-    onPageBackgroundSelected: (PageBackground) -> Unit,
-    onJumpToPage: (PageId) -> Unit,
-    onStylusOnlyHintDismissed: () -> Unit,
-    onDeletedPageAnnouncementShown: () -> Unit,
-    onPageJumpAnnouncementShown: () -> Unit,
-    onAllBoardsClick: () -> Unit,
-    onShareClick: () -> Unit,
-    onSettingsClick: () -> Unit,
-    onViewportChange: (Viewport) -> Unit,
-    onZoomOut: () -> Unit,
-    onFitPage: () -> Unit,
-    onZoomIn: () -> Unit,
-    onMovePage: (PanDirection) -> Unit,
+    actions: BoardScreenActions,
     pageContent: @Composable (BoardPageSlotState) -> Unit,
 ) {
     val showAllBoardsInToolbar = layoutConfig.toolbarPlacement == ToolbarPlacement.START_COLUMN
@@ -353,20 +352,22 @@ private fun BoardScreenContent(
             BoardPageBar(
                 uiState = uiState,
                 placement = layoutConfig.pageBarPlacement,
-                onPreviousPage = onPreviousPage,
-                onNextPage = onNextPage,
-                onAddPage = onAddPage,
-                onDeletePage = onDeletePage,
+                onPreviousPage = actions.onPreviousPage,
+                onNextPage = actions.onNextPage,
+                onAddPage = actions.onAddPage,
+                onDeletePage = actions.onDeletePage,
                 showAllBoardsButton = !showAllBoardsInToolbar,
-                onAllBoardsClick = onAllBoardsClick,
-                onPageBackgroundSelected = onPageBackgroundSelected,
-                onJumpToPage = onJumpToPage,
-                onShareClick = onShareClick,
-                onSettingsClick = onSettingsClick,
+                onAllBoardsClick = actions.onAllBoardsClick,
+                onPageBackgroundSelected = actions.onPageBackgroundSelected,
+                onJumpToPage = actions.onJumpToPage,
+                onSetPageTitle = actions.onSetPageTitle,
+                onPresentClick = actions.onPresentClick,
+                onShareClick = actions.onShareClick,
+                onSettingsClick = actions.onSettingsClick,
                 showZoomControls = !showAllBoardsInToolbar,
-                onZoomOut = onZoomOut,
-                onFitPage = onFitPage,
-                onZoomIn = onZoomIn,
+                onZoomOut = actions.onZoomOut,
+                onFitPage = actions.onFitPage,
+                onZoomIn = actions.onZoomIn,
             )
         },
         toolbar = {
@@ -375,17 +376,18 @@ private fun BoardScreenContent(
                 placement = layoutConfig.toolbarPlacement,
                 inlinePalette = layoutConfig.inlinePalette,
                 hasTopBar = layoutConfig.pageBarPlacement == PageBarPlacement.TOP_BAR,
-                onSelectTool = onSelectTool,
-                onSelectColor = onSelectColor,
-                onToggleStylusOnly = onToggleStylusOnly,
-                onUndo = onUndo,
-                onRedo = onRedo,
+                onSelectTool = actions.onSelectTool,
+                onSelectLasso = actions.onSelectLasso,
+                onSelectColor = actions.onSelectColor,
+                onToggleStylusOnly = actions.onToggleStylusOnly,
+                onUndo = actions.onUndo,
+                onRedo = actions.onRedo,
                 showAllBoardsButton = showAllBoardsInToolbar,
-                onAllBoardsClick = onAllBoardsClick,
+                onAllBoardsClick = actions.onAllBoardsClick,
                 showZoomControls = showAllBoardsInToolbar,
-                onZoomOut = onZoomOut,
-                onFitPage = onFitPage,
-                onZoomIn = onZoomIn,
+                onZoomOut = actions.onZoomOut,
+                onFitPage = actions.onFitPage,
+                onZoomIn = actions.onZoomIn,
             )
         },
         page = {
@@ -394,11 +396,7 @@ private fun BoardScreenContent(
                 slotState = slotState,
                 pageEdgeColor = pageEdgeColor,
                 pageDescription = pageDescription,
-                onStylusOnlyHintDismissed = onStylusOnlyHintDismissed,
-                onDeletedPageAnnouncementShown = onDeletedPageAnnouncementShown,
-                onPageJumpAnnouncementShown = onPageJumpAnnouncementShown,
-                onViewportChange = onViewportChange,
-                onMovePage = onMovePage,
+                actions = actions,
                 pageContent = pageContent,
             )
         },
@@ -427,6 +425,8 @@ private fun rememberBoardPageSlotState(
     onFingerIgnored: () -> Unit,
     onDryPageDrawn: (PageId?) -> Unit,
     onViewportChange: (Viewport) -> Unit,
+    onSelectionChanged: (List<ElementId>) -> Unit,
+    onMoveSelectionCommit: (List<ElementId>, Double, Double) -> Unit,
 ): BoardPageSlotState {
     val colors = ChalkmateTheme.colors
     return BoardPageSlotState(
@@ -452,6 +452,10 @@ private fun rememberBoardPageSlotState(
         pageBackground = uiState.currentPageBackground,
         patternLineColor = colors.board.patternLine,
         patternDotColor = colors.board.patternDot,
+        lassoEnabled = uiState.isLassoActive && uiState.isReady && !uiState.isCorrupt,
+        selectedElementIds = uiState.selectedElementIds,
+        onSelectionChanged = onSelectionChanged,
+        onMoveSelectionCommit = onMoveSelectionCommit,
     )
 }
 
@@ -519,18 +523,13 @@ private fun BoardScreenLayout(
     }
 }
 
-@Suppress("LongParameterList")
 @Composable
 private fun BoardPageSurfaceFrame(
     uiState: BoardUiState,
     slotState: BoardPageSlotState,
     pageEdgeColor: Color,
     pageDescription: String,
-    onStylusOnlyHintDismissed: () -> Unit,
-    onDeletedPageAnnouncementShown: () -> Unit,
-    onPageJumpAnnouncementShown: () -> Unit,
-    onViewportChange: (Viewport) -> Unit,
-    onMovePage: (PanDirection) -> Unit,
+    actions: BoardScreenActions,
     pageContent: @Composable (BoardPageSlotState) -> Unit,
 ) {
     val pageEdgeStroke = dimensionResource(R.dimen.board_page_edge_stroke)
@@ -541,7 +540,7 @@ private fun BoardPageSurfaceFrame(
             .border(width = pageEdgeStroke, color = pageEdgeColor)
             .padding(pageEdgeStroke)
             .clipToBounds()
-            .boardPageScrollSemantics(uiState.viewport, onViewportChange)
+            .boardPageScrollSemantics(uiState.viewport, actions.onViewportChange)
             .semantics {
                 isTraversalGroup = true
                 traversalIndex = TRAVERSAL_INDEX_PAGE_AREA
@@ -551,25 +550,7 @@ private fun BoardPageSurfaceFrame(
         if (uiState.isCorrupt) {
             BoardCorruptErrorContent(modifier = Modifier.align(Alignment.Center))
         } else {
-            pageContent(slotState)
-            if (!uiState.isReady && uiState.strokesLoaded) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .pointerInput(Unit) {
-                            awaitPointerEventScope {
-                                while (true) {
-                                    awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
-                                }
-                            }
-                        },
-                )
-            }
-            BoardMovePageButtons(
-                viewport = uiState.viewport,
-                enabled = !uiState.isCorrupt,
-                onMovePage = onMovePage,
-            )
+            BoardPageSurfaceBody(uiState, slotState, actions, pageContent)
         }
         BoardAnnouncementsOverlay(
             deletedPageNumber = uiState.deletedPageNumber,
@@ -578,10 +559,50 @@ private fun BoardPageSurfaceFrame(
             pageNumber = uiState.pageNumber,
             pageCount = uiState.pageCount,
             itemCount = uiState.itemCount,
-            onDeletedPageAnnouncementShown = onDeletedPageAnnouncementShown,
-            onStylusOnlyHintDismissed = onStylusOnlyHintDismissed,
-            onPageJumpAnnouncementShown = onPageJumpAnnouncementShown,
+            onDeletedPageAnnouncementShown = actions.onDeletedPageAnnouncementShown,
+            onStylusOnlyHintDismissed = actions.onStylusOnlyHintDismissed,
+            onPageJumpAnnouncementShown = actions.onPageJumpAnnouncementShown,
             modifier = Modifier.align(Alignment.TopCenter),
+        )
+    }
+}
+
+@Composable
+private fun androidx.compose.foundation.layout.BoxScope.BoardPageSurfaceBody(
+    uiState: BoardUiState,
+    slotState: BoardPageSlotState,
+    actions: BoardScreenActions,
+    pageContent: @Composable (BoardPageSlotState) -> Unit,
+) {
+    pageContent(slotState)
+    if (!uiState.isReady && uiState.strokesLoaded) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .pointerInput(Unit) {
+                    awaitPointerEventScope {
+                        while (true) {
+                            awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
+                        }
+                    }
+                },
+        )
+    }
+    BoardMovePageButtons(
+        viewport = uiState.viewport,
+        enabled = !uiState.isCorrupt,
+        onMovePage = actions.onMovePage,
+    )
+    if (uiState.hasSelection) {
+        LassoSelectionBar(
+            selectedCount = uiState.selectedElementCount,
+            enabled = uiState.isReady && !uiState.isWritingGroup && !uiState.isCorrupt,
+            onDuplicate = actions.onDuplicateSelection,
+            onDelete = actions.onDeleteSelection,
+            onClear = actions.onClearSelection,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(ChalkmateDimensions.AnnouncementMargin),
         )
     }
 }
@@ -601,17 +622,4 @@ private fun ReportBoardReadyWhenDrawn(uiState: BoardUiState, drawnPageId: PageId
     }
     val predicate = remember { { isReadyState.value } }
     ReportDrawnWhen(predicate)
-}
-
-@Composable
-private fun boardPageAreaDescription(uiState: BoardUiState): String = if (uiState.pageCount > 0) {
-    pluralStringResource(
-        R.plurals.board_page_area_description,
-        uiState.itemCount,
-        uiState.pageNumber,
-        uiState.pageCount,
-        uiState.itemCount,
-    )
-} else {
-    stringResource(R.string.board_page_area_empty)
 }

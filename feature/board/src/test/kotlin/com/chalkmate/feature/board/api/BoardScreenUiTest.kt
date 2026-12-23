@@ -233,7 +233,7 @@ class BoardScreenUiTest {
 
         windowSize = COMPACT_PORTRAIT_SIZE
         composeTestRule.waitForIdle()
-        val phoneUndo = undoNode.getBoundsInRoot()
+        val phoneUndo = undoNode.performScrollTo().getBoundsInRoot()
         val phonePrev = prevNode.getBoundsInRoot()
         val phonePage = composeTestRule.onNodeWithContentDescription(pageDesc).getBoundsInRoot()
         assertTrue(phonePrev.top >= phonePage.bottom, "Compact portrait page bar sits below page")
@@ -247,7 +247,7 @@ class BoardScreenUiTest {
 
         windowSize = COMPACT_HEIGHT_SIZE
         composeTestRule.waitForIdle()
-        val landUndo = undoNode.getBoundsInRoot()
+        val landUndo = undoNode.performScrollTo().getBoundsInRoot()
         val landPrev = prevNode.getBoundsInRoot()
         assertTrue(landPrev.left > landUndo.right, "Compact height puts toolbar on left and page bar on right")
     }
