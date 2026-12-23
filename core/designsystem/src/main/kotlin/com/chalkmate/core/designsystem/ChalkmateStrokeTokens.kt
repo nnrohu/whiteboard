@@ -15,6 +15,14 @@ object ChalkmateStrokeTokens {
     const val HIGHLIGHT_GREEN: String = "highlight.green"
     const val HIGHLIGHT_PINK: String = "highlight.pink"
 
+    const val PEN_WIDTH_FINE: Double = 2.5
+    const val PEN_WIDTH_MEDIUM: Double = 4.5
+    const val PEN_WIDTH_BOLD: Double = 9.0
+
+    const val HIGHLIGHTER_WIDTH_NARROW: Double = 16.0
+    const val HIGHLIGHTER_WIDTH_MEDIUM: Double = 28.0
+    const val HIGHLIGHTER_WIDTH_WIDE: Double = 44.0
+
     private const val INK_PREFIX: String = "ink."
     private const val HIGHLIGHT_PREFIX: String = "highlight."
 
@@ -36,6 +44,16 @@ object ChalkmateStrokeTokens {
 
     /** All supported stroke tokens in toolbar display order. */
     val allTokens: List<String> = penTokens + highlighterTokens
+
+    /** Ordered pen width presets in 1600 x 900 page units (Fine, Medium, Bold). */
+    val penWidths: List<Double> = listOf(PEN_WIDTH_FINE, PEN_WIDTH_MEDIUM, PEN_WIDTH_BOLD)
+
+    /** Ordered highlighter width presets in 1600 x 900 page units (Narrow, Medium, Wide). */
+    val highlighterWidths: List<Double> = listOf(
+        HIGHLIGHTER_WIDTH_NARROW,
+        HIGHLIGHTER_WIDTH_MEDIUM,
+        HIGHLIGHTER_WIDTH_WIDE,
+    )
 
     /**
      * Maps any known or unknown token string to a valid canonical token without throwing. Unknown

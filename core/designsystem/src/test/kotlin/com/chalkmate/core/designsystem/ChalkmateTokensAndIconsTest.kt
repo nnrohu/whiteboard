@@ -42,54 +42,78 @@ class ChalkmateTokensAndIconsTest {
 
     @Test
     fun `shared icons use 24dp intrinsic size and 24x24 viewport`() {
-        listOf(
-            ChalkmateIcons.DeletePage,
-            ChalkmateIcons.StylusOnly,
-            ChalkmateIcons.Add,
-            ChalkmateIcons.MoreOptions,
-            ChalkmateIcons.EmptyBoards,
-            ChalkmateIcons.AllBoards,
-            ChalkmateIcons.Pen,
-            ChalkmateIcons.Highlighter,
-            ChalkmateIcons.Eraser,
-            ChalkmateIcons.Undo,
-            ChalkmateIcons.Redo,
-            ChalkmateIcons.PreviousPage,
-            ChalkmateIcons.NextPage,
-            ChalkmateIcons.ZoomOut,
-            ChalkmateIcons.ZoomIn,
-            ChalkmateIcons.MoveUp,
-            ChalkmateIcons.MoveDown,
-            ChalkmateIcons.MoveLeft,
-            ChalkmateIcons.MoveRight,
-            ChalkmateIcons.Settings,
-            ChalkmateIcons.Share,
-            ChalkmateIcons.PageList,
-            ChalkmateIcons.BackgroundPlain,
-            ChalkmateIcons.BackgroundRuled,
-            ChalkmateIcons.BackgroundGrid,
-            ChalkmateIcons.BackgroundDots,
-            ChalkmateIcons.Present,
-            ChalkmateIcons.Lasso,
-            ChalkmateIcons.Duplicate,
-            ChalkmateIcons.EditTitle,
-            ChalkmateIcons.LaserPointer,
-            ChalkmateIcons.ExportImage,
-            ChalkmateIcons.Close,
-            ChalkmateIcons.Shapes,
-            ChalkmateIcons.ShapeLine,
-            ChalkmateIcons.ShapeArrow,
-            ChalkmateIcons.ShapeRectangle,
-            ChalkmateIcons.ShapeEllipse,
-            ChalkmateIcons.ShapeTriangle,
-            ChalkmateIcons.TextTool,
-            ChalkmateIcons.InsertImage,
-            ChalkmateIcons.Edit,
-        ).forEach { icon ->
+        val icons = allSharedIcons()
+        assertEquals(icons.size, icons.map { it.name }.toSet().size)
+        icons.forEach { icon ->
             assertEquals(24.dp, icon.defaultWidth)
             assertEquals(24.dp, icon.defaultHeight)
             assertEquals(24f, icon.viewportWidth)
             assertEquals(24f, icon.viewportHeight)
         }
+    }
+
+    private fun allSharedIcons() = listOf(
+        ChalkmateIcons.DeletePage,
+        ChalkmateIcons.StylusOnly,
+        ChalkmateIcons.Add,
+        ChalkmateIcons.MoreOptions,
+        ChalkmateIcons.EmptyBoards,
+        ChalkmateIcons.AllBoards,
+        ChalkmateIcons.Pen,
+        ChalkmateIcons.Highlighter,
+        ChalkmateIcons.Eraser,
+        ChalkmateIcons.Undo,
+        ChalkmateIcons.Redo,
+        ChalkmateIcons.PreviousPage,
+        ChalkmateIcons.NextPage,
+        ChalkmateIcons.ZoomOut,
+        ChalkmateIcons.ZoomIn,
+        ChalkmateIcons.MoveUp,
+        ChalkmateIcons.MoveDown,
+        ChalkmateIcons.MoveLeft,
+        ChalkmateIcons.MoveRight,
+        ChalkmateIcons.Settings,
+        ChalkmateIcons.Share,
+        ChalkmateIcons.PageList,
+        ChalkmateIcons.BackgroundPlain,
+        ChalkmateIcons.BackgroundRuled,
+        ChalkmateIcons.BackgroundGrid,
+        ChalkmateIcons.BackgroundDots,
+        ChalkmateIcons.Present,
+        ChalkmateIcons.Lasso,
+        ChalkmateIcons.Duplicate,
+        ChalkmateIcons.EditTitle,
+        ChalkmateIcons.LaserPointer,
+        ChalkmateIcons.ExportImage,
+        ChalkmateIcons.Close,
+        ChalkmateIcons.Shapes,
+        ChalkmateIcons.ShapeLine,
+        ChalkmateIcons.ShapeArrow,
+        ChalkmateIcons.ShapeRectangle,
+        ChalkmateIcons.ShapeEllipse,
+        ChalkmateIcons.ShapeTriangle,
+        ChalkmateIcons.TextTool,
+        ChalkmateIcons.InsertImage,
+        ChalkmateIcons.Edit,
+        ChalkmateIcons.DuplicatePage,
+        ChalkmateIcons.ClearPage,
+        ChalkmateIcons.BringToFront,
+        ChalkmateIcons.SendToBack,
+        ChalkmateIcons.Search,
+        ChalkmateIcons.Sort,
+        ChalkmateIcons.Import,
+        ChalkmateIcons.Backup,
+    )
+
+    @Test
+    fun `stroke width preset tokens match approved Sprint 8 values`() {
+        assertEquals(listOf(2.5, 4.5, 9.0), ChalkmateStrokeTokens.penWidths)
+        assertEquals(listOf(16.0, 28.0, 44.0), ChalkmateStrokeTokens.highlighterWidths)
+        assertEquals(2.5, ChalkmateStrokeTokens.PEN_WIDTH_FINE)
+        assertEquals(4.5, ChalkmateStrokeTokens.PEN_WIDTH_MEDIUM)
+        assertEquals(9.0, ChalkmateStrokeTokens.PEN_WIDTH_BOLD)
+        assertEquals(16.0, ChalkmateStrokeTokens.HIGHLIGHTER_WIDTH_NARROW)
+        assertEquals(28.0, ChalkmateStrokeTokens.HIGHLIGHTER_WIDTH_MEDIUM)
+        assertEquals(44.0, ChalkmateStrokeTokens.HIGHLIGHTER_WIDTH_WIDE)
     }
 }

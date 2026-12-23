@@ -401,6 +401,94 @@ object ChalkmateIcons {
         )
     }
 
+    val DuplicatePage: ImageVector by lazy {
+        strokedIcon(
+            name = "ChalkmateDuplicatePage",
+            paths = listOf(
+                "M9,7H19V20H9Z",
+                "M15,7V4H5V17H9",
+                "M14,11V16",
+                "M11.5,13.5H16.5",
+            ),
+        )
+    }
+
+    val ClearPage: ImageVector by lazy {
+        strokedIcon(
+            name = "ChalkmateClearPage",
+            paths = listOf(
+                "M5,4H19V20H5Z",
+                "M9,9L15,15",
+                "M15,9L9,15",
+            ),
+        )
+    }
+
+    val BringToFront: ImageVector by lazy {
+        strokedIcon(
+            name = "ChalkmateBringToFront",
+            paths = listOf(
+                "M4,4H20",
+                "M12,20V8",
+                "M7,13L12,8L17,13",
+            ),
+        )
+    }
+
+    val SendToBack: ImageVector by lazy {
+        strokedIcon(
+            name = "ChalkmateSendToBack",
+            paths = listOf(
+                "M4,20H20",
+                "M12,4V16",
+                "M7,11L12,16L17,11",
+            ),
+        )
+    }
+
+    val Search: ImageVector by lazy {
+        strokedIcon(
+            name = "ChalkmateSearch",
+            paths = listOf(
+                "M11,4A7,7 0 1,0 11,18A7,7 0 1,0 11,4Z",
+                "M16.2,16.2L20.5,20.5",
+            ),
+        )
+    }
+
+    val Sort: ImageVector by lazy {
+        strokedIcon(
+            name = "ChalkmateSort",
+            paths = listOf(
+                "M4,7H20",
+                "M4,12H15",
+                "M4,17H10",
+            ),
+        )
+    }
+
+    val Import: ImageVector by lazy {
+        strokedIcon(
+            name = "ChalkmateImport",
+            paths = listOf(
+                "M12,15V3",
+                "M7,10L12,15L17,10",
+                "M5,15V19C5,20.1 5.9,21 7,21H17C18.1,21 19,20.1 19,19V15",
+            ),
+        )
+    }
+
+    val Backup: ImageVector by lazy {
+        strokedIcon(
+            name = "ChalkmateBackup",
+            paths = listOf(
+                "M4,4H20V8H4Z",
+                "M5.5,8V19C5.5,19.6 5.9,20 6.5,20H17.5C18.1,20 18.5,19.6 18.5,19V8",
+                "M10,12.5H14",
+            ),
+        )
+    }
+
     private fun filledIcon(name: String, pathData: String): ImageVector = ImageVector.Builder(
         name = name,
         defaultWidth = ChalkmateDimensions.IconSize,
