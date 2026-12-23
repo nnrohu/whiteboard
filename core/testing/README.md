@@ -24,6 +24,8 @@ Types other modules may use live in `com.chalkmate.core.testing.api`. Everything
 | `FakeBoardImageExporter` | In-memory `BoardImageExporter` fake recording `(BoardId, PageId)` calls with success/failure overrides, `delayMs`, and a `hold`/`release` gate (`S6-04`) |
 | `PageTitleFixtures` | Deterministic Sprint 6 `set_page_title` (`1.4`, ADR 0012) fixture logs covering set, rename, clear (`null`), undo, and redo (`S6-04`) |
 | `LassoFixtures` | Deterministic Sprint 6 multi-stroke page, lasso polygon, and grouped (`1.1`) move, duplicate, and delete fixture logs (`S6-04`) |
+| `FakeLocalImageAssetStore` | In-memory `LocalImageAssetStore` fake supporting put/get/delete, orphan cleanup, failure injection, and reset without disk I/O (`S7-06`) |
+| `TeachingElementsFixtures` | Deterministic Sprint 7 fixture logs covering all 5 shapes, UTF-8/Devanagari text, image with required `alt`, grouped mixed resize (`1.1`), and `reorder_pages` (`1.5`) undo/redo (`S7-06`) |
 
 ## Allowed dependencies
 `core:domain`. See [docs/architecture.md](../../docs/architecture.md#modules); anything else fails the build.
