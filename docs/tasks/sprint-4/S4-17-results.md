@@ -14,10 +14,10 @@ Date: `2026-12-22`
 | `SM-M526B` (`RFCR91BNLAF`) | Android 13 (API 33) | `:core:ink:connectedDebugAndroidTest` | 31 | 0 | 0 | `InkDrawingSurface` (13/13), `InkPinchPanGesture` (4/4), `InkSavedImageFirst` (4/4), `InkStrokeMappingAndHit` (4/4), `InkStylusOnlyAndDrawn` (3/3), `InkViewportSurface` (3/3) — re-run on `#143` (42 s; includes `#142` fix) |
 | `SM-M526B` (`RFCR91BNLAF`) | Android 13 (API 33) | `:core:data:connectedDebugAndroidTest` | passed | 0 | 0 | Includes `S4-06` page-first index test (`#132`), `S4-07` summary update cost measurement (`#133`), and `PreloadedPageOpsStore` (`#141`) |
 | `SM-M526B` (`RFCR91BNLAF`) | Android 13 (API 33) | `:benchmarks:connectedBenchmarkAndroidTest` | 10 | 0 | 0 | Full suite on `#141` (`ZoomPanBenchmark` PASS at `P90 -5.67 ms`) + 3 uncached startup tests on `#143` (`NoPageCacheProfile` `1,118.28 ms`, `NoPageCacheNone` `1,200.77 ms`, `TimeToInteractive` `1,102.95 ms`); see [sprint-4-review.md](sprint-4-review.md) |
-| `Pixel_Tablet` | API 36 | `:app`, `:e2e`, `:core:ink` | — | — | — | **NOT RUN** (emulator not booted) |
-| `Api24_Tablet` | API 24 | `:app`, `:e2e`, `:core:ink` | — | — | — | **NOT RUN** (emulator not booted) |
-| Phone emulator | API 36 | `:app`, `:e2e` | — | — | — | **NOT RUN** (emulator not booted) |
+| `Pixel_Tablet` | API 36 | `:app`, `:core:ink`, `:e2e` | 9 / 42 / 22 | 0 | 0 | Closed in Sprint 6 `S6-12` (`c52dcc9`; `:core:ink` run on `6982404`, identical `core:ink`) |
+| `Api24_Tablet` | API 24 | `:app`, `:core:ink`, `:e2e` | 7 / 41 / 17 | 2 / 0 / 5 | 0 | Closed in Sprint 6 `S6-12` (`c52dcc9`). Failures tracked in `#178` (`readNBytes` API 33+ test API, `stateDescription` API 30+, `am kill` PID retention) and `#179` (`11.8 MB` OOM in `MainActivityUiConfigurationTest`) |
+| `Pixel_10` | API 37 | `:app`, `:core:ink`, `:e2e` | 9 / 42 / 22 | 0 | 0 | Closed in Sprint 6 `S6-12` (`c52dcc9`; `wear.companion` disabled and `stylus_handwriting_enabled=0`) |
 
 ## Open matrix items
 
-- Run `:app`, `:e2e`, and `:core:ink` on `Pixel_Tablet` (API 36), `Api24_Tablet` (API 24), and a phone emulator before closing `S4-17`.
+- None — all three emulator rows ran in Sprint 6 `S6-12` (`c52dcc9`). Zero emulators left running. Follow-up API 24 failures are tracked in `#178` and `#179`.
