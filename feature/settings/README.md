@@ -12,7 +12,10 @@ Week 0: empty scaffold. A10 fills in this table when the owner's PR that adds a 
 
 | Type | What it does |
 | --- | --- |
-| | |
+| `SettingsUiState` | Immutable state for theme mode, default new-page background, stylus-only toggle, and load status |
+| `SettingsViewModel` | Observes `SessionSettingsRepository` and persists changes through settings use cases |
+| `SettingsRoute` | Hilt-wired entry connecting `SettingsViewModel` to `SettingsScreen` |
+| `SettingsScreen` | Stateless offline Settings screen (Theme, Default background, Stylus only, About and privacy) |
 
 ## Allowed dependencies
 `core:domain`, `core:ui`, `core:designsystem`. Never another feature. See [docs/architecture.md](../../docs/architecture.md#modules); anything else fails the build.
