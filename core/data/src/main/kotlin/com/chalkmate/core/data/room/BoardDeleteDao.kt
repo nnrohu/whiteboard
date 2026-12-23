@@ -24,4 +24,10 @@ internal interface BoardDeleteDao {
 
     @Query("DELETE FROM board_deletions WHERE board_id = :boardId")
     suspend fun deleteDeletionGuard(boardId: String): Int
+
+    @Query("SELECT payload_json FROM canvas_ops WHERE board_id = :boardId AND payload_json LIKE '%\"image\"%'")
+    suspend fun getImageOpPayloadsForBoard(boardId: String): List<String>
+
+    @Query("SELECT payload_json FROM canvas_ops WHERE payload_json LIKE '%\"image\"%'")
+    suspend fun getAllImageOpPayloads(): List<String>
 }

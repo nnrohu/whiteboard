@@ -5,6 +5,7 @@ import android.os.Trace
 import androidx.room.Room
 import androidx.room.withTransaction
 import com.chalkmate.core.data.repository.DryPageCacheCleaner
+import com.chalkmate.core.data.repository.FileLocalImageAssetStore
 import com.chalkmate.core.data.repository.OpLogTransactionRunner
 import com.chalkmate.core.data.repository.OrphanDerivedDataCleaner
 import com.chalkmate.core.data.repository.PreloadedPageOpsStore
@@ -112,8 +113,10 @@ internal abstract class OpLogDatabaseModule {
         @Singleton
         fun provideOrphanDerivedDataCleaner(
             summaryDao: BoardSummaryDao,
+            deleteDao: BoardDeleteDao,
             transactions: OpLogTransactionRunner,
             dryPageCacheCleaner: DryPageCacheCleaner,
+            assetStore: FileLocalImageAssetStore,
             sessionSettingsRepository: SessionSettingsRepository,
             optionalDispatchers: Optional<DispatcherProvider>,
             @ApplicationScope optionalApplicationScope: Optional<CoroutineScope>,
@@ -124,6 +127,8 @@ internal abstract class OpLogDatabaseModule {
             sessionSettingsRepository = sessionSettingsRepository,
             dispatchers = optionalDispatchers.orElse(DefaultDataDispatchers),
             applicationScope = optionalApplicationScope.orElse(null),
+            deleteDao = deleteDao,
+            assetStore = assetStore,
         )
 
         @Provides
@@ -181,6 +186,7 @@ internal abstract class OpLogDatabaseModule {
             transactions: OpLogTransactionRunner,
             boardRepository: RoomBoardRepository,
             dryPageCacheCleaner: DryPageCacheCleaner,
+            assetStore: FileLocalImageAssetStore,
             sessionSettingsRepository: SessionSettingsRepository,
             optionalDispatchers: Optional<DispatcherProvider>,
         ): RoomBoardDeleter = RoomBoardDeleter(
@@ -190,6 +196,7 @@ internal abstract class OpLogDatabaseModule {
             dryPageCacheCleaner = dryPageCacheCleaner,
             sessionSettingsRepository = sessionSettingsRepository,
             dispatchers = optionalDispatchers.orElse(DefaultDataDispatchers),
+            assetStore = assetStore,
         )
     }
 }
