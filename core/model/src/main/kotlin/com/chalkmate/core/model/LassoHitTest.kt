@@ -28,6 +28,56 @@ object LassoHitTest {
         }
     }
 
+    /**
+     * Returns the IDs of all [Element.Stroke], [Element.Shape], [Element.Text], and [Element.Image]
+     * items in [elements] hit by the closed [polygon], preserving input order (spec `LS5`).
+     * Strokes match by point-in-polygon or segment intersection; shapes, text and images match by
+     * bounding-box enclosure or edge intersection.
+     */
+    fun selectElements(elements: List<Element>, polygon: List<StrokePoint>): List<ElementId> {
+        if (polygon.size < MIN_POLYGON_POINTS || elements.isEmpty()) return emptyList()
+        return buildList {
+            for (element in elements) {
+                val hit = when (element) {
+                    is Element.Stroke -> strokeMatchesPolygon(element, polygon)
+
+                    is Element.Shape,
+                    is Element.Text,
+                    is Element.Image,
+                    -> boundsMatchesPolygon(element.bounds, polygon)
+
+                    is Element.Equation -> false
+                }
+                if (hit) add(element.id)
+            }
+        }
+    }
+
+    private fun boundsMatchesPolygon(bounds: Bounds, polygon: List<StrokePoint>): Boolean {
+        val left = bounds.x
+        val top = bounds.y
+        val right = bounds.x + bounds.w
+        val bottom = bounds.y + bounds.h
+        val corners = listOf(
+            StrokePoint(left, top, t = 0L),
+            StrokePoint(right, top, t = 0L),
+            StrokePoint(right, bottom, t = 0L),
+            StrokePoint(left, bottom, t = 0L),
+        )
+        val hasVertexInBounds = polygon.any { pt ->
+            pt.x in (left - EPSILON)..(right + EPSILON) && pt.y in (top - EPSILON)..(bottom + EPSILON)
+        }
+        val edges = listOf(
+            corners[0] to corners[1],
+            corners[1] to corners[2],
+            corners[2] to corners[3],
+            corners[3] to corners[0],
+        )
+        return corners.any { isPointInPolygon(it, polygon) } ||
+            hasVertexInBounds ||
+            edges.any { (start, end) -> segmentIntersectsPolygon(start, end, polygon) }
+    }
+
     private fun strokeMatchesPolygon(stroke: Element.Stroke, polygon: List<StrokePoint>): Boolean {
         val points = stroke.points
         return points.any { isPointInPolygon(it, polygon) } ||

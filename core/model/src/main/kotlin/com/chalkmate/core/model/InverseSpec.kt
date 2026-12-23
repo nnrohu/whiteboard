@@ -10,6 +10,7 @@ internal sealed interface InverseSpec {
     data class UpdateElement(val pageId: PageId, val elementId: ElementId, val changes: ElementChanges) : InverseSpec
     data class SetPageBackground(val pageId: PageId, val background: PageBackground) : InverseSpec
     data class SetPageTitle(val pageId: PageId, val title: String?) : InverseSpec
+    data class ReorderPages(val pageIds: List<PageId>) : InverseSpec
 
     fun toCanvasOp(
         opId: OpId,
@@ -75,6 +76,16 @@ internal sealed interface InverseSpec {
             revertsOpId = revertsOpId,
             schemaVersion = CanvasOp.SCHEMA_VERSION_1_4,
         )
+
+        is ReorderPages -> CanvasOp.ReorderPages(
+            opId = opId,
+            boardId = boardId,
+            author = author,
+            pageIds = pageIds,
+            createdAt = createdAt,
+            revertsOpId = revertsOpId,
+            schemaVersion = CanvasOp.SCHEMA_VERSION_1_5,
+        )
     }
 
     fun matches(op: CanvasOp): Boolean {
@@ -130,6 +141,8 @@ internal fun computeInverseSpec(session: BoardReducer.Session, op: CanvasOp): In
         }
         InverseSpec.SetPageTitle(op.pageId, spec.title)
     }
+
+    is CanvasOp.ReorderPages -> InverseSpec.ReorderPages(session.currentPageOrder)
 
     is CanvasOp.SetBoardTitle -> error("Board-level op ${op.opId.value} has no inverse (ADR 0009)")
 }
