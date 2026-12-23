@@ -23,9 +23,11 @@ import com.chalkmate.core.model.Bounds
 import com.chalkmate.core.model.BrushFamily
 import com.chalkmate.core.model.Element
 import com.chalkmate.core.model.ElementId
+import com.chalkmate.core.model.ElementTransform
 import com.chalkmate.core.model.LassoHitTest
 import com.chalkmate.core.model.Page
 import com.chalkmate.core.model.PageDelta
+import com.chalkmate.core.model.ResizeCorner
 import com.chalkmate.core.model.StrokePoint
 import com.chalkmate.core.model.StrokeTransform
 import com.chalkmate.core.model.Viewport
@@ -33,6 +35,7 @@ import kotlin.math.abs
 
 /** Padding around [Bounds] in page units so thin or flat strokes stay easy to see and grab. */
 internal const val SELECTION_BOX_PADDING_PAGE_UNITS: Double = 12.0
+internal const val RESIZE_HANDLE_HIT_RADIUS_PAGE_UNITS: Double = 32.0
 internal const val MIN_LASSO_POINT_SPACING_PAGE_UNITS: Double = 2.0
 internal const val MIN_COMMIT_DELTA_PAGE_UNITS: Double = 0.5
 internal const val MAX_LASSO_POLYGON_POINTS: Int = 2_048
@@ -46,6 +49,8 @@ internal data class LassoGestureSnapshot(
     val selectedElementIds: List<ElementId>,
     val selectedBounds: Bounds?,
     val state: LassoOverlayState,
+    val elements: List<Element> = strokes,
+    val selectionContainsImage: Boolean = false,
 )
 
 /** Callbacks invoked when a lasso gesture completes (never during move frames). */
@@ -53,6 +58,8 @@ internal interface LassoGestureCallbacks {
     fun onSelectionChanged(ids: List<ElementId>)
 
     fun onMoveSelectionCommit(elementIds: List<ElementId>, dx: Double, dy: Double)
+
+    fun onResizeSelectionCommit(elementIds: List<ElementId>, fromBounds: Bounds, toBounds: Bounds) = Unit
 }
 
 /** Precomputed page-unit polyline preview used to translate selected strokes in draw phase without Ink meshes. */
@@ -74,6 +81,7 @@ internal class LassoOverlayState {
     val dragDx: MutableDoubleState = mutableDoubleStateOf(ZERO_DELTA)
     val dragDy: MutableDoubleState = mutableDoubleStateOf(ZERO_DELTA)
     val isDraggingSelection: MutableState<Boolean> = mutableStateOf(false)
+    val resizePreviewBounds: MutableState<Bounds?> = mutableStateOf(null)
 
     fun startLoop(point: StrokePoint) {
         clearDrag()
@@ -110,6 +118,7 @@ internal class LassoOverlayState {
         if (isDraggingSelection.value) isDraggingSelection.value = false
         dragDx.doubleValue = ZERO_DELTA
         dragDy.doubleValue = ZERO_DELTA
+        resizePreviewBounds.value = null
     }
 
     fun reset() {
@@ -125,7 +134,7 @@ internal class LassoGestureTracker(
     private val snapshotProvider: () -> LassoGestureSnapshot,
     private val callbacks: LassoGestureCallbacks,
 ) {
-    private enum class Mode { NONE, DRAW_LASSO, DRAG_SELECTION }
+    private enum class Mode { NONE, DRAW_LASSO, DRAG_SELECTION, RESIZE_SELECTION }
 
     private var mode: Mode = Mode.NONE
     private var activeState: LassoOverlayState? = null
@@ -136,6 +145,8 @@ internal class LassoGestureTracker(
     private var dragBounds: Bounds? = null
     private var dragIds: List<ElementId> = emptyList()
     private var hadSelection: Boolean = false
+    private var resizeCorner: ResizeCorner? = null
+    private var resizeLockAspect: Boolean = false
 
     fun start(positionPx: Offset, pageSize: IntSize) {
         cancel()
@@ -147,19 +158,37 @@ internal class LassoGestureTracker(
         movedBeyondSlop = false
         hadSelection = snapshot.selectedElementIds.isNotEmpty()
         val bounds = snapshot.selectedBounds
-        val insideBox = bounds != null &&
-            snapshot.selectedElementIds.isNotEmpty() &&
-            isPointInsideSelectionBox(bounds, pagePoint.x, pagePoint.y)
-        if (insideBox) {
-            mode = Mode.DRAG_SELECTION
-            dragStartPageX = pagePoint.x
-            dragStartPageY = pagePoint.y
-            dragBounds = bounds
-            dragIds = snapshot.selectedElementIds
-            snapshot.state.updateDrag(PageDelta(ZERO_DELTA, ZERO_DELTA))
+        val cornerHit = if (bounds != null && hadSelection) {
+            hitTestResizeCorner(bounds, pagePoint.x, pagePoint.y)
         } else {
-            mode = Mode.DRAW_LASSO
-            snapshot.state.startLoop(pagePoint)
+            null
+        }
+        val insideBox = bounds != null && hadSelection && isPointInsideSelectionBox(bounds, pagePoint.x, pagePoint.y)
+        when {
+            cornerHit != null && bounds != null -> {
+                mode = Mode.RESIZE_SELECTION
+                resizeCorner = cornerHit
+                resizeLockAspect = snapshot.selectionContainsImage
+                dragStartPageX = pagePoint.x
+                dragStartPageY = pagePoint.y
+                dragBounds = bounds
+                dragIds = snapshot.selectedElementIds
+                snapshot.state.resizePreviewBounds.value = bounds
+            }
+
+            insideBox -> {
+                mode = Mode.DRAG_SELECTION
+                dragStartPageX = pagePoint.x
+                dragStartPageY = pagePoint.y
+                dragBounds = bounds
+                dragIds = snapshot.selectedElementIds
+                snapshot.state.updateDrag(PageDelta(ZERO_DELTA, ZERO_DELTA))
+            }
+
+            else -> {
+                mode = Mode.DRAW_LASSO
+                snapshot.state.startLoop(pagePoint)
+            }
         }
     }
 
@@ -179,6 +208,23 @@ internal class LassoGestureTracker(
         }
         val pagePoint = toClampedPagePoint(positionPx, pageSize, viewportProvider())
         return when (mode) {
+            Mode.RESIZE_SELECTION -> {
+                val bounds = dragBounds
+                val corner = resizeCorner
+                if (bounds != null && corner != null) {
+                    active.resizePreviewBounds.value = ElementTransform.resizeBounds(
+                        start = bounds,
+                        corner = corner,
+                        dx = pagePoint.x - dragStartPageX,
+                        dy = pagePoint.y - dragStartPageY,
+                        lockAspectRatio = resizeLockAspect,
+                    )
+                    true
+                } else {
+                    false
+                }
+            }
+
             Mode.DRAG_SELECTION -> {
                 val bounds = dragBounds
                 if (bounds != null) {
@@ -212,11 +258,30 @@ internal class LassoGestureTracker(
             movedBeyondSlop = true
         }
         when (mode) {
+            Mode.RESIZE_SELECTION -> finishResizeDrag(state, pagePoint)
             Mode.DRAG_SELECTION -> finishSelectionDrag(state, pagePoint)
             Mode.DRAW_LASSO -> finishLassoLoop(state, snapshot, pagePoint)
             Mode.NONE -> Unit
         }
         clearFields()
+    }
+
+    private fun finishResizeDrag(state: LassoOverlayState, pagePoint: StrokePoint) {
+        val bounds = dragBounds
+        val corner = resizeCorner
+        val ids = dragIds
+        state.clearDrag()
+        if (bounds == null || corner == null || ids.isEmpty()) return
+        val nextBounds = ElementTransform.resizeBounds(
+            start = bounds,
+            corner = corner,
+            dx = pagePoint.x - dragStartPageX,
+            dy = pagePoint.y - dragStartPageY,
+            lockAspectRatio = resizeLockAspect,
+        )
+        if (nextBounds != bounds) {
+            callbacks.onResizeSelectionCommit(ids, bounds, nextBounds)
+        }
     }
 
     fun cancel() {
@@ -247,7 +312,7 @@ internal class LassoGestureTracker(
             if (hadSelection) callbacks.onSelectionChanged(emptyList())
             return
         }
-        val hits = LassoHitTest.selectStrokes(snapshot.strokes, polygon)
+        val hits = LassoHitTest.selectElements(snapshot.elements, polygon)
         if (hits != snapshot.selectedElementIds) {
             callbacks.onSelectionChanged(hits)
         }
@@ -263,6 +328,8 @@ internal class LassoGestureTracker(
         dragBounds = null
         dragIds = emptyList()
         hadSelection = false
+        resizeCorner = null
+        resizeLockAspect = false
     }
 }
 
@@ -364,8 +431,12 @@ internal fun DrawScope.drawLassoOverlay(bundle: LassoOverlayBundle, style: InkLa
     if (isDragging && hasDragOffset && bundle.selectedPreviews.isNotEmpty()) {
         drawTranslatedStrokePreviews(bundle.selectedPreviews, viewport, dx, dy, scaleX, scaleY)
     }
-    if (bundle.selectionBounds != null) {
-        drawSelectionBox(bundle.selectionBounds, dx, dy, viewport, scaleX, scaleY, style, strokeWidthPx, dashEffect)
+    val resizePreview = bundle.state.resizePreviewBounds.value
+    val activeBounds = resizePreview ?: bundle.selectionBounds
+    if (activeBounds != null) {
+        val boxDx = if (resizePreview != null) ZERO_DELTA else dx
+        val boxDy = if (resizePreview != null) ZERO_DELTA else dy
+        drawSelectionBox(activeBounds, boxDx, boxDy, viewport, scaleX, scaleY, style, strokeWidthPx, dashEffect)
     }
     val loop = bundle.state.polygon.value
     if (loop.size >= 2) {
@@ -428,6 +499,26 @@ private fun DrawScope.drawSelectionBox(
         size = boxSize,
         style = Stroke(width = strokeWidthPx, pathEffect = dashEffect),
     )
+    val handleSizePx = style.resizeHandleVisualSize.toPx()
+    val half = handleSizePx / 2f
+    val handleStroke = Stroke(width = style.resizeHandleStrokeWidth.toPx())
+    val corners = listOf(
+        Offset(left, top),
+        Offset(left + boxW, top),
+        Offset(left, top + boxH),
+        Offset(left + boxW, top + boxH),
+    )
+    corners.forEach { center ->
+        val handleTopLeft = Offset(center.x - half, center.y - half)
+        val handleSize = Size(handleSizePx, handleSizePx)
+        drawRect(color = style.resizeHandleFillColor, topLeft = handleTopLeft, size = handleSize)
+        drawRect(
+            color = style.resizeHandleStrokeColor,
+            topLeft = handleTopLeft,
+            size = handleSize,
+            style = handleStroke,
+        )
+    }
 }
 
 @Suppress("LongParameterList")
