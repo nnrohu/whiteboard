@@ -32,7 +32,7 @@ class CreateBoardUseCase(
      *
      * @throws IllegalArgumentException if [boardTitleFormatter] returns an invalid board title.
      */
-    suspend operator fun invoke(): Board {
+    suspend operator fun invoke(background: PageBackground = PageBackground.PLAIN): Board {
         val boardId = idGenerator.nextBoardId()
         val pageId = idGenerator.nextPageId()
         val createdAt = clock.now()
@@ -44,7 +44,7 @@ class CreateBoardUseCase(
             boardId = boardId,
             pageId = pageId,
             author = systemAuthor,
-            page = PageSpec(index = 0, background = PageBackground.PLAIN),
+            page = PageSpec(index = 0, background = background),
             createdAt = createdAt,
             schemaVersion = CanvasOp.SCHEMA_VERSION_1_0,
         )
@@ -59,7 +59,7 @@ class CreateBoardUseCase(
         opLogWriter.appendAll(listOf(createPageOp, setTitleOp))
         return Board(
             id = boardId,
-            pages = listOf(Page(id = pageId, background = PageBackground.PLAIN)),
+            pages = listOf(Page(id = pageId, background = background)),
             title = title,
         )
     }

@@ -2,9 +2,17 @@ package com.chalkmate.core.domain.api
 
 import com.chalkmate.core.model.BoardId
 import com.chalkmate.core.model.ColorToken
+import com.chalkmate.core.model.PageBackground
 import com.chalkmate.core.model.PageId
 import com.chalkmate.core.model.UserId
 import kotlinx.coroutines.flow.Flow
+
+/** User-selectable app appearance mode (`classroom-essentials`, Q6). */
+enum class ThemeMode {
+    SYSTEM,
+    LIGHT,
+    DARK,
+}
 
 /**
  * Supplies the local teacher identifier (`u_<ulid>`) attached as `author.userId` on teacher ops.
@@ -44,6 +52,10 @@ data class SessionSettings(
      * rather than inside a board (`B2`, `N1`, `N4`, `BH5`).
      */
     val startOnHome: Boolean = false,
+    /** Preferred app theme mode (`classroom-essentials`, Q6). */
+    val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    /** Default paper background applied when creating a new page or board (`Q3`). */
+    val defaultPageBackground: PageBackground = PageBackground.PLAIN,
 ) {
     init {
         require(lastInkingTool != DrawingTool.ERASER) {
@@ -124,6 +136,13 @@ data class SessionSettings(
 
     /** Enables or disables stylus-and-mouse-only input on the drawing page (`SO1`). */
     fun withStylusOnly(enabled: Boolean): SessionSettings = copy(stylusOnly = enabled)
+
+    /** Updates the preferred [ThemeMode] (`classroom-essentials`, Q6). */
+    fun withThemeMode(mode: ThemeMode): SessionSettings = copy(themeMode = mode)
+
+    /** Updates the default [PageBackground] for newly created pages and boards (`Q3`). */
+    fun withDefaultPageBackground(background: PageBackground): SessionSettings =
+        copy(defaultPageBackground = background)
 
     companion object {
         val DEFAULT_PEN_COLOR: ColorToken = ColorToken("ink.default")
