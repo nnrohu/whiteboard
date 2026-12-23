@@ -3,10 +3,12 @@ package com.chalkmate.app.pdf
 import android.content.Context
 import android.content.Intent
 import com.chalkmate.app.R
+import com.chalkmate.app.withExportImageProvider
 import com.chalkmate.core.domain.api.BoardImageExporter
 import com.chalkmate.core.domain.api.BoardReader
 import com.chalkmate.core.domain.api.DispatcherProvider
 import com.chalkmate.core.domain.api.ExportedImage
+import com.chalkmate.core.domain.api.LocalImageAssetStore
 import com.chalkmate.core.domain.api.MIME_TYPE_PNG
 import com.chalkmate.core.ink.api.InkPngExporter
 import com.chalkmate.core.model.BoardId
@@ -24,6 +26,7 @@ internal class AppBoardImageExporter(
     private val context: Context,
     private val boardReader: BoardReader,
     private val dispatchers: DispatcherProvider,
+    private val assetStore: LocalImageAssetStore? = null,
 ) : BoardImageExporter {
     @Suppress("TooGenericExceptionCaught")
     override suspend fun exportPagePng(boardId: BoardId, pageId: PageId): Result<ExportedImage> =
@@ -40,11 +43,14 @@ internal class AppBoardImageExporter(
                 val outputFile = File(exportsDir, fileName)
                 pruneExports(exportsDir, keepFileName = fileName)
 
-                val result = InkPngExporter.exportPageToPng(
-                    page = page,
-                    outputFile = outputFile,
-                    palette = lightPaperInkPalette(),
-                )
+                val result = withExportImageProvider(assetStore, listOf(page)) { imageProvider ->
+                    InkPngExporter.exportPageToPng(
+                        page = page,
+                        outputFile = outputFile,
+                        palette = lightPaperInkPalette(),
+                        imageProvider = imageProvider,
+                    )
+                }
                 val contentUri = resolveValidatedShareUri(context, outputFile)
                 Result.success(
                     ExportedImage(

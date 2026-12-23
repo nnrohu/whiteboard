@@ -180,6 +180,7 @@ class MainActivityUiConfigurationTest {
     private fun selectColor(@StringRes colorName: Int) {
         if (!isInlinePalette()) {
             composeTestRule.onNode(hasContentDescription(paletteButtonPrefix(), substring = true) and hasClickAction())
+                .performScrollTo()
                 .performClick()
         }
         onDesc(colorName).performClick()

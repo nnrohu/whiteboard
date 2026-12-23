@@ -8,11 +8,14 @@ import android.net.Uri
 import androidx.core.content.FileProvider
 import androidx.core.net.toUri
 import com.chalkmate.app.R
+import com.chalkmate.app.withExportImageProvider
 import com.chalkmate.core.designsystem.ChalkmateTheme
 import com.chalkmate.core.domain.api.BoardPdfExporter
 import com.chalkmate.core.domain.api.DispatcherProvider
 import com.chalkmate.core.domain.api.ExportedPdf
+import com.chalkmate.core.domain.api.LocalImageAssetStore
 import com.chalkmate.core.ink.api.InkPdfExporter
+import com.chalkmate.core.ink.api.InkPlaceholderColors
 import com.chalkmate.core.ink.api.InkSurfacePalette
 import com.chalkmate.core.model.Board
 import com.chalkmate.core.model.BoardId
@@ -31,19 +34,25 @@ private const val HASH_PREFIX_BYTES: Int = 8
  * light paper inside `cacheDir/exports/`, pruning stale exports, and returning a least-privilege
  * [FileProvider] `content://` URI (`PDF1`–`PDF3`, Q5, Q9).
  */
-internal class AppBoardPdfExporter(private val context: Context, private val dispatchers: DispatcherProvider) :
-    BoardPdfExporter {
+internal class AppBoardPdfExporter(
+    private val context: Context,
+    private val dispatchers: DispatcherProvider,
+    private val assetStore: LocalImageAssetStore? = null,
+) : BoardPdfExporter {
     override suspend fun export(board: Board): ExportedPdf = withContext(dispatchers.io) {
         val exportsDir = File(context.cacheDir, EXPORTS_DIR_NAME)
         val fileName = safeExportFileName(board.id)
         val outputFile = File(exportsDir, fileName)
         pruneExports(exportsDir, keepFileName = fileName)
 
-        val result = InkPdfExporter.exportBoardToPdf(
-            board = board,
-            outputFile = outputFile,
-            lightPalette = lightPaperInkPalette(),
-        )
+        val result = withExportImageProvider(assetStore, board.pages) { imageProvider ->
+            InkPdfExporter.exportBoardToPdf(
+                board = board,
+                outputFile = outputFile,
+                lightPalette = lightPaperInkPalette(),
+                imageProvider = imageProvider,
+            )
+        }
         val contentUri = resolveValidatedShareUri(context, outputFile)
         ExportedPdf(
             fileName = fileName,
@@ -126,6 +135,11 @@ internal fun lightPaperInkPalette(): InkSurfacePalette {
         strokeColors = light.strokeColors,
         patternLineColor = light.board.patternLine,
         patternDotColor = light.board.patternDot,
+        placeholderColors = InkPlaceholderColors(
+            surface = light.board.imagePlaceholderSurface,
+            border = light.board.imagePlaceholderBorder,
+            icon = light.board.imagePlaceholderIcon,
+        ),
     )
 }
 

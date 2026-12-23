@@ -5,6 +5,8 @@ import com.chalkmate.core.designsystem.ChalkmateDimensions
 import com.chalkmate.core.designsystem.ChalkmateTheme
 import com.chalkmate.core.domain.api.DrawingTool
 import com.chalkmate.core.ink.api.InkLassoStyle
+import com.chalkmate.core.ink.api.InkPlaceholderColors
+import com.chalkmate.core.ink.api.InkShapeTool
 import com.chalkmate.core.ink.api.InkSurfacePalette
 import com.chalkmate.core.ink.api.InkSurfaceTool
 import com.chalkmate.core.model.BoardId
@@ -13,6 +15,7 @@ import com.chalkmate.core.model.ElementId
 import com.chalkmate.core.model.Page
 import com.chalkmate.core.model.PageBackground
 import com.chalkmate.core.model.PageId
+import com.chalkmate.core.model.ShapeKind
 import com.chalkmate.core.model.Viewport
 import com.chalkmate.feature.board.api.BoardPageSlotState
 import com.chalkmate.feature.board.api.DEFAULT_BOARD_PALETTE_VERSION
@@ -57,6 +60,7 @@ class BoardInkSurfaceMappingTest {
                 pageColor = lightColors.board.page,
                 isDarkTheme = false,
                 strokeColors = lightColors.strokeColors,
+                placeholderColors = InkPlaceholderColors.defaultFor(false),
             ),
             lightPalette,
         )
@@ -74,6 +78,7 @@ class BoardInkSurfaceMappingTest {
                 pageColor = darkColors.board.page,
                 isDarkTheme = true,
                 strokeColors = darkColors.strokeColors,
+                placeholderColors = InkPlaceholderColors.defaultFor(true),
             ),
             darkPalette,
         )
@@ -144,10 +149,28 @@ class BoardInkSurfaceMappingTest {
                     strokeWidth = ChalkmateDimensions.SelectionStrokeWidth,
                     dashLength = ChalkmateDimensions.LassoDashLength,
                     dashGap = ChalkmateDimensions.LassoDashGap,
+                    resizeHandleFillColor = colors.board.resizeHandleFill,
+                    resizeHandleStrokeColor = colors.board.resizeHandleStroke,
+                    resizeHandleVisualSize = ChalkmateDimensions.ResizeHandleVisualSize,
+                    resizeHandleStrokeWidth = ChalkmateDimensions.ResizeHandleStrokeWidth,
+                    resizeHandleTouchTarget = ChalkmateDimensions.ResizeHandleTouchTarget,
                 ),
                 colors.toInkLassoStyle(),
             )
         }
+    }
+
+    @Test
+    fun `toInkShapeTool maps active shape kind colour and fill token`() {
+        val blue = ColorToken("ink.blue")
+        assertEquals(
+            InkShapeTool(ShapeKind.ARROW, strokeColor = blue, fillColor = blue, strokeWidth = 4.0),
+            sampleSlotState(selectedColor = blue).copy(
+                activeShapeKind = ShapeKind.ARROW,
+                shapeFillColor = blue,
+            ).toInkShapeTool(),
+        )
+        assertEquals(null, sampleSlotState().toInkShapeTool())
     }
 
     @Test
@@ -161,6 +184,11 @@ class BoardInkSurfaceMappingTest {
                     strokeColors = colors.strokeColors,
                     patternLineColor = colors.board.patternLine,
                     patternDotColor = colors.board.patternDot,
+                    placeholderColors = InkPlaceholderColors(
+                        surface = colors.board.imagePlaceholderSurface,
+                        border = colors.board.imagePlaceholderBorder,
+                        icon = colors.board.imagePlaceholderIcon,
+                    ),
                 ),
                 colors.toInkSurfacePalette(),
             )

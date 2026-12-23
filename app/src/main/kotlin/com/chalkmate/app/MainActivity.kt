@@ -14,6 +14,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.chalkmate.app.navigation.ChalkmateNavHost
 import com.chalkmate.core.designsystem.ChalkmateTheme
+import com.chalkmate.core.domain.api.DispatcherProvider
 import com.chalkmate.core.domain.api.IdGenerator
 import com.chalkmate.core.domain.api.ObserveThemeModeUseCase
 import com.chalkmate.core.domain.api.SessionSettingsRepository
@@ -42,6 +43,12 @@ class MainActivity : ComponentActivity() {
     @Inject
     internal lateinit var idGenerator: IdGenerator
 
+    @Inject
+    internal lateinit var imageProvider: AppInkImageProvider
+
+    @Inject
+    internal lateinit var dispatchers: DispatcherProvider
+
     override val fullyDrawnReporter: FullyDrawnReporter by lazy {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
             lateinit var executor: AttachedDrawExecutor
@@ -69,8 +76,19 @@ class MainActivity : ComponentActivity() {
                 ThemeMode.DARK -> true
             }
             ChalkmateTheme(darkTheme = darkTheme) {
-                ChalkmateNavHost(idGenerator = idGenerator)
+                ChalkmateNavHost(
+                    idGenerator = idGenerator,
+                    imageProvider = imageProvider,
+                    dispatchers = dispatchers,
+                )
             }
+        }
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (::imageProvider.isInitialized) {
+            imageProvider.clear()
         }
     }
 }
