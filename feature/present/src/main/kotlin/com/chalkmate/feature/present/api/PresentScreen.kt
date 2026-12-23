@@ -1,0 +1,291 @@
+package com.chalkmate.feature.present.api
+
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import android.view.WindowManager
+import androidx.compose.foundation.background
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.chalkmate.core.designsystem.ChalkmateTheme
+import com.chalkmate.core.model.Page
+import com.chalkmate.core.model.PageId
+import com.chalkmate.feature.present.R
+import com.chalkmate.feature.present.internal.PresentErrorCard
+import com.chalkmate.feature.present.internal.PresentFloatingHud
+import com.chalkmate.feature.present.internal.PresentLoadingCard
+import com.chalkmate.feature.present.internal.PresentPageListSheet
+
+private const val PAGE_ASPECT_RATIO: Float = (Page.WIDTH / Page.HEIGHT).toFloat()
+
+/**
+ * Stateful navigation entry binding [PresentViewModel] into [PresentScreen] (`S6-08`, `PR1`–`PR3`).
+ *
+ * Keeps the screen awake via [WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON] while composed
+ * (restoring the previous window flag state on dispose) and toggles system bars through
+ * [WindowInsetsControllerCompat] with transient swipe reveal whenever chrome visibility flips.
+ */
+@Composable
+fun PresentRoute(
+    onExitClick: () -> Unit,
+    pageSurface: @Composable (PresentPageSlotState, Modifier) -> Unit,
+    modifier: Modifier = Modifier,
+    viewModel: PresentViewModel = hiltViewModel(),
+) {
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    KeepScreenAwakeEffect()
+    SystemBarsVisibilityEffect(isChromeVisible = uiState.isChromeVisible)
+
+    PresentScreen(
+        uiState = uiState,
+        onPreviousPage = viewModel::onPreviousPage,
+        onNextPage = viewModel::onNextPage,
+        onJumpToPage = viewModel::onJumpToPage,
+        onToggleChrome = viewModel::onToggleChrome,
+        onToggleLaser = viewModel::onToggleLaser,
+        onOpenPageList = viewModel::onOpenPageList,
+        onDismissPageList = viewModel::onDismissPageList,
+        onRetryClick = viewModel::onRetry,
+        onExitClick = onExitClick,
+        pageSurface = pageSurface,
+        modifier = modifier,
+    )
+}
+
+/**
+ * Stateless full-screen offline Present screen (`S6-08`, `PR1`–`PR4`, `X1`, Q3, Q4, Q8).
+ */
+@Suppress("LongParameterList")
+@Composable
+fun PresentScreen(
+    uiState: PresentUiState,
+    onPreviousPage: () -> Unit,
+    onNextPage: () -> Unit,
+    onJumpToPage: (PageId) -> Unit,
+    onToggleChrome: () -> Unit,
+    onToggleLaser: () -> Unit,
+    onOpenPageList: () -> Unit,
+    onDismissPageList: () -> Unit,
+    onRetryClick: () -> Unit,
+    onExitClick: () -> Unit,
+    pageSurface: @Composable (PresentPageSlotState, Modifier) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = ChalkmateTheme.colors
+    val focusRequester = remember { FocusRequester() }
+    val errorKind = uiState.errorKind
+    val boardId = uiState.boardId
+    val activePage = uiState.activePage
+    val showCanvas = !uiState.isLoading && errorKind == null && boardId != null && activePage != null
+
+    LaunchedEffect(Unit) {
+        focusRequester.requestFocus()
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(colors.board.surround)
+            .focusRequester(focusRequester)
+            .focusable()
+            .onKeyEvent { event ->
+                handlePresentKeyEvent(
+                    eventType = event.type,
+                    key = event.key,
+                    uiState = uiState,
+                    onPreviousPage = onPreviousPage,
+                    onNextPage = onNextPage,
+                    onExitClick = onExitClick,
+                )
+            }
+            .pointerInput(showCanvas) {
+                if (showCanvas) {
+                    detectTapGestures { onToggleChrome() }
+                }
+            },
+    ) {
+        PresentStageContent(
+            uiState = uiState,
+            onToggleChrome = onToggleChrome,
+            onRetryClick = onRetryClick,
+            onExitClick = onExitClick,
+            pageSurface = pageSurface,
+            modifier = Modifier.align(Alignment.Center),
+        )
+
+        PresentFloatingHud(
+            uiState = uiState,
+            onPreviousPage = onPreviousPage,
+            onNextPage = onNextPage,
+            onOpenPageList = onOpenPageList,
+            onToggleLaser = onToggleLaser,
+            onExitClick = onExitClick,
+            modifier = Modifier.align(Alignment.BottomCenter),
+        )
+    }
+
+    if (showCanvas && uiState.isPageListOpen) {
+        PresentPageListSheet(
+            pages = uiState.pages,
+            currentPageId = activePage.id,
+            onSelectPage = onJumpToPage,
+            onDismiss = onDismissPageList,
+        )
+    }
+}
+
+@Suppress("LongParameterList")
+@Composable
+private fun PresentStageContent(
+    uiState: PresentUiState,
+    onToggleChrome: () -> Unit,
+    onRetryClick: () -> Unit,
+    onExitClick: () -> Unit,
+    pageSurface: @Composable (PresentPageSlotState, Modifier) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val errorKind = uiState.errorKind
+    val boardId = uiState.boardId
+    val activePage = uiState.activePage
+    when {
+        uiState.isLoading -> PresentLoadingCard(onExitClick = onExitClick, modifier = modifier)
+
+        errorKind != null -> PresentErrorCard(
+            errorKind = errorKind,
+            onRetryClick = onRetryClick,
+            onExitClick = onExitClick,
+            modifier = modifier,
+        )
+
+        boardId != null && activePage != null -> {
+            val pageDescription = stringResource(
+                R.string.present_page_area_description,
+                uiState.pageNumber,
+                uiState.pageCount,
+            )
+            val slotState = PresentPageSlotState(
+                boardId = boardId,
+                page = activePage,
+                pageRevision = uiState.pageRevision,
+                laserEnabled = uiState.isLaserEnabled,
+                onCanvasTap = onToggleChrome,
+            )
+            pageSurface(
+                slotState,
+                modifier
+                    .aspectRatio(PAGE_ASPECT_RATIO)
+                    .semantics { contentDescription = pageDescription },
+            )
+        }
+    }
+}
+
+@Suppress("LongParameterList")
+private fun handlePresentKeyEvent(
+    eventType: KeyEventType,
+    key: Key,
+    uiState: PresentUiState,
+    onPreviousPage: () -> Unit,
+    onNextPage: () -> Unit,
+    onExitClick: () -> Unit,
+): Boolean {
+    if (eventType != KeyEventType.KeyDown || uiState.isPageListOpen) return false
+    val canNavigate = !uiState.isLoading && uiState.errorKind == null
+    return when (key) {
+        Key.DirectionLeft -> if (canNavigate) {
+            if (uiState.canGoPrevious) onPreviousPage()
+            true
+        } else {
+            false
+        }
+
+        Key.DirectionRight -> if (canNavigate) {
+            if (uiState.canGoNext) onNextPage()
+            true
+        } else {
+            false
+        }
+
+        Key.Escape -> {
+            onExitClick()
+            true
+        }
+
+        else -> false
+    }
+}
+
+@Composable
+private fun KeepScreenAwakeEffect() {
+    val view = LocalView.current
+    val window = remember(view) { view.context.findActivity()?.window }
+    DisposableEffect(window) {
+        if (window == null) return@DisposableEffect onDispose {}
+        val flag = WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+        val wasKeepScreenOn = (window.attributes.flags and flag) != 0
+        window.addFlags(flag)
+        onDispose {
+            if (!wasKeepScreenOn) {
+                window.clearFlags(flag)
+            }
+        }
+    }
+}
+
+@Composable
+private fun SystemBarsVisibilityEffect(isChromeVisible: Boolean) {
+    val view = LocalView.current
+    val window = remember(view) { view.context.findActivity()?.window }
+    DisposableEffect(window) {
+        if (window == null) return@DisposableEffect onDispose {}
+        val controller = WindowCompat.getInsetsController(window, window.decorView)
+        val previousBehavior = controller.systemBarsBehavior
+        controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        onDispose {
+            controller.show(WindowInsetsCompat.Type.systemBars())
+            controller.systemBarsBehavior = previousBehavior
+        }
+    }
+    LaunchedEffect(window, isChromeVisible) {
+        if (window == null) return@LaunchedEffect
+        val controller = WindowCompat.getInsetsController(window, window.decorView)
+        if (isChromeVisible) {
+            controller.show(WindowInsetsCompat.Type.systemBars())
+        } else {
+            controller.hide(WindowInsetsCompat.Type.systemBars())
+        }
+    }
+}
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
