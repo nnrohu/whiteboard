@@ -25,6 +25,7 @@ import androidx.compose.ui.test.tryPerformAccessibilityChecks
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import com.chalkmate.core.designsystem.ChalkmateTheme
+import com.chalkmate.core.model.BoardId
 import com.chalkmate.feature.home.R
 import org.junit.Rule
 import org.junit.Test
@@ -56,6 +57,7 @@ class HomeScreenUiTest {
         composeTestRule.enableAccessibilityChecks()
         var windowSize by mutableStateOf(COMPACT_PORTRAIT)
         var darkTheme by mutableStateOf(false)
+        val sharedBoardIds = mutableListOf<BoardId>()
         var renameClicks = 0
         var deleteClicks = 0
 
@@ -66,6 +68,7 @@ class HomeScreenUiTest {
                         uiState = HomeScreenTestFixtures.populatedState(),
                         onOpenRename = { renameClicks++ },
                         onOpenDelete = { deleteClicks++ },
+                        onShareBoardClick = { sharedBoardIds += it },
                     )
                 }
             }
@@ -82,12 +85,14 @@ class HomeScreenUiTest {
         itemNode.assertIsDisplayed()
 
         val customActions = itemNode.fetchSemanticsNode().config[SemanticsActions.CustomActions]
-        assertEquals(
-            listOf(res.getString(R.string.home_action_rename), res.getString(R.string.home_action_delete)),
-            customActions.map { it.label },
-        )
-        assertTrue(customActions[0].action())
-        assertTrue(customActions[1].action())
+        val expectedLabels = listOf(
+            R.string.home_action_share_pdf,
+            R.string.home_action_rename,
+            R.string.home_action_delete,
+        ).map(res::getString)
+        assertEquals(expectedLabels, customActions.map { it.label })
+        customActions.forEach { assertTrue(it.action()) }
+        assertEquals(listOf(BoardId("b_01")), sharedBoardIds)
         assertEquals(1, renameClicks)
         assertEquals(1, deleteClicks)
 
@@ -180,6 +185,38 @@ class HomeScreenUiTest {
         composeTestRule.onNodeWithText(
             res.getQuantityString(R.plurals.home_delete_dialog_message, 3, "Algebra — Quadratic Equations", 3),
         ).assertIsDisplayed()
+    }
+
+    @Test
+    fun `settings icon and share pdf overflow menu invoke callbacks with board id`() {
+        var settingsClicks = 0
+        val sharedBoardIds = mutableListOf<BoardId>()
+        composeTestRule.setContent {
+            ChalkmateTheme(darkTheme = false) {
+                HomeScreen(
+                    uiState = HomeScreenTestFixtures.populatedState(),
+                    onSettingsClick = { settingsClicks++ },
+                    onShareBoardClick = { sharedBoardIds += it },
+                )
+            }
+        }
+        val res = composeTestRule.activity.resources
+        val settingsButton = composeTestRule.onNodeWithContentDescription(res.getString(R.string.home_action_settings))
+        val settingsBounds = settingsButton.getBoundsInRoot()
+        assertTrue((settingsBounds.right - settingsBounds.left).value >= MIN_TOUCH_TARGET_DP)
+        assertTrue((settingsBounds.bottom - settingsBounds.top).value >= MIN_TOUCH_TARGET_DP)
+        settingsButton.performClick()
+        assertEquals(1, settingsClicks)
+
+        val moreButtons = composeTestRule.onAllNodesWithContentDescription(
+            res.getString(R.string.home_action_more_options),
+        )
+        moreButtons[1].performClick()
+        val shareMenuItem = composeTestRule.onNodeWithText(res.getString(R.string.home_action_share_pdf))
+        val shareBounds = shareMenuItem.getBoundsInRoot()
+        assertTrue((shareBounds.bottom - shareBounds.top).value >= MIN_TOUCH_TARGET_DP)
+        shareMenuItem.performClick()
+        assertEquals(listOf(BoardId("b_02")), sharedBoardIds)
     }
 
     @Test
