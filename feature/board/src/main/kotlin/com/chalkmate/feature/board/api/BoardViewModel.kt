@@ -27,6 +27,7 @@ import com.chalkmate.core.domain.api.PageOpReader
 import com.chalkmate.core.domain.api.PageRevision
 import com.chalkmate.core.domain.api.PageRevisionReader
 import com.chalkmate.core.domain.api.PasteElementsUseCase
+import com.chalkmate.core.domain.api.RecognizeStrokesToTextUseCase
 import com.chalkmate.core.domain.api.RedoUseCase
 import com.chalkmate.core.domain.api.ReorderElementsUseCase
 import com.chalkmate.core.domain.api.ReorderPagesUseCase
@@ -59,6 +60,7 @@ import com.chalkmate.core.model.UndoRedoHistory
 import com.chalkmate.core.model.Viewport
 import com.chalkmate.feature.board.internal.BoardClassroomV2Controller
 import com.chalkmate.feature.board.internal.BoardElementsController
+import com.chalkmate.feature.board.internal.BoardHandwritingController
 import com.chalkmate.feature.board.internal.BoardLassoController
 import com.chalkmate.feature.board.internal.BoardSavedState
 import com.chalkmate.feature.board.internal.BoardSessionHelpers
@@ -124,6 +126,7 @@ class BoardViewModel(
     private val elementClipboard: ElementClipboard? = null,
     private val pasteElements: PasteElementsUseCase? = null,
     private val snapSelectionToShape: SnapSelectionToShapeUseCase? = null,
+    private val recognizeStrokesToText: RecognizeStrokesToTextUseCase? = null,
 ) : ViewModel(CoroutineScope(SupervisorJob() + dispatchers.main)) {
 
     @Inject
@@ -163,6 +166,7 @@ class BoardViewModel(
         elementClipboard = dependencies.elementClipboard,
         pasteElements = dependencies.pasteElements,
         snapSelectionToShape = dependencies.snapSelectionToShape,
+        recognizeStrokesToText = dependencies.recognizeStrokesToText,
     )
 
     private val computeDispatcher = dispatchers.default
@@ -186,6 +190,7 @@ class BoardViewModel(
     private var showPageJumpAnnouncement: Boolean = false
     private val lasso = BoardLassoController()
     private val shapeSnap = BoardShapeSnapController()
+    private val handwriting = BoardHandwritingController()
     private val elements = BoardElementsController()
     private val classroomV2 = BoardClassroomV2Controller()
     private var hintBoardId: BoardId? = null
@@ -623,6 +628,36 @@ class BoardViewModel(
     /** Clears the one-shot Ink-to-Shape announcement after accessibility announces it (`IS1`). */
     fun onShapeSnapFeedbackShown() {
         if (shapeSnap.clearFeedback()) publishUiState(historySnapshots.value)
+    }
+
+    /** Converts the pure-stroke lasso selection into one editable text element (`HR2`). */
+    fun onConvertSelectionToText() {
+        val useCase = recognizeStrokesToText
+        val strokeIds = _uiState.value.selectedPureStrokeIds.toSet()
+        val pageId = selectedPageId
+        if (!isWritingGroup && useCase != null && strokeIds.isNotEmpty()) {
+            if (pageId != null) {
+                runReadyGroupCommand { boardId, previous ->
+                    handwriting.convertSelectionToText(
+                        useCase = useCase,
+                        boardId = boardId,
+                        pageId = pageId,
+                        strokeIds = strokeIds,
+                        snapshot = previous,
+                        onCorrupt = ::markCorrupt,
+                        awaitNext = { awaitNextSnapshot(previous) },
+                        onConverted = { id, snap, targetPage ->
+                            lasso.selectCopiesInSnapshot(listOf(id), snap, targetPage)
+                        },
+                    )
+                }
+            }
+        }
+    }
+
+    /** Clears the one-shot Handwriting-to-Text announcement after it is shown or dismissed (`HR2`). */
+    fun onHandwritingFeedbackShown() {
+        if (handwriting.clearFeedback()) publishUiState(historySnapshots.value)
     }
 
     private fun reorderSelectedElements(toFront: Boolean) {
@@ -1076,6 +1111,7 @@ class BoardViewModel(
             pdfImportFeedback = classroomV2.pdfImportFeedback,
             clipboardFeedback = classroomV2.clipboardFeedback,
             shapeSnapFeedback = shapeSnap.feedback,
+            handwritingFeedback = handwriting.feedback,
         )
     }
 

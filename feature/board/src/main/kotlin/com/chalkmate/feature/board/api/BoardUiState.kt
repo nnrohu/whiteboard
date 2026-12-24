@@ -3,6 +3,7 @@ package com.chalkmate.feature.board.api
 import androidx.compose.runtime.Immutable
 import com.chalkmate.core.designsystem.ChalkmateStrokeTokens
 import com.chalkmate.core.domain.api.DrawingTool
+import com.chalkmate.core.domain.api.HandwritingLanguage
 import com.chalkmate.core.domain.api.SessionSettings
 import com.chalkmate.core.model.BoardId
 import com.chalkmate.core.model.Bounds
@@ -45,6 +46,19 @@ sealed interface ShapeSnapFeedback {
 
     /** The selected stroke could not be confidently recognized as a supported shape. */
     data object Unrecognized : ShapeSnapFeedback
+}
+
+/** Polite announcement state for on-device Handwriting-to-Text conversion (`HR2`). */
+@Immutable
+sealed interface HandwritingFeedback {
+    /** Replaced the selected strokes atomically with an editable text element. */
+    data object Converted : HandwritingFeedback
+
+    /** The active [language] pack must be downloaded in Settings before converting. */
+    data class ModelNotDownloaded(val language: HandwritingLanguage) : HandwritingFeedback
+
+    /** Recognition produced no text or failed; selected strokes remain untouched. */
+    data object Unrecognized : HandwritingFeedback
 }
 
 /**
@@ -91,6 +105,7 @@ data class BoardUiState(
     val pdfImportFeedback: PdfImportFeedback? = null,
     val clipboardFeedback: ClipboardFeedback? = null,
     val shapeSnapFeedback: ShapeSnapFeedback? = null,
+    val handwritingFeedback: HandwritingFeedback? = null,
 ) {
     init {
         require(lastInkingTool != DrawingTool.ERASER) {
@@ -145,6 +160,18 @@ data class BoardUiState(
     /** Whether the contextual selection bar shows an enabled `Snap to shape` action (`IS1`). */
     val canSnapSelectedStroke: Boolean
         get() = singleSelectedStrokeId != null && isReady && !isWritingGroup && !isCorrupt
+
+    /** Selected IDs when at least one element is selected and all of them are [Element.Stroke] (`HR2`). */
+    val selectedPureStrokeIds: List<ElementId>
+        get() {
+            if (selectedElementIds.isEmpty()) return emptyList()
+            val byId = currentPage?.elements?.associateBy { it.id } ?: return emptyList()
+            return if (selectedElementIds.all { id -> byId[id] is Element.Stroke }) selectedElementIds else emptyList()
+        }
+
+    /** Whether the contextual selection bar shows an enabled `Convert to text` action (`HR2`). */
+    val canConvertSelectedStrokesToText: Boolean
+        get() = selectedPureStrokeIds.isNotEmpty() && isReady && !isWritingGroup && !isCorrupt
 
     /** Active [Element.Text] being edited by the text dialog, or `null` when creating or closed. */
     val editingTextElement: Element.Text?
