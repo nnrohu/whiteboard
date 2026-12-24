@@ -12,10 +12,10 @@ Types other modules may use live in `com.chalkmate.feature.present.api`. Everyth
 | --- | --- |
 | `PRESENT_BOARD_ID_ARG` | `SavedStateHandle` key (`"boardId"`) identifying the board to present |
 | `PRESENT_INITIAL_PAGE_ID_ARG` | Optional `SavedStateHandle` key (`"initialPageId"`) selecting the starting page |
-| `PresentPageSlotState` | Read-only snapshot passed to the `app`-supplied canvas surface slot (`boardId`, `page`, `pageRevision`, `laserEnabled`, `onCanvasTap`) |
+| `PresentPageSlotState` | Read-only snapshot passed to the `app`-supplied canvas surface slot (`boardId`, `page`, `pageRevision`, `laserEnabled`, `onCanvasTap`, plus Sprint 11 `spotlightEnabled`, `curtainEnabled`, `quickMarkupEnabled`, `quickMarkupClearToken`) |
 | `PresentRoute` | Stateful entry binding `PresentViewModel` into `PresentScreen` with keep-screen-on and system-bar visibility effects |
 | `PresentScreen` | Stateless full-screen Compose UI with floating bottom pill HUD, keyboard shortcuts, read-only page list sheet, and loading/error cards |
-| `PresentUiState`, `PresentErrorKind`, `PresentTimerMode`, `PresentTimerState` | Immutable UI state (with `activePage`, `pageNumber`, `pageCount`, `canGoPrevious`, `canGoNext`, `timer`), error classification (`CORRUPT_BOARD`, `MISSING_BOARD`, `LOAD_FAILED`), and ephemeral lesson timer state (`STOPWATCH`, `MIN_5`, `MIN_10`, `MIN_15`, `MIN_30`) |
+| `PresentUiState`, `PresentErrorKind`, `PresentTimerMode`, `PresentTimerState`, `PresentFocusToolsState` | Immutable UI state (with `activePage`, `pageNumber`, `pageCount`, `canGoPrevious`, `canGoNext`, `timer`, `focusTools`), error classification (`CORRUPT_BOARD`, `MISSING_BOARD`, `LOAD_FAILED`), ephemeral lesson timer state (`STOPWATCH`, `MIN_5`, `MIN_10`, `MIN_15`, `MIN_30`), and ephemeral focus/markup tools state (`PT2`) |
 | `PresentViewModel` | Read-only Hilt-injected `ViewModel` observing `BoardReader` (and optional `PageRevisionReader`) with zero `OpLogWriter` dependency |
 
 ## Allowed dependencies

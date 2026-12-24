@@ -114,7 +114,19 @@ class PresentViewModel(
             if (state.isLoading || state.errorKind != null) {
                 state
             } else {
-                state.copy(isLaserEnabled = !state.isLaserEnabled)
+                val enable = !state.isLaserEnabled
+                state.copy(
+                    isLaserEnabled = enable,
+                    focusTools = if (enable) {
+                        state.focusTools.copy(
+                            spotlightEnabled = false,
+                            curtainEnabled = false,
+                            quickMarkupEnabled = false,
+                        )
+                    } else {
+                        state.focusTools
+                    },
+                )
             }
         }
     }
@@ -148,7 +160,72 @@ class PresentViewModel(
             if (state.isLoading || state.errorKind != null) {
                 state
             } else {
-                state.copy(timer = state.timer.copy(isPanelOpen = !state.timer.isPanelOpen))
+                val open = !state.timer.isPanelOpen
+                state.copy(
+                    timer = state.timer.copy(isPanelOpen = open),
+                    focusTools = if (open) state.focusTools.copy(isPanelOpen = false) else state.focusTools,
+                )
+            }
+        }
+    }
+
+    /** Toggles the ephemeral Present tools panel (`PT2`). */
+    fun onToggleToolsPanel() {
+        _uiState.update { state ->
+            if (state.isLoading || state.errorKind != null) {
+                state
+            } else {
+                val open = !state.focusTools.isPanelOpen
+                state.copy(
+                    focusTools = state.focusTools.copy(isPanelOpen = open),
+                    timer = if (open) state.timer.copy(isPanelOpen = false) else state.timer,
+                )
+            }
+        }
+    }
+
+    /** Collapses the Present tools panel while keeping any active overlay visible (`PT2`). */
+    fun onHideToolsPanel() {
+        _uiState.update { it.copy(focusTools = it.focusTools.copy(isPanelOpen = false)) }
+    }
+
+    /** Toggles the draggable Spotlight cutout overlay (`PT2`). */
+    fun onToggleSpotlight() = updateFocusTool { enable ->
+        copy(spotlightEnabled = enable, curtainEnabled = false, quickMarkupEnabled = false)
+    }
+
+    /** Toggles the draggable top-down Screen Curtain overlay (`PT2`). */
+    fun onToggleCurtain() = updateFocusTool { enable ->
+        copy(curtainEnabled = enable, spotlightEnabled = false, quickMarkupEnabled = false)
+    }
+
+    /** Toggles ephemeral Quick Markup ink over the slide (`PT2`). */
+    fun onToggleQuickMarkup() = updateFocusTool { enable ->
+        copy(quickMarkupEnabled = enable, spotlightEnabled = false, curtainEnabled = false)
+    }
+
+    /** Increments the clear token so `InkPresentSurface` wipes temporary quick markup strokes (`PT2`). */
+    fun onClearQuickMarkup() {
+        _uiState.update { state ->
+            if (state.isLoading || state.errorKind != null) {
+                state
+            } else {
+                val nextToken = state.focusTools.quickMarkupClearToken + 1
+                state.copy(focusTools = state.focusTools.copy(quickMarkupClearToken = nextToken))
+            }
+        }
+    }
+
+    private fun updateFocusTool(transform: PresentFocusToolsState.(Boolean) -> PresentFocusToolsState) {
+        _uiState.update { state ->
+            if (state.isLoading || state.errorKind != null) {
+                state
+            } else {
+                val next = state.focusTools.transform(state.focusTools.transform(true) != state.focusTools)
+                state.copy(
+                    focusTools = next,
+                    isLaserEnabled = if (next.hasActiveTool) false else state.isLaserEnabled,
+                )
             }
         }
     }
