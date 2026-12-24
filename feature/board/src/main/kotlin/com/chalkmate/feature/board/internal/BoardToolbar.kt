@@ -53,6 +53,8 @@ import com.chalkmate.core.designsystem.ChalkmateIcons
 import com.chalkmate.core.designsystem.ChalkmateTheme
 import com.chalkmate.core.domain.api.DrawingTool
 import com.chalkmate.core.model.ColorToken
+import com.chalkmate.core.model.HighlighterWidthPreset
+import com.chalkmate.core.model.PenWidthPreset
 import com.chalkmate.core.model.ShapeKind
 import com.chalkmate.feature.board.R
 import com.chalkmate.feature.board.api.BoardUiState
@@ -84,6 +86,8 @@ internal fun BoardToolbar(
     onToggleShapeFilled: () -> Unit = {},
     onSelectTextTool: () -> Unit = {},
     onInsertImageClick: () -> Unit = {},
+    onSelectPenWidthPreset: (PenWidthPreset) -> Unit = {},
+    onSelectHighlighterWidthPreset: (HighlighterWidthPreset) -> Unit = {},
 ) {
     var isPopupOpen by remember { mutableStateOf(false) }
     var isShapeMenuOpen by remember { mutableStateOf(false) }
@@ -128,6 +132,8 @@ internal fun BoardToolbar(
             onToggleShapeFilled = onToggleShapeFilled,
             onSelectTextTool = onSelectTextTool,
             onInsertImageClick = onInsertImageClick,
+            onSelectPenWidthPreset = onSelectPenWidthPreset,
+            onSelectHighlighterWidthPreset = onSelectHighlighterWidthPreset,
         )
     }
 
@@ -222,6 +228,8 @@ private fun ToolbarItemsContent(
     onToggleShapeFilled: () -> Unit,
     onSelectTextTool: () -> Unit,
     onInsertImageClick: () -> Unit,
+    onSelectPenWidthPreset: (PenWidthPreset) -> Unit,
+    onSelectHighlighterWidthPreset: (HighlighterWidthPreset) -> Unit,
 ) {
     val isVertical = placement == ToolbarPlacement.START_COLUMN
     if (showAllBoardsButton) {
@@ -255,6 +263,8 @@ private fun ToolbarItemsContent(
         onTogglePopup = onTogglePopup,
         onDismissPopup = onDismissPopup,
         onSelectColor = onSelectColor,
+        onSelectPenWidthPreset = onSelectPenWidthPreset,
+        onSelectHighlighterWidthPreset = onSelectHighlighterWidthPreset,
     )
     ToolbarDivider(isVertical = isVertical)
     UndoRedoActions(

@@ -46,9 +46,11 @@ import com.chalkmate.core.model.Bounds
 import com.chalkmate.core.model.ColorToken
 import com.chalkmate.core.model.Element
 import com.chalkmate.core.model.ElementId
+import com.chalkmate.core.model.HighlighterWidthPreset
 import com.chalkmate.core.model.PageBackground
 import com.chalkmate.core.model.PageId
 import com.chalkmate.core.model.PanDirection
+import com.chalkmate.core.model.PenWidthPreset
 import com.chalkmate.core.model.ShapeKind
 import com.chalkmate.core.model.TextFont
 import com.chalkmate.core.model.Viewport
@@ -125,6 +127,8 @@ data class BoardPageSlotState(
     val imagePlaceholderSurfaceColor: Color = Color.Unspecified,
     val imagePlaceholderBorderColor: Color = Color.Unspecified,
     val imagePlaceholderIconColor: Color = Color.Unspecified,
+    val penWidthPreset: PenWidthPreset = PenWidthPreset.MEDIUM,
+    val highlighterWidthPreset: HighlighterWidthPreset = HighlighterWidthPreset.MEDIUM,
 )
 
 /**
@@ -177,6 +181,12 @@ fun BoardRoute(
         onJumpToPage = viewModel::onJumpToPage,
         onSetPageTitle = viewModel::onSetPageTitle,
         onReorderPage = viewModel::onReorderPage,
+        onDuplicatePage = viewModel::onDuplicatePage,
+        onClearPage = viewModel::onClearPage,
+        onBringSelectionToFront = viewModel::onBringSelectionToFront,
+        onSendSelectionToBack = viewModel::onSendSelectionToBack,
+        onSelectPenWidthPreset = viewModel::onSelectPenWidthPreset,
+        onSelectHighlighterWidthPreset = viewModel::onSelectHighlighterWidthPreset,
         onToggleStylusOnly = viewModel::onToggleStylusOnly,
         onStylusOnlyFingerIgnored = viewModel::onStylusOnlyFingerIgnored,
         onStylusOnlyHintDismissed = viewModel::onStylusOnlyHintDismissed,
@@ -236,6 +246,12 @@ fun BoardScreen(
     onJumpToPage: (PageId) -> Unit = {},
     onSetPageTitle: (PageId, String?) -> Unit = { _, _ -> },
     onReorderPage: (PageId, Int) -> Unit = { _, _ -> },
+    onDuplicatePage: () -> Unit = {},
+    onClearPage: () -> Unit = {},
+    onBringSelectionToFront: () -> Unit = {},
+    onSendSelectionToBack: () -> Unit = {},
+    onSelectPenWidthPreset: (PenWidthPreset) -> Unit = {},
+    onSelectHighlighterWidthPreset: (HighlighterWidthPreset) -> Unit = {},
     onToggleStylusOnly: () -> Unit = {},
     onStylusOnlyFingerIgnored: () -> Unit = {},
     onStylusOnlyHintDismissed: () -> Unit = {},
@@ -273,7 +289,9 @@ fun BoardScreen(
             onSelectTool, onSelectLasso, onDuplicateSelection, onDeleteSelection, onClearSelection,
             onEditSelectedElement, onSelectShape, onToggleShapeFilled, onSelectTextTool, onInsertImageClick,
             onSelectColor, onUndo, onRedo, onPreviousPage, onNextPage, onAddPage, onDeletePage,
-            onPageBackgroundSelected, onJumpToPage, onSetPageTitle, onReorderPage, onToggleStylusOnly,
+            onPageBackgroundSelected, onJumpToPage, onSetPageTitle, onReorderPage, onDuplicatePage, onClearPage,
+            onBringSelectionToFront, onSendSelectionToBack, onSelectPenWidthPreset, onSelectHighlighterWidthPreset,
+            onToggleStylusOnly,
             onStylusOnlyHintDismissed, onDeletedPageAnnouncementShown, onPageJumpAnnouncementShown,
             onAllBoardsClick, onPresentClick, onShareClick, onSettingsClick, onViewportChange,
             onZoomOut, onFitPage, onZoomIn, onMovePage,
@@ -312,6 +330,12 @@ private data class BoardScreenActions(
     val onJumpToPage: (PageId) -> Unit,
     val onSetPageTitle: (PageId, String?) -> Unit,
     val onReorderPage: (PageId, Int) -> Unit,
+    val onDuplicatePage: () -> Unit,
+    val onClearPage: () -> Unit,
+    val onBringSelectionToFront: () -> Unit,
+    val onSendSelectionToBack: () -> Unit,
+    val onSelectPenWidthPreset: (PenWidthPreset) -> Unit,
+    val onSelectHighlighterWidthPreset: (HighlighterWidthPreset) -> Unit,
     val onToggleStylusOnly: () -> Unit,
     val onStylusOnlyHintDismissed: () -> Unit,
     val onDeletedPageAnnouncementShown: () -> Unit,
@@ -393,6 +417,7 @@ private fun BoardScreenContent(
                 onAllBoardsClick = actions.onAllBoardsClick,
                 onPageBackgroundSelected = actions.onPageBackgroundSelected, onJumpToPage = actions.onJumpToPage,
                 onSetPageTitle = actions.onSetPageTitle, onReorderPage = actions.onReorderPage,
+                onDuplicatePage = actions.onDuplicatePage, onClearPage = actions.onClearPage,
                 onPresentClick = actions.onPresentClick, onShareClick = actions.onShareClick,
                 onSettingsClick = actions.onSettingsClick, showZoomControls = !showAllBoardsInToolbar,
                 onZoomOut = actions.onZoomOut, onFitPage = actions.onFitPage, onZoomIn = actions.onZoomIn,
@@ -409,6 +434,8 @@ private fun BoardScreenContent(
                 onFitPage = actions.onFitPage, onZoomIn = actions.onZoomIn, onSelectLasso = actions.onSelectLasso,
                 onSelectShape = actions.onSelectShape, onToggleShapeFilled = actions.onToggleShapeFilled,
                 onSelectTextTool = actions.onSelectTextTool, onInsertImageClick = actions.onInsertImageClick,
+                onSelectPenWidthPreset = actions.onSelectPenWidthPreset,
+                onSelectHighlighterWidthPreset = actions.onSelectHighlighterWidthPreset,
             )
         },
         page = {
@@ -493,6 +520,8 @@ private fun rememberBoardPageSlotState(
         imagePlaceholderSurfaceColor = colors.board.imagePlaceholderSurface,
         imagePlaceholderBorderColor = colors.board.imagePlaceholderBorder,
         imagePlaceholderIconColor = colors.board.imagePlaceholderIcon,
+        penWidthPreset = uiState.penWidthPreset,
+        highlighterWidthPreset = uiState.highlighterWidthPreset,
     )
 }
 
@@ -639,6 +668,9 @@ private fun androidx.compose.foundation.layout.BoxScope.BoardPageSurfaceBody(
             onClear = actions.onClearSelection,
             showEdit = uiState.singleSelectedEditableElement != null,
             onEdit = actions.onEditSelectedElement,
+            showZOrder = uiState.canReorderSelectedElements,
+            onBringToFront = actions.onBringSelectionToFront,
+            onSendToBack = actions.onSendSelectionToBack,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .padding(ChalkmateDimensions.AnnouncementMargin),

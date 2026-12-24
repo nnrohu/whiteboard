@@ -7,11 +7,13 @@ import com.chalkmate.core.domain.api.AddPageUseCase
 import com.chalkmate.core.domain.api.AddShapeUseCase
 import com.chalkmate.core.domain.api.AddStrokeUseCase
 import com.chalkmate.core.domain.api.AddTextUseCase
+import com.chalkmate.core.domain.api.ClearPageUseCase
 import com.chalkmate.core.domain.api.CorruptOpLogException
 import com.chalkmate.core.domain.api.DeleteElementsUseCase
 import com.chalkmate.core.domain.api.DispatcherProvider
 import com.chalkmate.core.domain.api.DrawingTool
 import com.chalkmate.core.domain.api.DuplicateElementsUseCase
+import com.chalkmate.core.domain.api.DuplicatePageUseCase
 import com.chalkmate.core.domain.api.EraseStrokesUseCase
 import com.chalkmate.core.domain.api.InsertImageUseCase
 import com.chalkmate.core.domain.api.InvalidCanvasOpException
@@ -23,6 +25,7 @@ import com.chalkmate.core.domain.api.PageOpReader
 import com.chalkmate.core.domain.api.PageRevision
 import com.chalkmate.core.domain.api.PageRevisionReader
 import com.chalkmate.core.domain.api.RedoUseCase
+import com.chalkmate.core.domain.api.ReorderElementsUseCase
 import com.chalkmate.core.domain.api.ReorderPagesUseCase
 import com.chalkmate.core.domain.api.ResizeElementsUseCase
 import com.chalkmate.core.domain.api.SessionSettings
@@ -32,16 +35,20 @@ import com.chalkmate.core.domain.api.SetPageTitleUseCase
 import com.chalkmate.core.domain.api.UndoUseCase
 import com.chalkmate.core.domain.api.UpdateImageAltUseCase
 import com.chalkmate.core.domain.api.UpdateTextUseCase
+import com.chalkmate.core.domain.api.withHighlighterWidthPreset
+import com.chalkmate.core.domain.api.withPenWidthPreset
 import com.chalkmate.core.model.BoardId
 import com.chalkmate.core.model.Bounds
 import com.chalkmate.core.model.CanvasOp
 import com.chalkmate.core.model.ColorToken
 import com.chalkmate.core.model.Element
 import com.chalkmate.core.model.ElementId
+import com.chalkmate.core.model.HighlighterWidthPreset
 import com.chalkmate.core.model.Page
 import com.chalkmate.core.model.PageBackground
 import com.chalkmate.core.model.PageId
 import com.chalkmate.core.model.PanDirection
+import com.chalkmate.core.model.PenWidthPreset
 import com.chalkmate.core.model.ShapeKind
 import com.chalkmate.core.model.TextFont
 import com.chalkmate.core.model.UndoRedoHistory
@@ -104,6 +111,9 @@ class BoardViewModel(
     private val updateImageAlt: UpdateImageAltUseCase? = null,
     private val resizeElements: ResizeElementsUseCase? = null,
     private val reorderPages: ReorderPagesUseCase? = null,
+    private val duplicatePage: DuplicatePageUseCase? = null,
+    private val clearPage: ClearPageUseCase? = null,
+    private val reorderElements: ReorderElementsUseCase? = null,
 ) : ViewModel(CoroutineScope(SupervisorJob() + dispatchers.main)) {
 
     @Inject
@@ -136,6 +146,9 @@ class BoardViewModel(
         updateImageAlt = dependencies.updateImageAlt,
         resizeElements = dependencies.resizeElements,
         reorderPages = dependencies.reorderPages,
+        duplicatePage = dependencies.duplicatePage,
+        clearPage = dependencies.clearPage,
+        reorderElements = dependencies.reorderElements,
     )
 
     private val computeDispatcher = dispatchers.default
@@ -453,6 +466,66 @@ class BoardViewModel(
                 waitForNextSnapshot(previous)
             }
         }
+    }
+
+    /** Duplicates the active page right after it and switches to the copy (`PP1`). */
+    fun onDuplicatePage() {
+        val useCase = duplicatePage ?: return
+        val pageId = selectedPageId ?: return
+        runReadyGroupCommand { boardId, previous ->
+            val ops = useCase(boardId, pageId)
+            val createdPageId = (ops.firstOrNull() as? CanvasOp.CreatePage)?.pageId ?: return@runReadyGroupCommand
+            pendingCreatedPageId = createdPageId
+            selectPage(boardId, createdPageId)
+            historySnapshots.first { snap ->
+                snap != null && snap !== previous && snap.board.pages.any { it.id == createdPageId }
+            }
+        }
+    }
+
+    /** Clears every element on the active page top-down in one undoable group (`PP2`). */
+    fun onClearPage() {
+        val useCase = clearPage ?: return
+        val pageId = selectedPageId ?: return
+        runReadyGroupCommand { boardId, previous ->
+            val ops = useCase(boardId, pageId)
+            if (ops.isNotEmpty()) {
+                lasso.clearSelection()
+                waitForNextSnapshot(previous)
+            }
+        }
+    }
+
+    /** Brings selected elements to the front preserving relative order (`ZO2`). */
+    fun onBringSelectionToFront() = reorderSelectedElements(toFront = true)
+
+    /** Sends selected elements to the back preserving relative order (`ZO2`). */
+    fun onSendSelectionToBack() = reorderSelectedElements(toFront = false)
+
+    private fun reorderSelectedElements(toFront: Boolean) {
+        val useCase = reorderElements
+        val pageId = selectedPageId
+        val targetIds = lasso.selectedElementIds.toSet()
+        if (useCase != null && pageId != null && targetIds.isNotEmpty()) {
+            runReadyGroupCommand { boardId, previous ->
+                val result = if (toFront) {
+                    useCase.bringToFront(boardId, pageId, targetIds)
+                } else {
+                    useCase.sendToBack(boardId, pageId, targetIds)
+                }
+                if (result != null) waitForNextSnapshot(previous)
+            }
+        }
+    }
+
+    /** Updates the persisted pen width preset without altering existing strokes (`PP3`). */
+    fun onSelectPenWidthPreset(preset: PenWidthPreset) {
+        updateToolSettings { settings -> settings.withPenWidthPreset(preset) }
+    }
+
+    /** Updates the persisted highlighter width preset without altering existing strokes (`PP3`). */
+    fun onSelectHighlighterWidthPreset(preset: HighlighterWidthPreset) {
+        updateToolSettings { settings -> settings.withHighlighterWidthPreset(preset) }
     }
 
     /** Replaces the active lasso selection with distinct element IDs currently on the active page. */

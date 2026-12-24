@@ -61,6 +61,8 @@ internal fun BoardPageBar(
     onJumpToPage: (PageId) -> Unit = {},
     onSetPageTitle: (PageId, String?) -> Unit = { _, _ -> },
     onReorderPage: (PageId, Int) -> Unit = { _, _ -> },
+    onDuplicatePage: () -> Unit = {},
+    onClearPage: () -> Unit = {},
     onPresentClick: () -> Unit = {},
     onShareClick: () -> Unit = {},
     onSettingsClick: () -> Unit = {},
@@ -71,9 +73,11 @@ internal fun BoardPageBar(
 ) {
     var showBackgroundMenu by remember { mutableStateOf(false) }
     var showPageListSheet by remember { mutableStateOf(false) }
+    var showClearPageDialog by remember { mutableStateOf(false) }
     var editingTitlePageId by remember { mutableStateOf<PageId?>(null) }
     LaunchedEffect(uiState.canChangeBackground) { if (!uiState.canChangeBackground) showBackgroundMenu = false }
     LaunchedEffect(uiState.canJumpToPage) { if (!uiState.canJumpToPage) showPageListSheet = false }
+    LaunchedEffect(uiState.canClearPage) { if (!uiState.canClearPage) showClearPageDialog = false }
     LaunchedEffect(uiState.canEditPageTitle) { if (!uiState.canEditPageTitle) editingTitlePageId = null }
 
     val actions = PageBarActions(
@@ -105,15 +109,63 @@ internal fun BoardPageBar(
             traversalIndex = TRAVERSAL_INDEX_PAGE_BAR
         },
     )
+    PageBarOverlays(
+        uiState = uiState,
+        showPageListSheet = showPageListSheet,
+        showClearPageDialog = showClearPageDialog,
+        editingTitlePageId = editingTitlePageId,
+        onJumpToPage = onJumpToPage,
+        onSetPageTitle = onSetPageTitle,
+        onReorderPage = onReorderPage,
+        onDuplicatePage = onDuplicatePage,
+        onClearPage = onClearPage,
+        onDismissPageList = { showPageListSheet = false },
+        onRequestClearPage = { showClearPageDialog = true },
+        onDismissClearPage = { showClearPageDialog = false },
+        onEditTitle = { pageId -> editingTitlePageId = pageId },
+        onDismissEditTitle = { editingTitlePageId = null },
+    )
+}
+
+@Suppress("LongParameterList")
+@Composable
+private fun PageBarOverlays(
+    uiState: BoardUiState,
+    showPageListSheet: Boolean,
+    showClearPageDialog: Boolean,
+    editingTitlePageId: PageId?,
+    onJumpToPage: (PageId) -> Unit,
+    onSetPageTitle: (PageId, String?) -> Unit,
+    onReorderPage: (PageId, Int) -> Unit,
+    onDuplicatePage: () -> Unit,
+    onClearPage: () -> Unit,
+    onDismissPageList: () -> Unit,
+    onRequestClearPage: () -> Unit,
+    onDismissClearPage: () -> Unit,
+    onEditTitle: (PageId) -> Unit,
+    onDismissEditTitle: () -> Unit,
+) {
     if (showPageListSheet && uiState.canJumpToPage) {
         PageJumpBottomSheet(
             pages = uiState.pages,
             currentPageId = uiState.activePageId,
             onSelectPage = onJumpToPage,
-            onEditTitle = { pageId -> editingTitlePageId = pageId },
+            onEditTitle = onEditTitle,
             canReorderPages = uiState.canReorderPages,
             onReorderPage = onReorderPage,
-            onDismiss = { showPageListSheet = false },
+            canDuplicatePage = uiState.canDuplicatePage,
+            onDuplicatePage = onDuplicatePage,
+            canClearPage = uiState.canClearPage,
+            onRequestClearPage = onRequestClearPage,
+            onDismiss = onDismissPageList,
+        )
+    }
+    if (showClearPageDialog && uiState.canClearPage) {
+        ClearPageConfirmDialog(
+            pageNumber = uiState.pageNumber,
+            itemCount = uiState.itemCount,
+            onConfirm = onClearPage,
+            onDismiss = onDismissClearPage,
         )
     }
     val editingIndex = editingTitlePageId?.let { target -> uiState.pages.indexOfFirst { it.id == target } } ?: -1
@@ -124,7 +176,7 @@ internal fun BoardPageBar(
             pageNumber = editingIndex + 1,
             currentTitle = editingPage.title,
             onSave = { title -> onSetPageTitle(editingPage.id, title) },
-            onDismiss = { editingTitlePageId = null },
+            onDismiss = onDismissEditTitle,
         )
     }
 }
