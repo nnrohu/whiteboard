@@ -74,6 +74,8 @@ internal class BoardE2eDriver(val scope: UiAutomatorTestScope) {
     fun launchCleanBoard() {
         runShellCommand(scope, "am force-stop ${BoardLabels.TARGET_PACKAGE}")
         runShellCommand(scope, "pm clear ${BoardLabels.TARGET_PACKAGE}")
+        scope.device.pressHome()
+        scope.device.waitForIdle()
         launchMainActivity()
         waitForPage(pageNumber = 1, pageCount = 1, itemCount = 0)
         assertToolSelected(BoardLabels.TOOL_PEN)

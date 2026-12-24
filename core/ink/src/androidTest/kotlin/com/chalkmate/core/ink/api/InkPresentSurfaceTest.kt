@@ -196,7 +196,7 @@ class InkPresentSurfaceTest {
             hostView = LocalView.current
             TestPageHost {
                 InkPresentSurface(
-                    page = Page(id = PageId("p_focus_1"), background = PageBackground.PLAIN),
+                    page = Page(id = PageId("p_focus1"), background = PageBackground.PLAIN),
                     palette = LIGHT_PALETTE,
                     laserColor = LASER_COLOR,
                     laserGlowColor = LASER_GLOW_COLOR,
@@ -234,7 +234,7 @@ class InkPresentSurfaceTest {
 
     @Test
     fun quickMarkupDrawsAndClearsByTokenAndPageChange() {
-        var activePage by mutableStateOf(Page(id = PageId("p_markup_1"), background = PageBackground.PLAIN))
+        var activePage by mutableStateOf(Page(id = PageId("p_markup1"), background = PageBackground.PLAIN))
         var clearToken by mutableStateOf(0)
         lateinit var hostView: View
 
@@ -267,7 +267,7 @@ class InkPresentSurfaceTest {
         dispatchTouch(hostView, PAGE_OFFSET_X + 120f, PAGE_OFFSET_Y + 200f, PAGE_OFFSET_X + 440f, PAGE_OFFSET_Y + 200f)
         SystemClock.sleep(100L)
         assertTrue(countLaserPixels(takeScreenshot(), loc[0] + 140, loc[0] + 420, loc[1] + 200) > 10)
-        composeRule.runOnUiThread { activePage = Page(id = PageId("p_markup_2"), background = PageBackground.PLAIN) }
+        composeRule.runOnUiThread { activePage = Page(id = PageId("p_markup2"), background = PageBackground.PLAIN) }
         composeRule.waitForIdle()
         SystemClock.sleep(80L)
         assertEquals(0, countLaserPixels(takeScreenshot(), loc[0] + 140, loc[0] + 420, loc[1] + 200))
