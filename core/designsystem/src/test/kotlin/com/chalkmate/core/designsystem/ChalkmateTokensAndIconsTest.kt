@@ -107,6 +107,10 @@ class ChalkmateTokensAndIconsTest {
         ChalkmateIcons.Import,
         ChalkmateIcons.Backup,
         ChalkmateIcons.Templates,
+        ChalkmateIcons.ImportPdf,
+        ChalkmateIcons.Copy,
+        ChalkmateIcons.Paste,
+        ChalkmateIcons.Timer,
     )
 
     @Test
