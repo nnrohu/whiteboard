@@ -10,6 +10,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import com.chalkmate.core.domain.api.DispatcherProvider
 import com.chalkmate.core.domain.api.DrawingTool
+import com.chalkmate.core.domain.api.HandwritingLanguage
 import com.chalkmate.core.domain.api.MAX_TAGS_PER_BOARD
 import com.chalkmate.core.domain.api.SessionSettings
 import com.chalkmate.core.domain.api.SessionSettingsRepository
@@ -89,6 +90,8 @@ internal class DataStoreSessionSettingsRepository(
         val highlighterWidthPreset = prefs[KEY_HIGHLIGHTER_WIDTH_PRESET]?.let(::parseHighlighterWidthOrNull)
             ?: HighlighterWidthPreset.MEDIUM
         val boardTags = BoardTagsCodec.decode(prefs[KEY_BOARD_TAGS])
+        val handwritingLanguage = HandwritingLanguage.fromCodeOrNull(prefs[KEY_HANDWRITING_LANGUAGE])
+            ?: HandwritingLanguage.ENGLISH
         return SessionSettings(
             lastBoardId = lastBoardId,
             lastPageId = lastPageId,
@@ -104,6 +107,7 @@ internal class DataStoreSessionSettingsRepository(
             penWidthPreset = penWidthPreset,
             highlighterWidthPreset = highlighterWidthPreset,
             boardTags = boardTags,
+            handwritingLanguage = handwritingLanguage,
         )
     }
 
@@ -143,6 +147,7 @@ internal class DataStoreSessionSettingsRepository(
         } else {
             prefs[KEY_BOARD_TAGS] = BoardTagsCodec.encode(settings.boardTags)
         }
+        prefs[KEY_HANDWRITING_LANGUAGE] = settings.handwritingLanguage.code
     }
 
     private fun decodeLastPageByBoard(raw: Set<String>?): Map<BoardId, PageId> {
@@ -176,6 +181,7 @@ internal class DataStoreSessionSettingsRepository(
         val KEY_PEN_WIDTH_PRESET = stringPreferencesKey("pen_width_preset")
         val KEY_HIGHLIGHTER_WIDTH_PRESET = stringPreferencesKey("highlighter_width_preset")
         val KEY_BOARD_TAGS = stringPreferencesKey("board_tags_v1")
+        val KEY_HANDWRITING_LANGUAGE = stringPreferencesKey("handwriting_language_v1")
     }
 }
 

@@ -30,6 +30,7 @@ Types other modules may use live in `com.chalkmate.core.testing.api`. Everything
 | `FakeBoardThumbnailProvider`, `BetaPolishFixtures` | In-memory thumbnail provider fake (per-board PNG bytes, call tracking, failure injection, hold/release gate) and deterministic Sprint 9 fixtures for starter templates (`TP1`) and cross-board duplication sharing `AssetId` (`BD1`) (`S9-03`) |
 | `FakePdfPageImporter`, `FakeElementClipboard` | In-memory PDF page importer fake (call tracking, truncation/failure overrides, hold/release gate) and call-tracking `ElementClipboard` fake for Sprint 10 tests (`S10-03`, `PI1`, `CP1`) |
 | `FakeInkShapeRecognizer`, `ClassroomV3Fixtures` | Call-tracking `InkShapeRecognizer` fake and deterministic Sprint 11 rectangle/ellipse/scribble strokes plus Unicode/overflow `boardTags` fixtures (`S11-03`, `IS1`, `HT2`) |
+| `FakeStrokeRecognizer`, `FakeHandwritingModelManager`, `HandwritingFixtures` | Call-tracking `StrokeRecognizer` and `HandwritingModelManager` fakes plus deterministic English/Hindi stroke fixtures for Sprint 12 tests (`S12-04`, `HR1`, `HR2`) |
 
 ## Allowed dependencies
 `core:domain`. See [docs/architecture.md](../../docs/architecture.md#modules); anything else fails the build.
