@@ -2,9 +2,14 @@ package com.chalkmate.app.di
 
 import android.content.Context
 import com.chalkmate.app.AppInkImageProvider
+import com.chalkmate.app.pdf.AppBoardBackupExporter
+import com.chalkmate.app.pdf.AppBoardBackupImporter
 import com.chalkmate.app.pdf.AppBoardImageExporter
 import com.chalkmate.app.pdf.AppBoardPdfExporter
+import com.chalkmate.core.data.api.BoardBackupArchive
 import com.chalkmate.core.domain.api.ApplicationScope
+import com.chalkmate.core.domain.api.BoardBackupExporter
+import com.chalkmate.core.domain.api.BoardBackupImporter
 import com.chalkmate.core.domain.api.BoardImageExporter
 import com.chalkmate.core.domain.api.BoardPdfExporter
 import com.chalkmate.core.domain.api.BoardReader
@@ -127,6 +132,30 @@ internal object AppModule {
         boardReader = boardReader,
         dispatchers = dispatcherProvider,
         assetStore = localImageAssetStore,
+    )
+
+    @Provides
+    @Singleton
+    fun provideBoardBackupExporter(
+        @ApplicationContext context: Context,
+        backupArchive: BoardBackupArchive,
+        dispatcherProvider: DispatcherProvider,
+    ): BoardBackupExporter = AppBoardBackupExporter(
+        context = context,
+        backupArchive = backupArchive,
+        dispatchers = dispatcherProvider,
+    )
+
+    @Provides
+    @Singleton
+    fun provideBoardBackupImporter(
+        @ApplicationContext context: Context,
+        backupArchive: BoardBackupArchive,
+        dispatcherProvider: DispatcherProvider,
+    ): BoardBackupImporter = AppBoardBackupImporter(
+        context = context,
+        backupArchive = backupArchive,
+        dispatchers = dispatcherProvider,
     )
 }
 

@@ -37,11 +37,13 @@ import com.chalkmate.app.AppInkImageProvider
 import com.chalkmate.app.BoardInkPageSlot
 import com.chalkmate.app.PresentInkSurface
 import com.chalkmate.app.normalizePickedImage
+import com.chalkmate.app.pdf.launchBackupShareChooser
 import com.chalkmate.app.pdf.launchImageShareChooser
 import com.chalkmate.app.pdf.launchPdfShareChooser
 import com.chalkmate.core.designsystem.ChalkmateTheme
 import com.chalkmate.core.domain.api.DispatcherProvider
 import com.chalkmate.core.domain.api.IdGenerator
+import com.chalkmate.core.domain.api.MIME_TYPE_CHALKMATE_BACKUP
 import com.chalkmate.core.domain.api.ResolveStartDestinationUseCase
 import com.chalkmate.core.domain.api.SessionSettings
 import com.chalkmate.core.domain.api.SessionSettingsRepository
@@ -267,20 +269,15 @@ private fun resolveChalkmateNavEntry(
     onOpenShare: (String, String?) -> Unit,
     onBack: () -> Unit,
 ): NavEntry<ChalkmateRoute> = when (key) {
-    is ChalkmateRoute.Home -> NavEntry(key) {
-        val homeViewModel: HomeViewModel = hiltViewModel()
-        val homeState by homeViewModel.uiState.collectAsStateWithLifecycle()
-        ReportDrawnWhen { homeState.isLoaded }
-        HomeRoute(
-            viewModel = homeViewModel,
-            listState = homeListState,
-            gridState = homeGridState,
-            onOpenBoard = onOpenBoard,
-            onSettingsClick = onOpenSettings,
-            onShareBoardClick = { boardId -> onOpenShare(boardId.value, null) },
-            onPresentBoardClick = { boardId -> onOpenPresent(boardId.value, null) },
-        )
-    }
+    is ChalkmateRoute.Home -> homeNavEntry(
+        key = key,
+        homeListState = homeListState,
+        homeGridState = homeGridState,
+        onOpenBoard = onOpenBoard,
+        onOpenSettings = onOpenSettings,
+        onOpenPresent = onOpenPresent,
+        onOpenShare = onOpenShare,
+    )
 
     is ChalkmateRoute.Board -> boardNavEntry(
         key = key,
@@ -300,6 +297,41 @@ private fun resolveChalkmateNavEntry(
     }
 
     is ChalkmateRoute.Share -> shareNavEntry(key = key, onBack = onBack)
+}
+
+private val BACKUP_OPEN_DOCUMENT_MIME_TYPES: Array<String> =
+    arrayOf(MIME_TYPE_CHALKMATE_BACKUP, "application/octet-stream")
+
+@Suppress("LongParameterList")
+private fun homeNavEntry(
+    key: ChalkmateRoute.Home,
+    homeListState: androidx.compose.foundation.lazy.LazyListState,
+    homeGridState: androidx.compose.foundation.lazy.grid.LazyGridState,
+    onOpenBoard: (BoardId, PageId?) -> Unit,
+    onOpenSettings: () -> Unit,
+    onOpenPresent: (String, String?) -> Unit,
+    onOpenShare: (String, String?) -> Unit,
+): NavEntry<ChalkmateRoute> = NavEntry(key) {
+    val homeViewModel: HomeViewModel = hiltViewModel()
+    val homeState by homeViewModel.uiState.collectAsStateWithLifecycle()
+    val openBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { pickedUri ->
+        if (pickedUri != null) {
+            homeViewModel.onBackupUriPicked(pickedUri.toString())
+        }
+    }
+    ReportDrawnWhen { homeState.isLoaded }
+    HomeRoute(
+        viewModel = homeViewModel,
+        listState = homeListState,
+        gridState = homeGridState,
+        onOpenBoard = onOpenBoard,
+        onSettingsClick = onOpenSettings,
+        onShareBoardClick = { boardId -> onOpenShare(boardId.value, null) },
+        onPresentBoardClick = { boardId -> onOpenPresent(boardId.value, null) },
+        onImportBackupClick = { openBackupLauncher.launch(BACKUP_OPEN_DOCUMENT_MIME_TYPES) },
+    )
 }
 
 @Suppress("LongParameterList")
@@ -379,6 +411,7 @@ private fun shareNavEntry(key: ChalkmateRoute.Share, onBack: () -> Unit): NavEnt
         onBackClick = onBack,
         onSharePdf = { exported -> launchPdfShareChooser(context, exported) },
         onShareImage = { exported -> launchImageShareChooser(context, exported) },
+        onShareBackup = { exported -> launchBackupShareChooser(context, exported) },
         viewModel = shareViewModel,
     )
 }
