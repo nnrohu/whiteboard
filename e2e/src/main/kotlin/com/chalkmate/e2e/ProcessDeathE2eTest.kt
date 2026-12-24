@@ -36,7 +36,7 @@ class ProcessDeathE2eTest {
         driver.goToAllBoards(this)
         renameBoardAt(this, index = 0, newTitle = ANCHOR_TITLE)
         // Wait for the dialog to close so the title matched below is the list item, not the text field.
-        assertTrue(device.wait(Until.gone(By.clazz("android.widget.EditText")), WAIT_TIMEOUT_MS))
+        assertTrue(device.wait(Until.gone(By.text("Rename board")), WAIT_TIMEOUT_MS))
         assertNotNull(device.wait(Until.findObject(By.text(ANCHOR_TITLE)), WAIT_TIMEOUT_MS))
 
         // Newer boards go on top, so the anchor sinks below the first screen once Home is at the top.

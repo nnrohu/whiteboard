@@ -85,7 +85,8 @@ class PowerToolsInkTest {
                 palette = palette,
             )
             val frontBmp = BitmapFactory.decodeFile(frontFile.absolutePath)
-            val frontPixel = frontBmp.getPixel(300, 120)
+            val frontBorder = frontBmp.getPixel(200, 120)
+            val frontFill = frontBmp.getPixel(300, 120)
             frontBmp.recycle()
 
             InkPngExporter.exportPageToPng(
@@ -94,11 +95,16 @@ class PowerToolsInkTest {
                 palette = palette,
             )
             val backBmp = BitmapFactory.decodeFile(backFile.absolutePath)
-            val backPixel = backBmp.getPixel(300, 120)
+            val backBorder = backBmp.getPixel(200, 120)
+            val backFill = backBmp.getPixel(300, 120)
             backBmp.recycle()
 
-            assertTrue(android.graphics.Color.red(frontPixel) > android.graphics.Color.blue(frontPixel))
-            assertTrue(android.graphics.Color.blue(backPixel) > android.graphics.Color.red(backPixel))
+            // Opaque stroke over opaque rectangle border vs opaque rectangle border over stroke.
+            assertTrue(android.graphics.Color.red(frontBorder) > android.graphics.Color.blue(frontBorder))
+            assertTrue(android.graphics.Color.blue(backBorder) > android.graphics.Color.red(backBorder))
+            // Translucent (~22%) rectangle fill over stroke still shifts blue up and red down.
+            assertTrue(android.graphics.Color.blue(backFill) > android.graphics.Color.blue(frontFill))
+            assertTrue(android.graphics.Color.red(backFill) < android.graphics.Color.red(frontFill))
         } finally {
             frontFile.delete()
             backFile.delete()
