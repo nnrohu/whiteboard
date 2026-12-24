@@ -160,7 +160,11 @@ internal fun HomeEmptySearchState(query: String, onClearSearch: () -> Unit, modi
                 modifier = Modifier.size(emptyIconSize),
             )
             Text(
-                text = stringResource(R.string.home_search_empty_title, query.trim()),
+                text = if (query.isBlank()) {
+                    stringResource(R.string.home_tag_empty_title)
+                } else {
+                    stringResource(R.string.home_search_empty_title, query.trim())
+                },
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurface,
                 textAlign = TextAlign.Center,
@@ -169,7 +173,11 @@ internal fun HomeEmptySearchState(query: String, onClearSearch: () -> Unit, modi
                 onClick = onClearSearch,
                 modifier = Modifier.sizeIn(minWidth = targetMin, minHeight = targetMin),
             ) {
-                Text(text = stringResource(R.string.home_search_clear))
+                Text(
+                    text = stringResource(
+                        if (query.isBlank()) R.string.home_action_clear_filters else R.string.home_search_clear,
+                    ),
+                )
             }
         }
     }

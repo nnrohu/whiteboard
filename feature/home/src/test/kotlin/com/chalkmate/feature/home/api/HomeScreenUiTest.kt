@@ -60,6 +60,7 @@ class HomeScreenUiTest {
         var darkTheme by mutableStateOf(false)
         val presentedBoardIds = mutableListOf<BoardId>()
         val sharedBoardIds = mutableListOf<BoardId>()
+        val manageTagsBoardIds = mutableListOf<BoardId>()
         var renameClicks = 0
         var deleteClicks = 0
 
@@ -72,6 +73,7 @@ class HomeScreenUiTest {
                         onOpenDelete = { deleteClicks++ },
                         onShareBoardClick = { sharedBoardIds += it },
                         onPresentBoardClick = { presentedBoardIds += it },
+                        onOpenManageTags = { manageTagsBoardIds += it },
                     )
                 }
             }
@@ -88,19 +90,12 @@ class HomeScreenUiTest {
         itemNode.assertIsDisplayed()
 
         val customActions = itemNode.fetchSemanticsNode().config[SemanticsActions.CustomActions]
-        val expectedLabels = listOf(
-            R.string.home_action_present,
-            R.string.home_action_share_pdf,
-            R.string.home_action_duplicate,
-            R.string.home_action_rename,
-            R.string.home_action_delete,
-        ).map(res::getString)
-        assertEquals(expectedLabels, customActions.map { it.label })
+        assertEquals(expectedBoardCustomActionLabels(res), customActions.map { it.label })
         customActions.forEach { assertTrue(it.action()) }
         assertEquals(listOf(BoardId("b_01")), presentedBoardIds)
         assertEquals(listOf(BoardId("b_01")), sharedBoardIds)
-        assertEquals(1, renameClicks)
-        assertEquals(1, deleteClicks)
+        assertEquals(listOf(BoardId("b_01")), manageTagsBoardIds)
+        assertEquals(1 to 1, renameClicks to deleteClicks)
 
         assertMinHeight(composeTestRule.onNodeWithText(res.getString(R.string.home_action_new_board)))
         val moreButtons = composeTestRule.onAllNodesWithContentDescription(
@@ -238,6 +233,15 @@ class HomeScreenUiTest {
         presentMenuItem.performClick()
         assertEquals(listOf(BoardId("b_02")), presentedBoardIds)
     }
+
+    private fun expectedBoardCustomActionLabels(res: android.content.res.Resources): List<String> = listOf(
+        R.string.home_action_present,
+        R.string.home_action_share_pdf,
+        R.string.home_action_duplicate,
+        R.string.home_action_manage_tags,
+        R.string.home_action_rename,
+        R.string.home_action_delete,
+    ).map(res::getString)
 
     private fun assertMinTouchTarget(node: SemanticsNodeInteraction) {
         val bounds = node.getBoundsInRoot()

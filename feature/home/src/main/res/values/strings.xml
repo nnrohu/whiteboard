@@ -47,6 +47,26 @@
     <string name="home_duplicate_success_named">Duplicated \'%1$s\'</string>
     <string name="home_duplicate_success_unnamed">Board duplicated</string>
     <string name="home_duplicate_error">Couldn\'t duplicate board. Try again.</string>
+    <string name="home_action_manage_tags">Manage tags</string>
+    <string name="home_tag_filter_all">All</string>
+    <string name="home_tag_overflow_count">+%1$d</string>
+    <string name="home_tag_empty_title">No boards match this tag</string>
+    <string name="home_manage_tags_title">Manage tags</string>
+    <string name="home_manage_tags_add_label">Add tag</string>
+    <string name="home_manage_tags_add_action">Add tag</string>
+    <string name="home_manage_tags_counter">Tags %1$d/%2$d · %3$d/%4$d</string>
+    <string name="home_manage_tags_error_invalid">Enter a single-line tag without control characters.</string>
+    <string name="home_action_clear_filters">Clear filters</string>
+
+    <plurals name="home_manage_tags_error_max">
+        <item quantity="one">Up to %d tag per board.</item>
+        <item quantity="other">Up to %d tags per board.</item>
+    </plurals>
+
+    <plurals name="home_manage_tags_error_length">
+        <item quantity="one">Tags must be at most %d character.</item>
+        <item quantity="other">Tags must be at most %d characters.</item>
+    </plurals>
 
     <plurals name="home_page_count">
         <item quantity="one">%d page</item>

@@ -59,8 +59,10 @@ import com.chalkmate.feature.home.internal.DeleteBoardDialog
 import com.chalkmate.feature.home.internal.HomeBoardItemCard
 import com.chalkmate.feature.home.internal.HomeEmptySearchState
 import com.chalkmate.feature.home.internal.HomeSearchAndSortBar
+import com.chalkmate.feature.home.internal.HomeTagFilterStrip
 import com.chalkmate.feature.home.internal.HomeTemplatesIconButton
 import com.chalkmate.feature.home.internal.HomeTemplatesSheet
+import com.chalkmate.feature.home.internal.ManageTagsDialog
 import com.chalkmate.feature.home.internal.RenameBoardDialog
 
 /**
@@ -90,35 +92,27 @@ fun HomeRoute(
         }
     }
     HomeScreen(
-        uiState = uiState,
-        modifier = modifier,
-        listState = listState,
-        gridState = gridState,
-        onNewBoardClick = viewModel::onNewBoardClick,
-        onBoardClick = viewModel::onBoardClick,
-        onOpenRename = viewModel::onOpenRename,
-        onRenameInputChanged = viewModel::onRenameInputChanged,
-        onConfirmRename = viewModel::onConfirmRename,
-        onDismissRename = viewModel::onDismissRename,
-        onOpenDelete = viewModel::onOpenDelete,
-        onConfirmDelete = viewModel::onConfirmDelete,
-        onDismissDelete = viewModel::onDismissDelete,
-        onFocusReturnConsumed = viewModel::onFocusReturnConsumed,
-        onErrorDismissed = viewModel::onErrorDismissed,
-        onSettingsClick = onSettingsClick,
-        onShareBoardClick = onShareBoardClick,
-        onPresentBoardClick = onPresentBoardClick,
-        onSearchQueryChanged = viewModel::onSearchQueryChanged,
-        onClearSearch = viewModel::onClearSearch,
-        onSortOrderSelected = viewModel::onSortOrderSelected,
-        onImportBackupClick = onImportBackupClick,
+        uiState = uiState, modifier = modifier, listState = listState, gridState = gridState,
+        onNewBoardClick = viewModel::onNewBoardClick, onBoardClick = viewModel::onBoardClick,
+        onOpenRename = viewModel::onOpenRename, onRenameInputChanged = viewModel::onRenameInputChanged,
+        onConfirmRename = viewModel::onConfirmRename, onDismissRename = viewModel::onDismissRename,
+        onOpenDelete = viewModel::onOpenDelete, onConfirmDelete = viewModel::onConfirmDelete,
+        onDismissDelete = viewModel::onDismissDelete, onFocusReturnConsumed = viewModel::onFocusReturnConsumed,
+        onErrorDismissed = viewModel::onErrorDismissed, onSettingsClick = onSettingsClick,
+        onShareBoardClick = onShareBoardClick, onPresentBoardClick = onPresentBoardClick,
+        onSearchQueryChanged = viewModel::onSearchQueryChanged, onClearSearch = viewModel::onClearSearch,
+        onSortOrderSelected = viewModel::onSortOrderSelected, onImportBackupClick = onImportBackupClick,
         onImportFeedbackDismissed = viewModel::onImportFeedbackDismissed,
         onOpenTemplatesClick = viewModel::onOpenTemplatesSheet,
         onDismissTemplatesSheet = viewModel::onDismissTemplatesSheet,
-        onTemplateSelected = viewModel::onTemplateSelected,
-        onDuplicateBoardClick = viewModel::onDuplicateBoard,
+        onTemplateSelected = viewModel::onTemplateSelected, onDuplicateBoardClick = viewModel::onDuplicateBoard,
         onDuplicateFeedbackDismissed = viewModel::onDuplicateFeedbackDismissed,
         onThumbnailVisible = viewModel::onThumbnailVisible,
+        onTagFilterSelected = viewModel::onTagFilterSelected, onOpenManageTags = viewModel::onOpenManageTags,
+        onManageTagsDraftChanged = viewModel::onManageTagsDraftChanged,
+        onToggleTagInDialog = viewModel::onToggleTagInDialog,
+        onAddDraftTagInDialog = viewModel::onAddDraftTagInDialog,
+        onSaveManageTags = viewModel::onSaveManageTags, onDismissManageTags = viewModel::onDismissManageTags,
     )
 }
 
@@ -162,6 +156,13 @@ fun HomeScreen(
     onDuplicateBoardClick: (BoardId) -> Unit = {},
     onDuplicateFeedbackDismissed: () -> Unit = {},
     onThumbnailVisible: (BoardId) -> Unit = {},
+    onTagFilterSelected: (String?) -> Unit = {},
+    onOpenManageTags: (BoardId) -> Unit = {},
+    onManageTagsDraftChanged: (String) -> Unit = {},
+    onToggleTagInDialog: (String) -> Unit = {},
+    onAddDraftTagInDialog: () -> Unit = {},
+    onSaveManageTags: () -> Unit = {},
+    onDismissManageTags: () -> Unit = {},
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
     HomeSnackbarsEffect(
@@ -176,43 +177,19 @@ fun HomeScreen(
     val useGridLayout = currentWindowAdaptiveInfoV2().windowSizeClass
         .isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND)
     val contentCallbacks = HomeContentCallbacks(
-        onNewBoardClick,
-        onOpenTemplatesClick,
-        onBoardClick,
-        onPresentBoardClick,
-        onShareBoardClick,
-        onDuplicateBoardClick,
-        onOpenRename,
-        onOpenDelete,
-        onFocusReturnConsumed,
-        onThumbnailVisible,
-        onSearchQueryChanged,
-        onClearSearch,
-        onSortOrderSelected,
+        onNewBoardClick, onOpenTemplatesClick, onBoardClick, onPresentBoardClick, onShareBoardClick,
+        onDuplicateBoardClick, onOpenManageTags, onOpenRename, onOpenDelete, onFocusReturnConsumed,
+        onThumbnailVisible, onSearchQueryChanged, onClearSearch, onSortOrderSelected, onTagFilterSelected,
     )
     HomeScaffold(
-        uiState = uiState,
-        useGridLayout = useGridLayout,
-        snackbarHostState = snackbarHostState,
-        listState = listState,
-        gridState = gridState,
-        callbacks = contentCallbacks,
-        onImportBackupClick = onImportBackupClick,
-        onSettingsClick = onSettingsClick,
-        modifier = modifier,
+        uiState, useGridLayout, snackbarHostState, listState, gridState,
+        contentCallbacks, onImportBackupClick, onSettingsClick, modifier,
     )
     HomeDialogs(
-        uiState.renameDialog,
-        uiState.deleteDialog,
-        uiState.templatesSheetVisible,
-        uiState.isCreatingBoard,
-        onRenameInputChanged,
-        onConfirmRename,
-        onDismissRename,
-        onConfirmDelete,
-        onDismissDelete,
-        onTemplateSelected,
-        onDismissTemplatesSheet,
+        uiState.renameDialog, uiState.deleteDialog, uiState.templatesSheetVisible, uiState.isCreatingBoard,
+        uiState.manageTagsDialog, onRenameInputChanged, onConfirmRename, onDismissRename,
+        onConfirmDelete, onDismissDelete, onTemplateSelected, onDismissTemplatesSheet,
+        onManageTagsDraftChanged, onToggleTagInDialog, onAddDraftTagInDialog, onSaveManageTags, onDismissManageTags,
     )
 }
 
@@ -264,6 +241,7 @@ private data class HomeContentCallbacks(
     val onPresentBoardClick: (BoardId) -> Unit,
     val onShareBoardClick: (BoardId) -> Unit,
     val onDuplicateBoardClick: (BoardId) -> Unit,
+    val onOpenManageTags: (BoardId) -> Unit,
     val onOpenRename: (BoardId) -> Unit,
     val onOpenDelete: (BoardId) -> Unit,
     val onFocusReturnConsumed: () -> Unit,
@@ -271,6 +249,7 @@ private data class HomeContentCallbacks(
     val onSearchQueryChanged: (String) -> Unit,
     val onClearSearch: () -> Unit,
     val onSortOrderSelected: (BoardSortOrder) -> Unit,
+    val onTagFilterSelected: (String?) -> Unit,
 )
 
 @Suppress("LongParameterList")
@@ -280,6 +259,7 @@ private fun HomeDialogs(
     deleteDialog: DeleteBoardDialogState?,
     templatesSheetVisible: Boolean,
     isCreatingBoard: Boolean,
+    manageTagsDialog: ManageTagsDialogState?,
     onRenameInputChanged: (String) -> Unit,
     onConfirmRename: () -> Unit,
     onDismissRename: () -> Unit,
@@ -287,28 +267,26 @@ private fun HomeDialogs(
     onDismissDelete: () -> Unit,
     onTemplateSelected: (BoardTemplate) -> Unit,
     onDismissTemplatesSheet: () -> Unit,
+    onManageTagsDraftChanged: (String) -> Unit,
+    onToggleTagInDialog: (String) -> Unit,
+    onAddDraftTagInDialog: () -> Unit,
+    onSaveManageTags: () -> Unit,
+    onDismissManageTags: () -> Unit,
 ) {
-    renameDialog?.let { dialog ->
-        RenameBoardDialog(
-            state = dialog,
-            onDraftChange = onRenameInputChanged,
-            onConfirm = onConfirmRename,
-            onDismiss = onDismissRename,
-        )
-    }
-    deleteDialog?.let { dialog ->
-        DeleteBoardDialog(
-            state = dialog,
-            onConfirm = onConfirmDelete,
-            onDismiss = onDismissDelete,
+    renameDialog?.let { RenameBoardDialog(it, onRenameInputChanged, onConfirmRename, onDismissRename) }
+    deleteDialog?.let { DeleteBoardDialog(it, onConfirmDelete, onDismissDelete) }
+    manageTagsDialog?.let {
+        ManageTagsDialog(
+            it,
+            onManageTagsDraftChanged,
+            onToggleTagInDialog,
+            onAddDraftTagInDialog,
+            onSaveManageTags,
+            onDismissManageTags,
         )
     }
     if (templatesSheetVisible) {
-        HomeTemplatesSheet(
-            isCreatingBoard = isCreatingBoard,
-            onTemplateSelected = onTemplateSelected,
-            onDismiss = onDismissTemplatesSheet,
-        )
+        HomeTemplatesSheet(isCreatingBoard, onTemplateSelected, onDismissTemplatesSheet)
     }
 }
 
@@ -510,6 +488,11 @@ private fun HomeContent(
                 onClearSearch = callbacks.onClearSearch,
                 onSortOrderSelected = callbacks.onSortOrderSelected,
             )
+            HomeTagFilterStrip(
+                availableTags = uiState.availableTags,
+                activeTag = uiState.activeTagFilter,
+                onSelectTag = callbacks.onTagFilterSelected,
+            )
         }
         if (uiState.isEmptySearch) {
             HomeEmptySearchState(
@@ -569,6 +552,7 @@ private fun HomeBoardsCollection(
                     onPresentClick = { callbacks.onPresentBoardClick(item.id) },
                     onShareClick = { callbacks.onShareBoardClick(item.id) },
                     onDuplicateClick = { callbacks.onDuplicateBoardClick(item.id) },
+                    onManageTagsClick = { callbacks.onOpenManageTags(item.id) },
                     onRenameClick = { callbacks.onOpenRename(item.id) },
                     onDeleteClick = { callbacks.onOpenDelete(item.id) },
                 )
@@ -595,6 +579,7 @@ private fun HomeBoardsCollection(
                     onPresentClick = { callbacks.onPresentBoardClick(item.id) },
                     onShareClick = { callbacks.onShareBoardClick(item.id) },
                     onDuplicateClick = { callbacks.onDuplicateBoardClick(item.id) },
+                    onManageTagsClick = { callbacks.onOpenManageTags(item.id) },
                     onRenameClick = { callbacks.onOpenRename(item.id) },
                     onDeleteClick = { callbacks.onOpenDelete(item.id) },
                 )
