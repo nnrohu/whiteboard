@@ -547,6 +547,73 @@ object ChalkmateIcons {
         )
     }
 
+    val ShapeSnap: ImageVector by lazy {
+        strokedIcon(
+            name = "ChalkmateShapeSnap",
+            paths = listOf(
+                "M4,15L9,6L14,15Z",
+                "M16.5,5V11",
+                "M13.5,8H19.5",
+                "M13,16A3.5,3.5 0 1,0 20,16A3.5,3.5 0 1,0 13,16Z",
+            ),
+        )
+    }
+
+    val PresentTools: ImageVector by lazy {
+        strokedIcon(
+            name = "ChalkmatePresentTools",
+            paths = listOf(
+                "M4,7H20",
+                "M4,12H20",
+                "M4,17H20",
+                "M8,5V9",
+                "M16,10V14",
+                "M11,15V19",
+            ),
+        )
+    }
+
+    val Spotlight: ImageVector by lazy {
+        strokedIcon(
+            name = "ChalkmateSpotlight",
+            paths = listOf(
+                "M3,5H21V19H3Z",
+                "M12,8.5A3.5,3.5 0 1,0 12,15.5A3.5,3.5 0 1,0 12,8.5Z",
+            ),
+        )
+    }
+
+    val Curtain: ImageVector by lazy {
+        strokedIcon(
+            name = "ChalkmateCurtain",
+            paths = listOf(
+                "M4,4H20V20H4Z",
+                "M4,12H20",
+                "M9,15.5L12,18.5L15,15.5",
+            ),
+        )
+    }
+
+    val QuickMarkup: ImageVector by lazy {
+        strokedIcon(
+            name = "ChalkmateQuickMarkup",
+            paths = listOf(
+                "M4,18C7,14 9,18 12,13C14,9 16,11 20,7",
+                "M4,20H20",
+            ),
+        )
+    }
+
+    val Tag: ImageVector by lazy {
+        strokedIcon(
+            name = "ChalkmateTag",
+            paths = listOf(
+                "M3,12V4H11L20,13L12,21L3,12Z",
+                "M7.5,8.5A0.8,0.8 0 1,0 7.5,6.9A0.8,0.8 0 1,0 7.5,8.5Z",
+            ),
+        )
+    }
+
     private fun filledIcon(name: String, pathData: String): ImageVector = ImageVector.Builder(
         name = name,
         defaultWidth = ChalkmateDimensions.IconSize,
