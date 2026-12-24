@@ -39,6 +39,7 @@ internal fun sortOrderLabelRes(order: BoardSortOrder): Int = when (order) {
     BoardSortOrder.MOST_PAGES -> R.string.home_sort_most_pages
 }
 
+@Suppress("LongParameterList")
 @Composable
 internal fun HomeSearchAndSortBar(
     searchQuery: String,
@@ -47,6 +48,9 @@ internal fun HomeSearchAndSortBar(
     onClearSearch: () -> Unit,
     onSortOrderSelected: (BoardSortOrder) -> Unit,
     modifier: Modifier = Modifier,
+    showTemplatesButton: Boolean = false,
+    templatesEnabled: Boolean = true,
+    onOpenTemplates: () -> Unit = {},
 ) {
     val screenPadding = dimensionResource(R.dimen.home_screen_padding)
     val spacing = dimensionResource(R.dimen.home_top_bar_action_spacing)
@@ -92,6 +96,9 @@ internal fun HomeSearchAndSortBar(
                 .weight(1f)
                 .sizeIn(minHeight = targetMin),
         )
+        if (showTemplatesButton) {
+            HomeTemplatesIconButton(enabled = templatesEnabled, onClick = onOpenTemplates)
+        }
         HomeSortMenuButton(sortOrder = sortOrder, onSortOrderSelected = onSortOrderSelected)
     }
 }

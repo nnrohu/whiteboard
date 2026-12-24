@@ -30,6 +30,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -50,6 +51,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.window.core.layout.WindowSizeClass
 import com.chalkmate.core.designsystem.ChalkmateIcons
 import com.chalkmate.core.domain.api.BoardSortOrder
+import com.chalkmate.core.domain.api.BoardTemplate
 import com.chalkmate.core.model.BoardId
 import com.chalkmate.core.model.PageId
 import com.chalkmate.feature.home.R
@@ -57,6 +59,8 @@ import com.chalkmate.feature.home.internal.DeleteBoardDialog
 import com.chalkmate.feature.home.internal.HomeBoardItemCard
 import com.chalkmate.feature.home.internal.HomeEmptySearchState
 import com.chalkmate.feature.home.internal.HomeSearchAndSortBar
+import com.chalkmate.feature.home.internal.HomeTemplatesIconButton
+import com.chalkmate.feature.home.internal.HomeTemplatesSheet
 import com.chalkmate.feature.home.internal.RenameBoardDialog
 
 /**
@@ -109,6 +113,12 @@ fun HomeRoute(
         onSortOrderSelected = viewModel::onSortOrderSelected,
         onImportBackupClick = onImportBackupClick,
         onImportFeedbackDismissed = viewModel::onImportFeedbackDismissed,
+        onOpenTemplatesClick = viewModel::onOpenTemplatesSheet,
+        onDismissTemplatesSheet = viewModel::onDismissTemplatesSheet,
+        onTemplateSelected = viewModel::onTemplateSelected,
+        onDuplicateBoardClick = viewModel::onDuplicateBoard,
+        onDuplicateFeedbackDismissed = viewModel::onDuplicateFeedbackDismissed,
+        onThumbnailVisible = viewModel::onThumbnailVisible,
     )
 }
 
@@ -146,18 +156,79 @@ fun HomeScreen(
     onSortOrderSelected: (BoardSortOrder) -> Unit = {},
     onImportBackupClick: () -> Unit = {},
     onImportFeedbackDismissed: () -> Unit = {},
+    onOpenTemplatesClick: () -> Unit = {},
+    onDismissTemplatesSheet: () -> Unit = {},
+    onTemplateSelected: (BoardTemplate) -> Unit = {},
+    onDuplicateBoardClick: (BoardId) -> Unit = {},
+    onDuplicateFeedbackDismissed: () -> Unit = {},
+    onThumbnailVisible: (BoardId) -> Unit = {},
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
     HomeSnackbarsEffect(
-        snackbarHostState = snackbarHostState,
-        lastActionFailed = uiState.lastActionFailed,
-        importFeedback = uiState.importFeedback,
-        onErrorDismissed = onErrorDismissed,
-        onImportFeedbackDismissed = onImportFeedbackDismissed,
+        snackbarHostState,
+        uiState.lastActionFailed,
+        uiState.importFeedback,
+        uiState.duplicateFeedback,
+        onErrorDismissed,
+        onImportFeedbackDismissed,
+        onDuplicateFeedbackDismissed,
     )
-
     val useGridLayout = currentWindowAdaptiveInfoV2().windowSizeClass
         .isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND)
+    val contentCallbacks = HomeContentCallbacks(
+        onNewBoardClick,
+        onOpenTemplatesClick,
+        onBoardClick,
+        onPresentBoardClick,
+        onShareBoardClick,
+        onDuplicateBoardClick,
+        onOpenRename,
+        onOpenDelete,
+        onFocusReturnConsumed,
+        onThumbnailVisible,
+        onSearchQueryChanged,
+        onClearSearch,
+        onSortOrderSelected,
+    )
+    HomeScaffold(
+        uiState = uiState,
+        useGridLayout = useGridLayout,
+        snackbarHostState = snackbarHostState,
+        listState = listState,
+        gridState = gridState,
+        callbacks = contentCallbacks,
+        onImportBackupClick = onImportBackupClick,
+        onSettingsClick = onSettingsClick,
+        modifier = modifier,
+    )
+    HomeDialogs(
+        uiState.renameDialog,
+        uiState.deleteDialog,
+        uiState.templatesSheetVisible,
+        uiState.isCreatingBoard,
+        onRenameInputChanged,
+        onConfirmRename,
+        onDismissRename,
+        onConfirmDelete,
+        onDismissDelete,
+        onTemplateSelected,
+        onDismissTemplatesSheet,
+    )
+}
+
+@Suppress("LongParameterList")
+@Composable
+private fun HomeScaffold(
+    uiState: HomeUiState,
+    useGridLayout: Boolean,
+    snackbarHostState: SnackbarHostState,
+    listState: LazyListState,
+    gridState: LazyGridState,
+    callbacks: HomeContentCallbacks,
+    onImportBackupClick: () -> Unit,
+    onSettingsClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = MaterialTheme.colorScheme.background,
@@ -165,11 +236,13 @@ fun HomeScreen(
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         topBar = {
             HomeTopBar(
-                isCreatingBoard = uiState.isCreatingBoard,
-                isImportingBackup = uiState.isImportingBackup,
-                onNewBoardClick = onNewBoardClick,
-                onImportBackupClick = onImportBackupClick,
-                onSettingsClick = onSettingsClick,
+                uiState.isCreatingBoard,
+                uiState.isImportingBackup,
+                useGridLayout,
+                callbacks.onNewBoardClick,
+                callbacks.onOpenTemplatesClick,
+                onImportBackupClick,
+                onSettingsClick,
             )
         },
     ) { innerPadding ->
@@ -178,44 +251,42 @@ fun HomeScreen(
             useGridLayout = useGridLayout,
             listState = listState,
             gridState = gridState,
-            onNewBoardClick = onNewBoardClick,
-            onBoardClick = onBoardClick,
-            onPresentBoardClick = onPresentBoardClick,
-            onShareBoardClick = onShareBoardClick,
-            onOpenRename = onOpenRename,
-            onOpenDelete = onOpenDelete,
-            onFocusReturnConsumed = onFocusReturnConsumed,
-            onSearchQueryChanged = onSearchQueryChanged,
-            onClearSearch = onClearSearch,
-            onSortOrderSelected = onSortOrderSelected,
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .background(MaterialTheme.colorScheme.background),
+            callbacks = callbacks,
+            modifier = Modifier.fillMaxSize().padding(innerPadding).background(MaterialTheme.colorScheme.background),
         )
     }
-
-    HomeDialogs(
-        renameDialog = uiState.renameDialog,
-        deleteDialog = uiState.deleteDialog,
-        onRenameInputChanged = onRenameInputChanged,
-        onConfirmRename = onConfirmRename,
-        onDismissRename = onDismissRename,
-        onConfirmDelete = onConfirmDelete,
-        onDismissDelete = onDismissDelete,
-    )
 }
+
+private data class HomeContentCallbacks(
+    val onNewBoardClick: () -> Unit,
+    val onOpenTemplatesClick: () -> Unit,
+    val onBoardClick: (BoardId) -> Unit,
+    val onPresentBoardClick: (BoardId) -> Unit,
+    val onShareBoardClick: (BoardId) -> Unit,
+    val onDuplicateBoardClick: (BoardId) -> Unit,
+    val onOpenRename: (BoardId) -> Unit,
+    val onOpenDelete: (BoardId) -> Unit,
+    val onFocusReturnConsumed: () -> Unit,
+    val onThumbnailVisible: (BoardId) -> Unit,
+    val onSearchQueryChanged: (String) -> Unit,
+    val onClearSearch: () -> Unit,
+    val onSortOrderSelected: (BoardSortOrder) -> Unit,
+)
 
 @Suppress("LongParameterList")
 @Composable
 private fun HomeDialogs(
     renameDialog: RenameBoardDialogState?,
     deleteDialog: DeleteBoardDialogState?,
+    templatesSheetVisible: Boolean,
+    isCreatingBoard: Boolean,
     onRenameInputChanged: (String) -> Unit,
     onConfirmRename: () -> Unit,
     onDismissRename: () -> Unit,
     onConfirmDelete: () -> Unit,
     onDismissDelete: () -> Unit,
+    onTemplateSelected: (BoardTemplate) -> Unit,
+    onDismissTemplatesSheet: () -> Unit,
 ) {
     renameDialog?.let { dialog ->
         RenameBoardDialog(
@@ -232,15 +303,25 @@ private fun HomeDialogs(
             onDismiss = onDismissDelete,
         )
     }
+    if (templatesSheetVisible) {
+        HomeTemplatesSheet(
+            isCreatingBoard = isCreatingBoard,
+            onTemplateSelected = onTemplateSelected,
+            onDismiss = onDismissTemplatesSheet,
+        )
+    }
 }
 
+@Suppress("LongParameterList")
 @Composable
 private fun HomeSnackbarsEffect(
     snackbarHostState: SnackbarHostState,
     lastActionFailed: Boolean,
     importFeedback: HomeImportFeedback?,
+    duplicateFeedback: HomeDuplicateFeedback?,
     onErrorDismissed: () -> Unit,
     onImportFeedbackDismissed: () -> Unit,
+    onDuplicateFeedbackDismissed: () -> Unit,
 ) {
     val errorMessage = stringResource(R.string.home_error_generic)
     val dismissLabel = stringResource(R.string.home_action_dismiss)
@@ -248,6 +329,11 @@ private fun HomeSnackbarsEffect(
     val importSuccessUnnamed = stringResource(R.string.home_import_success_unnamed)
     val importSuccessNamed = (importFeedback as? HomeImportFeedback.Succeeded)?.title?.let { title ->
         stringResource(R.string.home_import_success_named, title)
+    }
+    val duplicateErrorMessage = stringResource(R.string.home_duplicate_error)
+    val duplicateSuccessUnnamed = stringResource(R.string.home_duplicate_success_unnamed)
+    val duplicateSuccessNamed = (duplicateFeedback as? HomeDuplicateFeedback.Succeeded)?.title?.let { title ->
+        stringResource(R.string.home_duplicate_success_named, title)
     }
     LaunchedEffect(lastActionFailed) {
         if (lastActionFailed) {
@@ -273,14 +359,35 @@ private fun HomeSnackbarsEffect(
             null -> Unit
         }
     }
+    LaunchedEffect(duplicateFeedback) {
+        when (duplicateFeedback) {
+            is HomeDuplicateFeedback.Succeeded -> {
+                snackbarHostState.showSnackbar(
+                    message = duplicateSuccessNamed ?: duplicateSuccessUnnamed,
+                    actionLabel = dismissLabel,
+                )
+                onDuplicateFeedbackDismissed()
+            }
+
+            HomeDuplicateFeedback.Failed -> {
+                snackbarHostState.showSnackbar(message = duplicateErrorMessage, actionLabel = dismissLabel)
+                onDuplicateFeedbackDismissed()
+            }
+
+            null -> Unit
+        }
+    }
 }
 
+@Suppress("LongParameterList")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun HomeTopBar(
     isCreatingBoard: Boolean,
     isImportingBackup: Boolean,
+    showTemplatesButton: Boolean,
     onNewBoardClick: () -> Unit,
+    onOpenTemplatesClick: () -> Unit,
     onImportBackupClick: () -> Unit,
     onSettingsClick: () -> Unit,
 ) {
@@ -302,6 +409,8 @@ private fun HomeTopBar(
                 HomeTopBarActions(
                     isCreatingBoard = isCreatingBoard,
                     isImportingBackup = isImportingBackup,
+                    showTemplatesButton = showTemplatesButton,
+                    onOpenTemplatesClick = onOpenTemplatesClick,
                     onImportBackupClick = onImportBackupClick,
                     onSettingsClick = onSettingsClick,
                     onNewBoardClick = onNewBoardClick,
@@ -312,10 +421,13 @@ private fun HomeTopBar(
     }
 }
 
+@Suppress("LongParameterList")
 @Composable
 private fun HomeTopBarActions(
     isCreatingBoard: Boolean,
     isImportingBackup: Boolean,
+    showTemplatesButton: Boolean,
+    onOpenTemplatesClick: () -> Unit,
     onImportBackupClick: () -> Unit,
     onSettingsClick: () -> Unit,
     onNewBoardClick: () -> Unit,
@@ -324,6 +436,9 @@ private fun HomeTopBarActions(
     val iconSize = dimensionResource(R.dimen.home_icon_size)
     val actionSpacing = dimensionResource(R.dimen.home_top_bar_action_spacing)
     val screenPadding = dimensionResource(R.dimen.home_screen_padding)
+    if (showTemplatesButton) {
+        HomeTemplatesIconButton(enabled = !isCreatingBoard, onClick = onOpenTemplatesClick)
+    }
     IconButton(
         onClick = onImportBackupClick,
         enabled = !isImportingBackup,
@@ -365,29 +480,20 @@ private fun HomeTopBarActions(
     }
 }
 
-@Suppress("LongParameterList")
 @Composable
 private fun HomeContent(
     uiState: HomeUiState,
     useGridLayout: Boolean,
     listState: LazyListState,
     gridState: LazyGridState,
-    onNewBoardClick: () -> Unit,
-    onBoardClick: (BoardId) -> Unit,
-    onPresentBoardClick: (BoardId) -> Unit,
-    onShareBoardClick: (BoardId) -> Unit,
-    onOpenRename: (BoardId) -> Unit,
-    onOpenDelete: (BoardId) -> Unit,
-    onFocusReturnConsumed: () -> Unit,
-    onSearchQueryChanged: (String) -> Unit,
-    onClearSearch: () -> Unit,
-    onSortOrderSelected: (BoardSortOrder) -> Unit,
+    callbacks: HomeContentCallbacks,
     modifier: Modifier = Modifier,
 ) {
     if (uiState.isLoaded && uiState.items.isEmpty()) {
         HomeEmptyState(
             isCreatingBoard = uiState.isCreatingBoard,
-            onNewBoardClick = onNewBoardClick,
+            onNewBoardClick = callbacks.onNewBoardClick,
+            onOpenTemplatesClick = callbacks.onOpenTemplatesClick,
             modifier = modifier,
         )
         return
@@ -397,15 +503,18 @@ private fun HomeContent(
             HomeSearchAndSortBar(
                 searchQuery = uiState.searchQuery,
                 sortOrder = uiState.sortOrder,
-                onSearchQueryChanged = onSearchQueryChanged,
-                onClearSearch = onClearSearch,
-                onSortOrderSelected = onSortOrderSelected,
+                showTemplatesButton = !useGridLayout,
+                templatesEnabled = !uiState.isCreatingBoard,
+                onOpenTemplates = callbacks.onOpenTemplatesClick,
+                onSearchQueryChanged = callbacks.onSearchQueryChanged,
+                onClearSearch = callbacks.onClearSearch,
+                onSortOrderSelected = callbacks.onSortOrderSelected,
             )
         }
         if (uiState.isEmptySearch) {
             HomeEmptySearchState(
                 query = uiState.searchQuery,
-                onClearSearch = onClearSearch,
+                onClearSearch = callbacks.onClearSearch,
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f),
@@ -417,12 +526,7 @@ private fun HomeContent(
                 useGridLayout = useGridLayout,
                 listState = listState,
                 gridState = gridState,
-                onBoardClick = onBoardClick,
-                onPresentBoardClick = onPresentBoardClick,
-                onShareBoardClick = onShareBoardClick,
-                onOpenRename = onOpenRename,
-                onOpenDelete = onOpenDelete,
-                onFocusReturnConsumed = onFocusReturnConsumed,
+                callbacks = callbacks,
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f),
@@ -439,12 +543,7 @@ private fun HomeBoardsCollection(
     useGridLayout: Boolean,
     listState: LazyListState,
     gridState: LazyGridState,
-    onBoardClick: (BoardId) -> Unit,
-    onPresentBoardClick: (BoardId) -> Unit,
-    onShareBoardClick: (BoardId) -> Unit,
-    onOpenRename: (BoardId) -> Unit,
-    onOpenDelete: (BoardId) -> Unit,
-    onFocusReturnConsumed: () -> Unit,
+    callbacks: HomeContentCallbacks,
     modifier: Modifier = Modifier,
 ) {
     val screenPadding = dimensionResource(R.dimen.home_screen_padding)
@@ -461,13 +560,17 @@ private fun HomeBoardsCollection(
             items(items = items, key = { it.id.value }) { item ->
                 HomeBoardItemCard(
                     item = item,
+                    thumbnailPngBytes = uiState.thumbnailsByBoardId[item.id],
+                    stackedLayout = false,
                     shouldRestoreFocus = uiState.focusReturnBoardId == item.id,
-                    onFocusRestored = onFocusReturnConsumed,
-                    onClick = { onBoardClick(item.id) },
-                    onPresentClick = { onPresentBoardClick(item.id) },
-                    onShareClick = { onShareBoardClick(item.id) },
-                    onRenameClick = { onOpenRename(item.id) },
-                    onDeleteClick = { onOpenDelete(item.id) },
+                    onFocusRestored = callbacks.onFocusReturnConsumed,
+                    onThumbnailVisible = { callbacks.onThumbnailVisible(item.id) },
+                    onClick = { callbacks.onBoardClick(item.id) },
+                    onPresentClick = { callbacks.onPresentBoardClick(item.id) },
+                    onShareClick = { callbacks.onShareBoardClick(item.id) },
+                    onDuplicateClick = { callbacks.onDuplicateBoardClick(item.id) },
+                    onRenameClick = { callbacks.onOpenRename(item.id) },
+                    onDeleteClick = { callbacks.onOpenDelete(item.id) },
                 )
             }
         }
@@ -483,13 +586,17 @@ private fun HomeBoardsCollection(
             items(items = items, key = { it.id.value }) { item ->
                 HomeBoardItemCard(
                     item = item,
+                    thumbnailPngBytes = uiState.thumbnailsByBoardId[item.id],
+                    stackedLayout = true,
                     shouldRestoreFocus = uiState.focusReturnBoardId == item.id,
-                    onFocusRestored = onFocusReturnConsumed,
-                    onClick = { onBoardClick(item.id) },
-                    onPresentClick = { onPresentBoardClick(item.id) },
-                    onShareClick = { onShareBoardClick(item.id) },
-                    onRenameClick = { onOpenRename(item.id) },
-                    onDeleteClick = { onOpenDelete(item.id) },
+                    onFocusRestored = callbacks.onFocusReturnConsumed,
+                    onThumbnailVisible = { callbacks.onThumbnailVisible(item.id) },
+                    onClick = { callbacks.onBoardClick(item.id) },
+                    onPresentClick = { callbacks.onPresentBoardClick(item.id) },
+                    onShareClick = { callbacks.onShareBoardClick(item.id) },
+                    onDuplicateClick = { callbacks.onDuplicateBoardClick(item.id) },
+                    onRenameClick = { callbacks.onOpenRename(item.id) },
+                    onDeleteClick = { callbacks.onOpenDelete(item.id) },
                 )
             }
         }
@@ -497,10 +604,17 @@ private fun HomeBoardsCollection(
 }
 
 @Composable
-private fun HomeEmptyState(isCreatingBoard: Boolean, onNewBoardClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun HomeEmptyState(
+    isCreatingBoard: Boolean,
+    onNewBoardClick: () -> Unit,
+    onOpenTemplatesClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val emptySpacing = dimensionResource(R.dimen.home_empty_spacing)
     val emptyIconSize = dimensionResource(R.dimen.home_empty_icon_size)
     val targetMin = dimensionResource(R.dimen.home_touch_target_min)
+    val iconSize = dimensionResource(R.dimen.home_icon_size)
+    val actionSpacing = dimensionResource(R.dimen.home_top_bar_action_spacing)
     val screenPadding = dimensionResource(R.dimen.home_screen_padding)
 
     Box(modifier = modifier.padding(screenPadding), contentAlignment = Alignment.Center) {
@@ -525,6 +639,20 @@ private fun HomeEmptyState(isCreatingBoard: Boolean, onNewBoardClick: () -> Unit
                 modifier = Modifier.sizeIn(minWidth = targetMin, minHeight = targetMin),
             ) {
                 Text(text = stringResource(R.string.home_action_new_board))
+            }
+            OutlinedButton(
+                onClick = onOpenTemplatesClick,
+                enabled = !isCreatingBoard,
+                modifier = Modifier.sizeIn(minWidth = targetMin, minHeight = targetMin),
+            ) {
+                Icon(
+                    imageVector = ChalkmateIcons.Templates,
+                    contentDescription = null,
+                    modifier = Modifier
+                        .padding(end = actionSpacing)
+                        .size(iconSize),
+                )
+                Text(text = stringResource(R.string.home_action_templates))
             }
         }
     }

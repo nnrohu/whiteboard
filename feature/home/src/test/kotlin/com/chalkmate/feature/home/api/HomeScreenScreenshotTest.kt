@@ -1,6 +1,7 @@
 package com.chalkmate.feature.home.api
 
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -8,10 +9,13 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import com.chalkmate.core.designsystem.ChalkmateTheme
+import com.chalkmate.core.testing.api.BetaPolishFixtures
 import com.chalkmate.feature.home.R
+import com.chalkmate.feature.home.internal.LocalThumbnailDecodeDispatcher
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import com.github.takahirom.roborazzi.roborazziSystemPropertyOutputDirectory
+import kotlinx.coroutines.Dispatchers
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -144,10 +148,54 @@ class HomeScreenScreenshotTest {
         HomeScreenTestFixtures.populatedState().copy(searchQuery = "history"),
     )
 
+    @Config(qualifiers = "w360dp-h800dp-port-xhdpi")
+    @Test
+    fun `thumbnail preview light`() = capture(
+        "home_thumbnail_preview_light",
+        false,
+        HomeScreenTestFixtures.populatedState().copy(
+            thumbnailsByBoardId = mapOf(
+                HomeScreenTestFixtures.sampleItems.first().id to BetaPolishFixtures.sampleThumbnailPngBytes(),
+            ),
+        ),
+    )
+
+    @Config(qualifiers = "w360dp-h800dp-port-xhdpi")
+    @Test
+    fun `thumbnail preview dark`() = capture(
+        "home_thumbnail_preview_dark",
+        true,
+        HomeScreenTestFixtures.populatedState().copy(
+            thumbnailsByBoardId = mapOf(
+                HomeScreenTestFixtures.sampleItems.first().id to BetaPolishFixtures.sampleThumbnailPngBytes(),
+            ),
+        ),
+    )
+
+    @Config(qualifiers = "w360dp-h800dp-port-xhdpi")
+    @Test
+    fun `templates sheet light`() = captureModal(
+        "home_templates_sheet_light",
+        false,
+        HomeScreenTestFixtures.populatedState().copy(templatesSheetVisible = true),
+        R.string.home_templates_sheet_title,
+    )
+
+    @Config(qualifiers = "w360dp-h800dp-port-xhdpi")
+    @Test
+    fun `templates sheet dark`() = captureModal(
+        "home_templates_sheet_dark",
+        true,
+        HomeScreenTestFixtures.populatedState().copy(templatesSheetVisible = true),
+        R.string.home_templates_sheet_title,
+    )
+
     private fun capture(name: String, darkTheme: Boolean, state: HomeUiState) {
         composeTestRule.setContent {
-            ChalkmateTheme(darkTheme = darkTheme) {
-                HomeScreen(uiState = state)
+            CompositionLocalProvider(LocalThumbnailDecodeDispatcher provides Dispatchers.Unconfined) {
+                ChalkmateTheme(darkTheme = darkTheme) {
+                    HomeScreen(uiState = state)
+                }
             }
         }
         composeTestRule.waitForIdle()
@@ -156,11 +204,20 @@ class HomeScreenScreenshotTest {
         )
     }
 
-    private fun captureDialog(name: String, darkTheme: Boolean, state: HomeUiState) {
+    private fun captureDialog(name: String, darkTheme: Boolean, state: HomeUiState) = captureModal(
+        name = name,
+        darkTheme = darkTheme,
+        state = state,
+        expectedTitleRes = R.string.home_rename_dialog_title,
+    )
+
+    private fun captureModal(name: String, darkTheme: Boolean, state: HomeUiState, expectedTitleRes: Int) {
         var shownState by mutableStateOf(HomeScreenTestFixtures.populatedState())
         composeTestRule.setContent {
-            ChalkmateTheme(darkTheme = darkTheme) {
-                HomeScreen(uiState = shownState)
+            CompositionLocalProvider(LocalThumbnailDecodeDispatcher provides Dispatchers.Unconfined) {
+                ChalkmateTheme(darkTheme = darkTheme) {
+                    HomeScreen(uiState = shownState)
+                }
             }
         }
         composeTestRule.waitForIdle()
@@ -174,8 +231,10 @@ class HomeScreenScreenshotTest {
                 composeTestRule.mainClock.advanceTimeByFrame()
                 org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
             }
+            composeTestRule.mainClock.advanceTimeBy(MODAL_SETTLE_MS)
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
             composeTestRule.onNodeWithText(
-                composeTestRule.activity.getString(R.string.home_rename_dialog_title),
+                composeTestRule.activity.getString(expectedTitleRes),
             ).assertIsDisplayed()
             captureScreenRoboImage(
                 file = File(roborazziSystemPropertyOutputDirectory(), "$name.png"),
@@ -187,5 +246,6 @@ class HomeScreenScreenshotTest {
 
     private companion object {
         const val DIALOG_FRAME_ADVANCES = 10
+        const val MODAL_SETTLE_MS = 600L
     }
 }

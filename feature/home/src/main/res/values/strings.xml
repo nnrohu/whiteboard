@@ -33,6 +33,20 @@
     <string name="home_import_success_named">Imported \'%1$s\'</string>
     <string name="home_import_success_unnamed">Backup imported</string>
     <string name="home_import_error">Couldn\'t import backup. Check the file and try again.</string>
+    <string name="home_action_templates">Templates</string>
+    <string name="home_action_duplicate">Duplicate</string>
+    <string name="home_templates_sheet_title">Starter templates</string>
+    <string name="home_template_blank_title">Blank</string>
+    <string name="home_template_blank_subtitle">1 plain page</string>
+    <string name="home_template_ruled_title">Ruled lesson</string>
+    <string name="home_template_ruled_subtitle">3 ruled pages</string>
+    <string name="home_template_grid_title">Grid math</string>
+    <string name="home_template_grid_subtitle">2 grid pages</string>
+    <string name="home_template_dots_title">Dot notes</string>
+    <string name="home_template_dots_subtitle">2 dotted pages</string>
+    <string name="home_duplicate_success_named">Duplicated \'%1$s\'</string>
+    <string name="home_duplicate_success_unnamed">Board duplicated</string>
+    <string name="home_duplicate_error">Couldn\'t duplicate board. Try again.</string>
 
     <plurals name="home_page_count">
         <item quantity="one">%d page</item>

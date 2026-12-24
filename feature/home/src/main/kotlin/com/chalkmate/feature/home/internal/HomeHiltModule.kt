@@ -2,11 +2,15 @@ package com.chalkmate.feature.home.internal
 
 import com.chalkmate.core.domain.api.BoardBackupImporter
 import com.chalkmate.core.domain.api.BoardDeleter
+import com.chalkmate.core.domain.api.BoardReader
 import com.chalkmate.core.domain.api.BoardSummaryReader
+import com.chalkmate.core.domain.api.BoardThumbnailProvider
 import com.chalkmate.core.domain.api.BoardTitleFormatter
+import com.chalkmate.core.domain.api.CreateBoardFromTemplateUseCase
 import com.chalkmate.core.domain.api.CreateBoardUseCase
 import com.chalkmate.core.domain.api.DeleteBoardUseCase
 import com.chalkmate.core.domain.api.DispatcherProvider
+import com.chalkmate.core.domain.api.DuplicateBoardUseCase
 import com.chalkmate.core.domain.api.IdGenerator
 import com.chalkmate.core.domain.api.ImportBoardBackupUseCase
 import com.chalkmate.core.domain.api.ObserveBoardSummariesUseCase
@@ -45,6 +49,9 @@ internal class HomeViewModelDependencies(
     val dispatchers: DispatcherProvider,
     val sessionSettingsRepository: SessionSettingsRepository? = null,
     val importBoardBackup: ImportBoardBackupUseCase? = null,
+    val createBoardFromTemplate: CreateBoardFromTemplateUseCase? = null,
+    val duplicateBoard: DuplicateBoardUseCase? = null,
+    val thumbnailProvider: BoardThumbnailProvider? = null,
 )
 
 @Module
@@ -68,6 +75,12 @@ internal abstract class HomeHiltModule {
     @BindsOptionalOf
     abstract fun bindOptionalBoardBackupImporter(): BoardBackupImporter
 
+    @BindsOptionalOf
+    abstract fun bindOptionalBoardReader(): BoardReader
+
+    @BindsOptionalOf
+    abstract fun bindOptionalBoardThumbnailProvider(): BoardThumbnailProvider
+
     companion object {
         @Suppress("LongParameterList") // Hilt factory assembling home use cases from bound interfaces.
         @Provides
@@ -82,6 +95,8 @@ internal abstract class HomeHiltModule {
             optionalClock: Optional<Clock>,
             optionalSessionSettingsRepository: Optional<SessionSettingsRepository>,
             optionalBackupImporter: Optional<BoardBackupImporter>,
+            optionalBoardReader: Optional<BoardReader>,
+            optionalThumbnailProvider: Optional<BoardThumbnailProvider>,
         ): HomeViewModelDependencies {
             val dispatchers = optionalDispatchers.orElse(DefaultHomeDispatchers)
             val ids = optionalIdGenerator.orElseGet { DefaultHomeIdGenerator }
@@ -97,6 +112,11 @@ internal abstract class HomeHiltModule {
                 dispatchers = dispatchers,
                 sessionSettingsRepository = optionalSessionSettingsRepository.orElse(null),
                 importBoardBackup = optionalBackupImporter.orElse(null)?.let(::ImportBoardBackupUseCase),
+                createBoardFromTemplate = CreateBoardFromTemplateUseCase(opLogWriter, ids, clock),
+                duplicateBoard = optionalBoardReader.orElse(null)?.let { reader ->
+                    DuplicateBoardUseCase(reader, opLogWriter, ids, clock)
+                },
+                thumbnailProvider = optionalThumbnailProvider.orElse(null),
             )
         }
     }

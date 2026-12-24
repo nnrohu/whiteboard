@@ -91,6 +91,7 @@ class HomeScreenUiTest {
         val expectedLabels = listOf(
             R.string.home_action_present,
             R.string.home_action_share_pdf,
+            R.string.home_action_duplicate,
             R.string.home_action_rename,
             R.string.home_action_delete,
         ).map(res::getString)
