@@ -7,6 +7,7 @@ import com.chalkmate.app.pdf.AppBoardBackupExporter
 import com.chalkmate.app.pdf.AppBoardBackupImporter
 import com.chalkmate.app.pdf.AppBoardImageExporter
 import com.chalkmate.app.pdf.AppBoardPdfExporter
+import com.chalkmate.app.pdf.AppPdfPageImporter
 import com.chalkmate.core.data.api.BoardBackupArchive
 import com.chalkmate.core.domain.api.ApplicationScope
 import com.chalkmate.core.domain.api.BoardBackupExporter
@@ -19,9 +20,12 @@ import com.chalkmate.core.domain.api.BoardThumbnailProvider
 import com.chalkmate.core.domain.api.BoardTitleFormatter
 import com.chalkmate.core.domain.api.CreateBoardUseCase
 import com.chalkmate.core.domain.api.DispatcherProvider
+import com.chalkmate.core.domain.api.ElementClipboard
 import com.chalkmate.core.domain.api.IdGenerator
+import com.chalkmate.core.domain.api.InMemoryElementClipboard
 import com.chalkmate.core.domain.api.LocalImageAssetStore
 import com.chalkmate.core.domain.api.OpLogWriter
+import com.chalkmate.core.domain.api.PdfPageImporter
 import com.chalkmate.core.domain.api.ResolveStartDestinationUseCase
 import com.chalkmate.core.domain.api.SessionSettingsRepository
 import com.chalkmate.core.model.BoardId
@@ -174,6 +178,20 @@ internal object AppModule {
         backupArchive = backupArchive,
         dispatchers = dispatcherProvider,
     )
+
+    @Provides
+    @Singleton
+    fun providePdfPageImporter(
+        @ApplicationContext context: Context,
+        dispatcherProvider: DispatcherProvider,
+    ): PdfPageImporter = AppPdfPageImporter(
+        context = context,
+        dispatchers = dispatcherProvider,
+    )
+
+    @Provides
+    @Singleton
+    fun provideElementClipboard(): ElementClipboard = InMemoryElementClipboard()
 }
 
 /**
