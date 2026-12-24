@@ -122,6 +122,8 @@ class ChalkmateTokensAndIconsTest {
         ChalkmateIcons.Curtain,
         ChalkmateIcons.QuickMarkup,
         ChalkmateIcons.Tag,
+        ChalkmateIcons.HandwritingToText,
+        ChalkmateIcons.ModelDownload,
     )
 
     @Test
