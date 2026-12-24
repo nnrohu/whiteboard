@@ -9,11 +9,13 @@ import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import com.chalkmate.core.domain.api.DrawingTool
+import com.chalkmate.core.domain.api.HandwritingLanguage
 import com.chalkmate.core.domain.api.IdGenerator
 import com.chalkmate.core.domain.api.SessionSettings
 import com.chalkmate.core.domain.api.ThemeMode
 import com.chalkmate.core.domain.api.tagsFor
 import com.chalkmate.core.domain.api.withBoardTags
+import com.chalkmate.core.domain.api.withHandwritingLanguage
 import com.chalkmate.core.domain.api.withHighlighterWidthPreset
 import com.chalkmate.core.domain.api.withPenWidthPreset
 import com.chalkmate.core.model.BoardId
@@ -351,6 +353,29 @@ class SettingsStoresTest {
             listOf("Alpha", "Beta", "Gamma", "Delta", "Epsilon"),
             repo2.getSettings().tagsFor(boardB).toList(),
         )
+        scope2.coroutineContext[Job]!!.cancelAndJoin()
+    }
+
+    @Test
+    fun `handwritingLanguage defaults to English, round-trips Hindi, and sanitizes unknown codes`() = runTest {
+        val file = File(tempDir, "handwriting_lang.preferences_pb")
+        val dispatchers = FakeDispatcherProvider(testScheduler)
+
+        val scope1 = newStoreScope()
+        val store1 = createStore(file, scope1)
+        val repo1 = DataStoreSessionSettingsRepository(store1, dispatchers)
+        assertEquals(HandwritingLanguage.ENGLISH, repo1.getSettings().handwritingLanguage)
+        repo1.updateSettings { it.withHandwritingLanguage(HandwritingLanguage.HINDI) }
+        assertEquals(HandwritingLanguage.HINDI, repo1.getSettings().handwritingLanguage)
+        scope1.coroutineContext[Job]!!.cancelAndJoin()
+
+        val scope2 = newStoreScope()
+        val store2 = createStore(file, scope2)
+        val repo2 = DataStoreSessionSettingsRepository(store2, dispatchers)
+        assertEquals(HandwritingLanguage.HINDI, repo2.getSettings().handwritingLanguage)
+
+        store2.edit { prefs -> prefs[stringPreferencesKey("handwriting_language_v1")] = "fr" }
+        assertEquals(HandwritingLanguage.ENGLISH, repo2.getSettings().handwritingLanguage)
         scope2.coroutineContext[Job]!!.cancelAndJoin()
     }
 

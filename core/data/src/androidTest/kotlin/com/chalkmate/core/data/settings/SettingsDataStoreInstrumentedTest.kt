@@ -11,10 +11,12 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.chalkmate.core.domain.api.DispatcherProvider
 import com.chalkmate.core.domain.api.DrawingTool
+import com.chalkmate.core.domain.api.HandwritingLanguage
 import com.chalkmate.core.domain.api.IdGenerator
 import com.chalkmate.core.domain.api.SessionSettings
 import com.chalkmate.core.domain.api.tagsFor
 import com.chalkmate.core.domain.api.withBoardTags
+import com.chalkmate.core.domain.api.withHandwritingLanguage
 import com.chalkmate.core.model.ColorToken
 import com.chalkmate.core.model.UlidGenerator
 import kotlinx.coroutines.CoroutineDispatcher
@@ -171,6 +173,21 @@ class SettingsDataStoreInstrumentedTest {
         scope2.coroutineContext[Job]!!.cancelAndJoin()
     }
 
+    @Test
+    fun handwritingLanguageRoundTripsAcrossStoreInstances() = runTest {
+        val file = testFile("test_handwriting_language")
+        val scope1 = newStoreScope()
+        val repo1 = DataStoreSessionSettingsRepository(createStore(file, scope1), InstrumentedDispatchers)
+        assertEquals(HandwritingLanguage.ENGLISH, repo1.getSettings().handwritingLanguage)
+        repo1.updateSettings { it.withHandwritingLanguage(HandwritingLanguage.HINDI) }
+        scope1.coroutineContext[Job]!!.cancelAndJoin()
+
+        val scope2 = newStoreScope()
+        val repo2 = DataStoreSessionSettingsRepository(createStore(file, scope2), InstrumentedDispatchers)
+        assertEquals(HandwritingLanguage.HINDI, repo2.getSettings().handwritingLanguage)
+        scope2.coroutineContext[Job]!!.cancelAndJoin()
+    }
+
     private fun testFile(name: String): File = context.preferencesDataStoreFile(name).also { file ->
         file.delete()
         testFiles += file
@@ -182,6 +199,7 @@ class SettingsDataStoreInstrumentedTest {
             "test_session_settings",
             "test_multi_board_session",
             "test_board_tags",
+            "test_handwriting_language",
         ).forEach { name ->
             context.preferencesDataStoreFile(name).delete()
         }
