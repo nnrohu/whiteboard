@@ -42,6 +42,9 @@ internal fun LassoSelectionBar(
     modifier: Modifier = Modifier,
     showEdit: Boolean = false,
     onEdit: () -> Unit = {},
+    showZOrder: Boolean = false,
+    onBringToFront: () -> Unit = {},
+    onSendToBack: () -> Unit = {},
 ) {
     Surface(
         modifier = modifier,
@@ -51,7 +54,10 @@ internal fun LassoSelectionBar(
         shadowElevation = ChalkmateDimensions.AnnouncementElevation,
         border = BorderStroke(ChalkmateDimensions.ToggleBorderStroke, MaterialTheme.colorScheme.outlineVariant),
     ) {
-        LassoSelectionRow(selectedCount, enabled, showEdit, onEdit, onDuplicate, onDelete, onClear)
+        LassoSelectionRow(
+            selectedCount, enabled, showEdit, onEdit, showZOrder, onBringToFront, onSendToBack,
+            onDuplicate, onDelete, onClear,
+        )
     }
 }
 
@@ -62,6 +68,9 @@ private fun LassoSelectionRow(
     enabled: Boolean,
     showEdit: Boolean,
     onEdit: () -> Unit,
+    showZOrder: Boolean,
+    onBringToFront: () -> Unit,
+    onSendToBack: () -> Unit,
     onDuplicate: () -> Unit,
     onDelete: () -> Unit,
     onClear: () -> Unit,
@@ -94,6 +103,14 @@ private fun LassoSelectionRow(
                 onClick = onEdit,
             )
         }
+        if (showZOrder) {
+            LassoZOrderButtons(
+                enabled = enabled,
+                tint = if (enabled) onSurface else disabledTint,
+                onBringToFront = onBringToFront,
+                onSendToBack = onSendToBack,
+            )
+        }
         LassoActionButton(
             icon = ChalkmateIcons.Duplicate,
             contentDescription = stringResource(R.string.board_lasso_duplicate),
@@ -116,6 +133,24 @@ private fun LassoSelectionRow(
             onClick = onClear,
         )
     }
+}
+
+@Composable
+private fun LassoZOrderButtons(enabled: Boolean, tint: Color, onBringToFront: () -> Unit, onSendToBack: () -> Unit) {
+    LassoActionButton(
+        icon = ChalkmateIcons.BringToFront,
+        contentDescription = stringResource(R.string.board_lasso_bring_to_front),
+        enabled = enabled,
+        tint = tint,
+        onClick = onBringToFront,
+    )
+    LassoActionButton(
+        icon = ChalkmateIcons.SendToBack,
+        contentDescription = stringResource(R.string.board_lasso_send_to_back),
+        enabled = enabled,
+        tint = tint,
+        onClick = onSendToBack,
+    )
 }
 
 @Composable

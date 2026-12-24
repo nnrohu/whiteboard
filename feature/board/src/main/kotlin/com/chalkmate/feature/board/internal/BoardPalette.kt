@@ -6,14 +6,17 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
@@ -39,6 +42,8 @@ import androidx.compose.ui.window.PopupProperties
 import com.chalkmate.core.designsystem.ChalkmateDimensions
 import com.chalkmate.core.designsystem.ChalkmateTheme
 import com.chalkmate.core.model.ColorToken
+import com.chalkmate.core.model.HighlighterWidthPreset
+import com.chalkmate.core.model.PenWidthPreset
 import com.chalkmate.feature.board.R
 import com.chalkmate.feature.board.api.BoardUiState
 
@@ -56,6 +61,8 @@ internal fun PaletteSection(
     onTogglePopup: () -> Unit,
     onDismissPopup: () -> Unit,
     onSelectColor: (ColorToken) -> Unit,
+    onSelectPenWidthPreset: (PenWidthPreset) -> Unit = {},
+    onSelectHighlighterWidthPreset: (HighlighterWidthPreset) -> Unit = {},
 ) {
     if (inlinePalette) {
         PaletteSwatchGroup(
@@ -64,6 +71,7 @@ internal fun PaletteSection(
             isVertical = placement == ToolbarPlacement.START_COLUMN,
             onSelectColor = onSelectColor,
         )
+        StrokeWidthMenuButton(uiState, onSelectPenWidthPreset, onSelectHighlighterWidthPreset)
     } else {
         OverflowPaletteControl(
             uiState = uiState,
@@ -72,6 +80,8 @@ internal fun PaletteSection(
             onTogglePopup = onTogglePopup,
             onDismissPopup = onDismissPopup,
             onSelectColor = onSelectColor,
+            onSelectPenWidthPreset = onSelectPenWidthPreset,
+            onSelectHighlighterWidthPreset = onSelectHighlighterWidthPreset,
         )
     }
 }
@@ -151,6 +161,8 @@ private fun OverflowPaletteControl(
     onTogglePopup: () -> Unit,
     onDismissPopup: () -> Unit,
     onSelectColor: (ColorToken) -> Unit,
+    onSelectPenWidthPreset: (PenWidthPreset) -> Unit,
+    onSelectHighlighterWidthPreset: (HighlighterWidthPreset) -> Unit,
 ) {
     val colors = ChalkmateTheme.colors
     val targetMin = ChalkmateDimensions.TouchTargetMin
@@ -190,17 +202,22 @@ private fun OverflowPaletteControl(
                     onSelectColor(token)
                     onDismissPopup()
                 },
+                onSelectPenWidthPreset = onSelectPenWidthPreset,
+                onSelectHighlighterWidthPreset = onSelectHighlighterWidthPreset,
             )
         }
     }
 }
 
+@Suppress("LongParameterList")
 @Composable
 private fun PalettePopupWindow(
     uiState: BoardUiState,
     placement: ToolbarPlacement,
     onDismissPopup: () -> Unit,
     onSelectColor: (ColorToken) -> Unit,
+    onSelectPenWidthPreset: (PenWidthPreset) -> Unit,
+    onSelectHighlighterWidthPreset: (HighlighterWidthPreset) -> Unit,
 ) {
     val colors = ChalkmateTheme.colors
     val cornerRadius = ChalkmateDimensions.PopupCornerRadius
@@ -220,13 +237,20 @@ private fun PalettePopupWindow(
             shadowElevation = elevation,
             border = BorderStroke(edgeStroke, MaterialTheme.colorScheme.outlineVariant),
         ) {
-            Box(modifier = Modifier.padding(barPadding)) {
+            Column(
+                modifier = Modifier
+                    .width(IntrinsicSize.Max)
+                    .padding(barPadding),
+                verticalArrangement = Arrangement.spacedBy(barPadding),
+            ) {
                 PaletteSwatchGroup(
                     paletteColors = uiState.paletteColors,
                     selectedColor = uiState.selectedColor,
                     isVertical = false,
                     onSelectColor = onSelectColor,
                 )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                StrokeWidthPresetRow(uiState, onSelectPenWidthPreset, onSelectHighlighterWidthPreset)
             }
         }
     }

@@ -9,9 +9,11 @@ import com.chalkmate.core.model.Bounds
 import com.chalkmate.core.model.ColorToken
 import com.chalkmate.core.model.Element
 import com.chalkmate.core.model.ElementId
+import com.chalkmate.core.model.HighlighterWidthPreset
 import com.chalkmate.core.model.Page
 import com.chalkmate.core.model.PageBackground
 import com.chalkmate.core.model.PageId
+import com.chalkmate.core.model.PenWidthPreset
 import com.chalkmate.core.model.ShapeKind
 import com.chalkmate.core.model.Viewport
 
@@ -52,6 +54,8 @@ data class BoardUiState(
     val editingTextElementId: ElementId? = null,
     val editingImageAltElementId: ElementId? = null,
     val hasPendingImageInsert: Boolean = false,
+    val penWidthPreset: PenWidthPreset = PenWidthPreset.MEDIUM,
+    val highlighterWidthPreset: HighlighterWidthPreset = HighlighterWidthPreset.MEDIUM,
 ) {
     init {
         require(lastInkingTool != DrawingTool.ERASER) {
@@ -111,6 +115,18 @@ data class BoardUiState(
     /** Whether page reordering (`Move up` / `Move down`) is enabled (`RO2`). */
     val canReorderPages: Boolean
         get() = isReady && !isCorrupt && !isWritingGroup && pages.size >= 2
+
+    /** Whether duplicating the active page is enabled (`PP1`). */
+    val canDuplicatePage: Boolean
+        get() = isReady && !isCorrupt && !isWritingGroup && currentPage != null
+
+    /** Whether clearing all elements on the active page is enabled (`PP2`). */
+    val canClearPage: Boolean
+        get() = isReady && !isCorrupt && !isWritingGroup && itemCount > 0
+
+    /** Whether z-order buttons (`Bring to front` / `Send to back`) should show on the lasso bar (`ZO2`). */
+    val canReorderSelectedElements: Boolean
+        get() = isReady && !isCorrupt && !isWritingGroup && selectedElementIds.isNotEmpty() && itemCount >= 2
 
     /** Active page id, falling back to [pendingPageId] while the op log is still loading (`F5`). */
     val activePageId: PageId?

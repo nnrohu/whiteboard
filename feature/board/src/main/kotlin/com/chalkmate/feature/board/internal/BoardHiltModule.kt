@@ -5,10 +5,12 @@ import com.chalkmate.core.domain.api.AddShapeUseCase
 import com.chalkmate.core.domain.api.AddStrokeUseCase
 import com.chalkmate.core.domain.api.AddTextUseCase
 import com.chalkmate.core.domain.api.BoardReader
+import com.chalkmate.core.domain.api.ClearPageUseCase
 import com.chalkmate.core.domain.api.DeleteElementsUseCase
 import com.chalkmate.core.domain.api.DeletePageUseCase
 import com.chalkmate.core.domain.api.DispatcherProvider
 import com.chalkmate.core.domain.api.DuplicateElementsUseCase
+import com.chalkmate.core.domain.api.DuplicatePageUseCase
 import com.chalkmate.core.domain.api.EraseStrokesUseCase
 import com.chalkmate.core.domain.api.IdGenerator
 import com.chalkmate.core.domain.api.InsertImageUseCase
@@ -22,6 +24,7 @@ import com.chalkmate.core.domain.api.PageDeleter
 import com.chalkmate.core.domain.api.PageOpReader
 import com.chalkmate.core.domain.api.PageRevisionReader
 import com.chalkmate.core.domain.api.RedoUseCase
+import com.chalkmate.core.domain.api.ReorderElementsUseCase
 import com.chalkmate.core.domain.api.ReorderPagesUseCase
 import com.chalkmate.core.domain.api.ResizeElementsUseCase
 import com.chalkmate.core.domain.api.SessionSettingsRepository
@@ -71,6 +74,9 @@ internal class BoardViewModelDependencies(
     val updateImageAlt: UpdateImageAltUseCase,
     val resizeElements: ResizeElementsUseCase,
     val reorderPages: ReorderPagesUseCase,
+    val duplicatePage: DuplicatePageUseCase,
+    val clearPage: ClearPageUseCase,
+    val reorderElements: ReorderElementsUseCase,
     val pageRevisionReader: PageRevisionReader,
     val pageOpReader: PageOpReader,
     val undo: UndoUseCase,
@@ -134,6 +140,9 @@ internal abstract class BoardHiltModule {
                 updateImageAlt = UpdateImageAltUseCase(boardReader, opLogWriter, teacherIdProvider, ids),
                 resizeElements = ResizeElementsUseCase(boardReader, opLogWriter, teacherIdProvider, ids),
                 reorderPages = ReorderPagesUseCase(boardReader, opLogWriter, teacherIdProvider, ids),
+                duplicatePage = DuplicatePageUseCase(boardReader, opLogWriter, teacherIdProvider, ids),
+                clearPage = ClearPageUseCase(boardReader, opLogWriter, teacherIdProvider, ids),
+                reorderElements = ReorderElementsUseCase(boardReader, opLogWriter, teacherIdProvider, ids),
                 pageRevisionReader = pageRevisionReader,
                 pageOpReader = pageOpReader,
                 undo = UndoUseCase(opLogReader, opLogWriter, ids, dispatchers),

@@ -13,8 +13,10 @@ import com.chalkmate.core.model.Bounds
 import com.chalkmate.core.model.CanvasOp
 import com.chalkmate.core.model.ColorToken
 import com.chalkmate.core.model.ElementId
+import com.chalkmate.core.model.HighlighterWidthPreset
 import com.chalkmate.core.model.Page
 import com.chalkmate.core.model.PageId
+import com.chalkmate.core.model.PenWidthPreset
 import com.chalkmate.core.model.ShapeKind
 import com.chalkmate.core.model.UndoRedoHistory
 import com.chalkmate.core.model.Viewport
@@ -31,6 +33,8 @@ internal object BoardSavedState {
     private const val KEY_PEN_COLOR = "pen_color"
     private const val KEY_HIGHLIGHTER_COLOR = "highlighter_color"
     private const val KEY_STYLUS_ONLY = "stylus_only"
+    private const val KEY_PEN_WIDTH_PRESET = "pen_width_preset"
+    private const val KEY_HIGHLIGHTER_WIDTH_PRESET = "highlighter_width_preset"
     private const val KEY_VIEWPORT_ZOOM = "viewport_zoom"
     private const val KEY_VIEWPORT_ORIGIN_X = "viewport_origin_x"
     private const val KEY_VIEWPORT_ORIGIN_Y = "viewport_origin_y"
@@ -67,12 +71,19 @@ internal object BoardSavedState {
             ?.let(::ColorToken)
             ?: fallback.highlighterColor
         val stylusOnly = handle.get<Boolean>(KEY_STYLUS_ONLY) ?: fallback.stylusOnly
+        val penWidthPreset = handle.get<String>(KEY_PEN_WIDTH_PRESET)?.let(::parsePenWidthOrNull)
+            ?: fallback.penWidthPreset
+        val highlighterWidthPreset = handle.get<String>(KEY_HIGHLIGHTER_WIDTH_PRESET)
+            ?.let(::parseHighlighterWidthOrNull)
+            ?: fallback.highlighterWidthPreset
         return fallback.copy(
             selectedTool = selectedTool,
             lastInkingTool = lastInkingTool,
             penColor = penColor,
             highlighterColor = highlighterColor,
             stylusOnly = stylusOnly,
+            penWidthPreset = penWidthPreset,
+            highlighterWidthPreset = highlighterWidthPreset,
         )
     }
 
@@ -100,9 +111,17 @@ internal object BoardSavedState {
         handle[KEY_PEN_COLOR] = settings.penColor.value
         handle[KEY_HIGHLIGHTER_COLOR] = settings.highlighterColor.value
         handle[KEY_STYLUS_ONLY] = settings.stylusOnly
+        handle[KEY_PEN_WIDTH_PRESET] = settings.penWidthPreset.name
+        handle[KEY_HIGHLIGHTER_WIDTH_PRESET] = settings.highlighterWidthPreset.name
     }
 
     private fun parseToolOrNull(raw: String): DrawingTool? = DrawingTool.entries.firstOrNull { it.name == raw }
+
+    private fun parsePenWidthOrNull(raw: String): PenWidthPreset? =
+        PenWidthPreset.entries.firstOrNull { it.name == raw }
+
+    private fun parseHighlighterWidthOrNull(raw: String): HighlighterWidthPreset? =
+        HighlighterWidthPreset.entries.firstOrNull { it.name == raw }
 }
 
 internal sealed interface HistoryPageTransition {
@@ -215,6 +234,8 @@ internal fun projectBoardUiState(
         editingTextElementId = editingTextElementId,
         editingImageAltElementId = editingImageAltElementId,
         hasPendingImageInsert = hasPendingImageInsert,
+        penWidthPreset = settings.penWidthPreset,
+        highlighterWidthPreset = settings.highlighterWidthPreset,
     )
 }
 
@@ -259,6 +280,8 @@ internal fun applyBoardOwnedSettingsOnto(existing: SessionSettings, latest: Sess
         penColor = latest.penColor,
         highlighterColor = latest.highlighterColor,
         stylusOnly = latest.stylusOnly,
+        penWidthPreset = latest.penWidthPreset,
+        highlighterWidthPreset = latest.highlighterWidthPreset,
         lastPageByBoard = latest.lastPageByBoard,
         startOnHome = latest.startOnHome,
     )

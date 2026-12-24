@@ -10,6 +10,7 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import com.chalkmate.core.designsystem.ChalkmateTheme
 import com.chalkmate.core.model.Bounds
 import com.chalkmate.core.model.ColorToken
@@ -255,6 +256,68 @@ class BoardScreenScreenshotTest {
         name = "board_lasso_edit_selection_bar_dark",
         darkTheme = true,
     )
+
+    @Config(qualifiers = "w360dp-h800dp-port-xhdpi")
+    @Test
+    fun `palette popup with thickness light`() = capturePalettePopup(
+        name = "board_palette_thickness_light",
+        darkTheme = false,
+    )
+
+    @Config(qualifiers = "w360dp-h800dp-port-xhdpi")
+    @Test
+    fun `palette popup with thickness dark`() = capturePalettePopup(
+        name = "board_palette_thickness_dark",
+        darkTheme = true,
+    )
+
+    @Config(qualifiers = "w360dp-h800dp-port-xhdpi")
+    @Test
+    fun `clear page dialog light`() = captureClearPageDialog(
+        name = "board_clear_page_dialog_light",
+        darkTheme = false,
+    )
+
+    @Config(qualifiers = "w360dp-h800dp-port-xhdpi")
+    @Test
+    fun `clear page dialog dark`() = captureClearPageDialog(
+        name = "board_clear_page_dialog_dark",
+        darkTheme = true,
+    )
+
+    private fun capturePalettePopup(name: String, darkTheme: Boolean) {
+        val uiState = BoardScreenTestFixtures.sampleUiState()
+        composeTestRule.setContent {
+            ChalkmateTheme(darkTheme = darkTheme) {
+                BoardScreen(uiState = uiState) { slotState -> TestStrokeCanvasStandIn(slotState) }
+            }
+        }
+        val res = composeTestRule.activity.resources
+        val colorRes = if (darkTheme) R.string.board_color_ink_default_dark else R.string.board_color_ink_default_light
+        composeTestRule.onNodeWithContentDescription(
+            res.getString(R.string.board_palette_button_description, res.getString(colorRes)),
+        ).performScrollTo().performClick()
+        composeTestRule.waitForIdle()
+        captureScreenRoboImage(file = File(roborazziSystemPropertyOutputDirectory(), "$name.png"))
+    }
+
+    private fun captureClearPageDialog(name: String, darkTheme: Boolean) {
+        val uiState = BoardScreenTestFixtures.sampleUiState()
+        composeTestRule.setContent {
+            ChalkmateTheme(darkTheme = darkTheme) {
+                BoardScreen(uiState = uiState) { slotState -> TestStrokeCanvasStandIn(slotState) }
+            }
+        }
+        val res = composeTestRule.activity.resources
+        composeTestRule.onNodeWithText(
+            res.getString(R.string.board_page_counter, uiState.pageNumber, uiState.pageCount),
+        ).performScrollTo().performClick()
+        composeTestRule.onNodeWithContentDescription(
+            res.getString(R.string.board_page_clear_description, uiState.pageNumber),
+        ).performClick()
+        composeTestRule.waitForIdle()
+        captureScreenRoboImage(file = File(roborazziSystemPropertyOutputDirectory(), "$name.png"))
+    }
 
     private fun captureShapePicker(name: String, darkTheme: Boolean) {
         composeTestRule.setContent {

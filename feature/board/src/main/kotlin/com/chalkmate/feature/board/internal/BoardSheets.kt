@@ -36,7 +36,6 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import com.chalkmate.core.designsystem.ChalkmateDimensions
@@ -190,6 +189,10 @@ internal fun PageJumpBottomSheet(
     onEditTitle: (PageId) -> Unit = {},
     canReorderPages: Boolean = false,
     onReorderPage: (PageId, Int) -> Unit = { _, _ -> },
+    canDuplicatePage: Boolean = false,
+    onDuplicatePage: () -> Unit = {},
+    canClearPage: Boolean = false,
+    onRequestClearPage: () -> Unit = {},
     onDismiss: () -> Unit,
 ) {
     val sheetState = rememberBottomSheetState(
@@ -210,6 +213,16 @@ internal fun PageJumpBottomSheet(
             onEditTitle = onEditTitle,
             canReorderPages = canReorderPages,
             onReorderPage = onReorderPage,
+            canDuplicatePage = canDuplicatePage,
+            onDuplicatePage = {
+                onDuplicatePage()
+                onDismiss()
+            },
+            canClearPage = canClearPage,
+            onRequestClearPage = {
+                onDismiss()
+                onRequestClearPage()
+            },
         )
     }
 }
@@ -223,33 +236,15 @@ private fun PageJumpSheetContent(
     onEditTitle: (PageId) -> Unit,
     canReorderPages: Boolean,
     onReorderPage: (PageId, Int) -> Unit,
+    canDuplicatePage: Boolean,
+    onDuplicatePage: () -> Unit,
+    canClearPage: Boolean,
+    onRequestClearPage: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val itemSpacing = dimensionResource(R.dimen.board_page_list_item_spacing)
+    val currentPageNumber = (pages.indexOfFirst { it.id == currentPageId } + 1).coerceAtLeast(1)
     Column(modifier = modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(
-                    horizontal = ChalkmateDimensions.SheetHorizontalPadding,
-                    vertical = ChalkmateDimensions.SheetVerticalPadding,
-                ),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(itemSpacing),
-        ) {
-            Icon(
-                imageVector = ChalkmateIcons.PageList,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.size(ChalkmateDimensions.IconSize),
-            )
-            Text(
-                text = stringResource(R.string.board_page_list_title),
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.semantics { heading() },
-            )
-        }
+        PageJumpSheetHeader(currentPageNumber, canDuplicatePage, canClearPage, onDuplicatePage, onRequestClearPage)
         LazyColumn(
             modifier = Modifier
                 .fillMaxWidth()
