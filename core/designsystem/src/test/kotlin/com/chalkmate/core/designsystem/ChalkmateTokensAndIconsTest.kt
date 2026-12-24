@@ -55,7 +55,9 @@ class ChalkmateTokensAndIconsTest {
         }
     }
 
-    private fun allSharedIcons() = listOf(
+    private fun allSharedIcons() = navigationAndDrawingIcons() + shapeAndClassroomIcons()
+
+    private fun navigationAndDrawingIcons() = listOf(
         ChalkmateIcons.DeletePage,
         ChalkmateIcons.StylusOnly,
         ChalkmateIcons.Add,
@@ -89,6 +91,9 @@ class ChalkmateTokensAndIconsTest {
         ChalkmateIcons.LaserPointer,
         ChalkmateIcons.ExportImage,
         ChalkmateIcons.Close,
+    )
+
+    private fun shapeAndClassroomIcons() = listOf(
         ChalkmateIcons.Shapes,
         ChalkmateIcons.ShapeLine,
         ChalkmateIcons.ShapeArrow,
@@ -111,6 +116,12 @@ class ChalkmateTokensAndIconsTest {
         ChalkmateIcons.Copy,
         ChalkmateIcons.Paste,
         ChalkmateIcons.Timer,
+        ChalkmateIcons.ShapeSnap,
+        ChalkmateIcons.PresentTools,
+        ChalkmateIcons.Spotlight,
+        ChalkmateIcons.Curtain,
+        ChalkmateIcons.QuickMarkup,
+        ChalkmateIcons.Tag,
     )
 
     @Test
