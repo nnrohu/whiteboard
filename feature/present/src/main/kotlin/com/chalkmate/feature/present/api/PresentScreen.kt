@@ -76,6 +76,11 @@ fun PresentRoute(
         onExitClick = onExitClick,
         pageSurface = pageSurface,
         modifier = modifier,
+        onToggleTimerPanel = viewModel::onToggleTimerPanel,
+        onHideTimerPanel = viewModel::onHideTimerPanel,
+        onSelectTimerMode = viewModel::onSelectTimerMode,
+        onToggleTimerRunning = viewModel::onToggleTimerRunning,
+        onResetTimer = viewModel::onResetTimer,
     )
 }
 
@@ -97,6 +102,11 @@ fun PresentScreen(
     onExitClick: () -> Unit,
     pageSurface: @Composable (PresentPageSlotState, Modifier) -> Unit,
     modifier: Modifier = Modifier,
+    onToggleTimerPanel: () -> Unit = {},
+    onHideTimerPanel: () -> Unit = {},
+    onSelectTimerMode: (PresentTimerMode) -> Unit = {},
+    onToggleTimerRunning: () -> Unit = {},
+    onResetTimer: () -> Unit = {},
 ) {
     val colors = ChalkmateTheme.colors
     val focusRequester = remember { FocusRequester() }
@@ -142,12 +152,12 @@ fun PresentScreen(
 
         PresentFloatingHud(
             uiState = uiState,
-            onPreviousPage = onPreviousPage,
-            onNextPage = onNextPage,
-            onOpenPageList = onOpenPageList,
-            onToggleLaser = onToggleLaser,
-            onExitClick = onExitClick,
+            onPreviousPage = onPreviousPage, onNextPage = onNextPage,
+            onOpenPageList = onOpenPageList, onToggleLaser = onToggleLaser, onExitClick = onExitClick,
             modifier = Modifier.align(Alignment.BottomCenter),
+            onToggleTimerPanel = onToggleTimerPanel, onHideTimerPanel = onHideTimerPanel,
+            onSelectTimerMode = onSelectTimerMode, onToggleTimerRunning = onToggleTimerRunning,
+            onResetTimer = onResetTimer,
         )
     }
 
@@ -170,6 +180,11 @@ private fun PresentStageContent(
     onExitClick: () -> Unit,
     pageSurface: @Composable (PresentPageSlotState, Modifier) -> Unit,
     modifier: Modifier = Modifier,
+    onToggleTimerPanel: () -> Unit = {},
+    onHideTimerPanel: () -> Unit = {},
+    onSelectTimerMode: (PresentTimerMode) -> Unit = {},
+    onToggleTimerRunning: () -> Unit = {},
+    onResetTimer: () -> Unit = {},
 ) {
     val errorKind = uiState.errorKind
     val boardId = uiState.boardId

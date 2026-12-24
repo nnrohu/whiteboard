@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <dimen name="present_progress_stroke">3dp</dimen>
-    <dimen name="present_hud_counter_horizontal_padding">8dp</dimen>
-    <dimen name="present_hud_item_spacing">2dp</dimen>
+    <dimen name="present_hud_counter_horizontal_padding">4dp</dimen>
+    <dimen name="present_hud_item_spacing">0dp</dimen>
 </resources>

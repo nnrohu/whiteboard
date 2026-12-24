@@ -3,6 +3,13 @@ package com.chalkmate.feature.present.api
 import androidx.compose.runtime.Immutable
 import com.chalkmate.core.model.BoardId
 import com.chalkmate.core.model.Page
+import java.util.Locale
+
+private const val SECONDS_PER_MINUTE: Int = 60
+private const val PRESET_5_MINUTES: Int = 5
+private const val PRESET_10_MINUTES: Int = 10
+private const val PRESET_15_MINUTES: Int = 15
+private const val PRESET_30_MINUTES: Int = 30
 
 /** Navigation / [androidx.lifecycle.SavedStateHandle] key specifying the board ID to present (`S6-08`). */
 const val PRESENT_BOARD_ID_ARG: String = "boardId"
@@ -33,6 +40,48 @@ enum class PresentErrorKind {
     LOAD_FAILED,
 }
 
+/** Lesson timer modes available inside Present mode (`PT1`, `S10-05`). */
+@Immutable
+enum class PresentTimerMode(val durationSeconds: Int) {
+    STOPWATCH(0),
+    MIN_5(PRESET_5_MINUTES * SECONDS_PER_MINUTE),
+    MIN_10(PRESET_10_MINUTES * SECONDS_PER_MINUTE),
+    MIN_15(PRESET_15_MINUTES * SECONDS_PER_MINUTE),
+    MIN_30(PRESET_30_MINUTES * SECONDS_PER_MINUTE),
+}
+
+/** Ephemeral lesson timer state held inside [PresentViewModel] (`PT1`, zero `OpLogWriter` usage). */
+@Immutable
+data class PresentTimerState(
+    val mode: PresentTimerMode = PresentTimerMode.STOPWATCH,
+    val isPanelOpen: Boolean = false,
+    val elapsedSeconds: Int = 0,
+    val remainingSeconds: Int = 0,
+    val isRunning: Boolean = false,
+    val isExpired: Boolean = false,
+) {
+    /** Seconds shown on the timer readout (`elapsedSeconds` for stopwatch, `remainingSeconds` for countdown). */
+    val displaySeconds: Int
+        get() = if (mode == PresentTimerMode.STOPWATCH) elapsedSeconds else remainingSeconds
+
+    /** Formatted `MM:SS` readout string. */
+    val formattedTime: String
+        get() = formatPresentTimerSeconds(displaySeconds)
+
+    /** Whether the HUD chip should display the `MM:SS` readout beside the timer icon. */
+    val hasProgress: Boolean
+        get() = isRunning || isExpired ||
+            (mode == PresentTimerMode.STOPWATCH && elapsedSeconds > 0) ||
+            (mode != PresentTimerMode.STOPWATCH && remainingSeconds != mode.durationSeconds)
+}
+
+internal fun formatPresentTimerSeconds(totalSeconds: Int): String {
+    val safe = totalSeconds.coerceAtLeast(0)
+    val minutes = safe / SECONDS_PER_MINUTE
+    val seconds = safe % SECONDS_PER_MINUTE
+    return String.format(Locale.US, "%02d:%02d", minutes, seconds)
+}
+
 /** Immutable UI state exposed by [PresentViewModel] (`S6-08`). */
 @Immutable
 data class PresentUiState(
@@ -46,6 +95,7 @@ data class PresentUiState(
     val isLaserEnabled: Boolean = false,
     val isPageListOpen: Boolean = false,
     val errorKind: PresentErrorKind? = null,
+    val timer: PresentTimerState = PresentTimerState(),
 ) {
     /** Currently displayed [Page], or `null` while loading, empty, or in an error state. */
     val activePage: Page?

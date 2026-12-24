@@ -33,4 +33,17 @@
     <string name="present_error_missing_message">This board is no longer available on this device.</string>
     <string name="present_error_load_title">Couldn\'t load this board</string>
     <string name="present_error_load_message">Something went wrong while reading this board. Try again.</string>
+
+    <string name="present_timer_mode_stopwatch">Stopwatch</string>
+    <string name="present_timer_mode_5m">5m</string>
+    <string name="present_timer_mode_10m">10m</string>
+    <string name="present_timer_mode_15m">15m</string>
+    <string name="present_timer_mode_30m">30m</string>
+    <string name="present_timer_start">Start</string>
+    <string name="present_timer_pause">Pause</string>
+    <string name="present_timer_reset">Reset</string>
+    <string name="present_timer_hide">Hide</string>
+    <string name="present_timer_times_up">Time\'s up</string>
+    <string name="present_timer_button_description">Lesson timer, %1$s</string>
+    <string name="present_timer_button_expired_description">Lesson timer, time\'s up</string>
 </resources>
