@@ -159,6 +159,8 @@ fun BoardRoute(
         onPasteClipboard = viewModel::onPasteClipboard, onImportPdfClick = onImportPdfClick,
         onPdfImportFeedbackShown = viewModel::onPdfImportFeedbackShown,
         onClipboardFeedbackShown = viewModel::onClipboardFeedbackShown,
+        onSnapToShape = viewModel::onSnapSelectionToShape,
+        onShapeSnapFeedbackShown = viewModel::onShapeSnapFeedbackShown,
         onDeleteSelection = viewModel::onDeleteSelection, onClearSelection = viewModel::onClearSelection,
         onEditSelectedElement = viewModel::onEditSelectedElement,
         onResizeSelectionCommit = viewModel::onResizeSelectionCommit,
@@ -212,6 +214,8 @@ fun BoardScreen(
     onImportPdfClick: () -> Unit = {},
     onPdfImportFeedbackShown: () -> Unit = {},
     onClipboardFeedbackShown: () -> Unit = {},
+    onSnapToShape: () -> Unit = {},
+    onShapeSnapFeedbackShown: () -> Unit = {},
     onDeleteSelection: () -> Unit = {},
     onClearSelection: () -> Unit = {},
     onEditSelectedElement: () -> Unit = {},
@@ -288,6 +292,7 @@ fun BoardScreen(
             onZoomOut, onFitPage, onZoomIn, onMovePage,
             onCopySelection, onPasteClipboard, onImportPdfClick,
             onPdfImportFeedbackShown, onClipboardFeedbackShown,
+            onSnapToShape, onShapeSnapFeedbackShown,
         ),
         modifier = modifier,
         pageContent = pageContent,
@@ -347,6 +352,8 @@ private data class BoardScreenActions(
     val onImportPdfClick: () -> Unit,
     val onPdfImportFeedbackShown: () -> Unit,
     val onClipboardFeedbackShown: () -> Unit,
+    val onSnapToShape: () -> Unit,
+    val onShapeSnapFeedbackShown: () -> Unit,
 )
 
 @Composable
@@ -632,6 +639,8 @@ private fun BoardPageSurfaceFrame(
             clipboardFeedback = uiState.clipboardFeedback,
             onPdfImportFeedbackShown = actions.onPdfImportFeedbackShown,
             onClipboardFeedbackShown = actions.onClipboardFeedbackShown,
+            shapeSnapFeedback = uiState.shapeSnapFeedback,
+            onShapeSnapFeedbackShown = actions.onShapeSnapFeedbackShown,
             modifier = Modifier.align(Alignment.TopCenter),
         )
     }
@@ -672,6 +681,8 @@ private fun androidx.compose.foundation.layout.BoxScope.BoardPageSurfaceBody(
             onClear = actions.onClearSelection,
             showEdit = uiState.singleSelectedEditableElement != null,
             onEdit = actions.onEditSelectedElement,
+            showSnapToShape = uiState.singleSelectedStrokeId != null,
+            onSnapToShape = actions.onSnapToShape,
             showZOrder = uiState.canReorderSelectedElements,
             onBringToFront = actions.onBringSelectionToFront,
             onSendToBack = actions.onSendSelectionToBack,

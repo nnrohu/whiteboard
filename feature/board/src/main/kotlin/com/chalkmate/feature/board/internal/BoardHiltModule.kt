@@ -34,6 +34,7 @@ import com.chalkmate.core.domain.api.ResizeElementsUseCase
 import com.chalkmate.core.domain.api.SessionSettingsRepository
 import com.chalkmate.core.domain.api.SetPageBackgroundUseCase
 import com.chalkmate.core.domain.api.SetPageTitleUseCase
+import com.chalkmate.core.domain.api.SnapSelectionToShapeUseCase
 import com.chalkmate.core.domain.api.TeacherIdProvider
 import com.chalkmate.core.domain.api.UndoUseCase
 import com.chalkmate.core.domain.api.UpdateImageAltUseCase
@@ -91,6 +92,7 @@ internal class BoardViewModelDependencies(
     val importPdfPages: ImportPdfPagesUseCase? = null,
     val elementClipboard: ElementClipboard? = null,
     val pasteElements: PasteElementsUseCase? = null,
+    val snapSelectionToShape: SnapSelectionToShapeUseCase? = null,
 )
 
 @Module
@@ -184,6 +186,7 @@ internal abstract class BoardHiltModule {
                 importPdfPages = importPdfPages,
                 elementClipboard = elementClipboard,
                 pasteElements = pasteElements,
+                snapSelectionToShape = SnapSelectionToShapeUseCase(boardReader, opLogWriter, teacherIdProvider, ids),
             )
         }
     }

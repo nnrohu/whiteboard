@@ -37,6 +37,16 @@ sealed interface ClipboardFeedback {
     data class Pasted(val count: Int) : ClipboardFeedback
 }
 
+/** Polite announcement state for single-stroke Ink-to-Shape snapping (`IS1`). */
+@Immutable
+sealed interface ShapeSnapFeedback {
+    /** Replaced the selected stroke with a recognized [shapeKind]. */
+    data class Snapped(val shapeKind: ShapeKind) : ShapeSnapFeedback
+
+    /** The selected stroke could not be confidently recognized as a supported shape. */
+    data object Unrecognized : ShapeSnapFeedback
+}
+
 /**
  * Immutable UI state exposed by [BoardViewModel] for the board screen (`S1-17`, `S2-11`, `S3-10`).
  */
@@ -80,6 +90,7 @@ data class BoardUiState(
     val hasClipboardItems: Boolean = false,
     val pdfImportFeedback: PdfImportFeedback? = null,
     val clipboardFeedback: ClipboardFeedback? = null,
+    val shapeSnapFeedback: ShapeSnapFeedback? = null,
 ) {
     init {
         require(lastInkingTool != DrawingTool.ERASER) {
@@ -123,6 +134,17 @@ data class BoardUiState(
     /** Whether the contextual selection bar shows an enabled `Edit` action. */
     val canEditSelectedElement: Boolean
         get() = singleSelectedEditableElement != null && isReady && !isWritingGroup && !isCorrupt
+
+    /** Single selected [Element.Stroke] ID eligible for `Snap to shape`, or `null` otherwise (`IS1`). */
+    val singleSelectedStrokeId: ElementId?
+        get() {
+            val singleId = selectedElementIds.singleOrNull() ?: return null
+            return currentPage?.elements?.firstOrNull { it.id == singleId && it is Element.Stroke }?.id
+        }
+
+    /** Whether the contextual selection bar shows an enabled `Snap to shape` action (`IS1`). */
+    val canSnapSelectedStroke: Boolean
+        get() = singleSelectedStrokeId != null && isReady && !isWritingGroup && !isCorrupt
 
     /** Active [Element.Text] being edited by the text dialog, or `null` when creating or closed. */
     val editingTextElement: Element.Text?

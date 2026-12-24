@@ -35,6 +35,7 @@ import com.chalkmate.core.domain.api.SessionSettings
 import com.chalkmate.core.domain.api.SessionSettingsRepository
 import com.chalkmate.core.domain.api.SetPageBackgroundUseCase
 import com.chalkmate.core.domain.api.SetPageTitleUseCase
+import com.chalkmate.core.domain.api.SnapSelectionToShapeUseCase
 import com.chalkmate.core.domain.api.UndoUseCase
 import com.chalkmate.core.domain.api.UpdateImageAltUseCase
 import com.chalkmate.core.domain.api.UpdateTextUseCase
@@ -61,6 +62,7 @@ import com.chalkmate.feature.board.internal.BoardElementsController
 import com.chalkmate.feature.board.internal.BoardLassoController
 import com.chalkmate.feature.board.internal.BoardSavedState
 import com.chalkmate.feature.board.internal.BoardSessionHelpers
+import com.chalkmate.feature.board.internal.BoardShapeSnapController
 import com.chalkmate.feature.board.internal.BoardViewModelDependencies
 import com.chalkmate.feature.board.internal.NoOpPageOpReader
 import com.chalkmate.feature.board.internal.projectBoardUiState
@@ -121,6 +123,7 @@ class BoardViewModel(
     private val importPdfPages: ImportPdfPagesUseCase? = null,
     private val elementClipboard: ElementClipboard? = null,
     private val pasteElements: PasteElementsUseCase? = null,
+    private val snapSelectionToShape: SnapSelectionToShapeUseCase? = null,
 ) : ViewModel(CoroutineScope(SupervisorJob() + dispatchers.main)) {
 
     @Inject
@@ -159,6 +162,7 @@ class BoardViewModel(
         importPdfPages = dependencies.importPdfPages,
         elementClipboard = dependencies.elementClipboard,
         pasteElements = dependencies.pasteElements,
+        snapSelectionToShape = dependencies.snapSelectionToShape,
     )
 
     private val computeDispatcher = dispatchers.default
@@ -181,6 +185,7 @@ class BoardViewModel(
     private var deletedPageNumber: Int? = null
     private var showPageJumpAnnouncement: Boolean = false
     private val lasso = BoardLassoController()
+    private val shapeSnap = BoardShapeSnapController()
     private val elements = BoardElementsController()
     private val classroomV2 = BoardClassroomV2Controller()
     private var hintBoardId: BoardId? = null
@@ -588,6 +593,36 @@ class BoardViewModel(
     /** Clears the one-shot clipboard status announcement after accessibility announces it (`CP1`). */
     fun onClipboardFeedbackShown() {
         if (classroomV2.clearClipboardFeedback()) publishUiState(historySnapshots.value)
+    }
+
+    /** Snaps the single selected stroke into a canonical shape in one undoable group (`IS1`). */
+    fun onSnapSelectionToShape() {
+        val useCase = snapSelectionToShape
+        val strokeId = _uiState.value.singleSelectedStrokeId
+        val pageId = selectedPageId
+        if (!isWritingGroup && useCase != null && strokeId != null) {
+            if (pageId != null) {
+                runReadyGroupCommand { boardId, previous ->
+                    shapeSnap.snapSelectedStroke(
+                        useCase,
+                        boardId,
+                        pageId,
+                        strokeId,
+                        previous,
+                        ::markCorrupt,
+                        awaitNext = { awaitNextSnapshot(previous) },
+                        onSnapped = { id, snap, targetPage ->
+                            lasso.selectCopiesInSnapshot(listOf(id), snap, targetPage)
+                        },
+                    )
+                }
+            }
+        }
+    }
+
+    /** Clears the one-shot Ink-to-Shape announcement after accessibility announces it (`IS1`). */
+    fun onShapeSnapFeedbackShown() {
+        if (shapeSnap.clearFeedback()) publishUiState(historySnapshots.value)
     }
 
     private fun reorderSelectedElements(toFront: Boolean) {
@@ -1040,6 +1075,7 @@ class BoardViewModel(
             hasClipboardItems = classroomV2.hasClipboardItems,
             pdfImportFeedback = classroomV2.pdfImportFeedback,
             clipboardFeedback = classroomV2.clipboardFeedback,
+            shapeSnapFeedback = shapeSnap.feedback,
         )
     }
 

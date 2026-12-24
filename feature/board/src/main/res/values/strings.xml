@@ -25,6 +25,9 @@
     <string name="board_action_paste">Paste copied items</string>
 
     <string name="board_lasso_edit">Edit selection</string>
+    <string name="board_lasso_snap_to_shape">Snap to shape</string>
+    <string name="board_snap_success_announcement">Snapped to %1$s</string>
+    <string name="board_snap_unrecognized_announcement">Couldn\'t recognize a shape</string>
     <string name="board_lasso_bring_to_front">Bring to front</string>
     <string name="board_lasso_send_to_back">Send to back</string>
     <string name="board_lasso_copy">Copy selection</string>

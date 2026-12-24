@@ -22,10 +22,12 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import com.chalkmate.core.designsystem.ChalkmateDimensions
 import com.chalkmate.core.designsystem.ChalkmateTheme
+import com.chalkmate.core.model.ShapeKind
 import com.chalkmate.feature.board.R
 import com.chalkmate.feature.board.api.BoardUiState
 import com.chalkmate.feature.board.api.ClipboardFeedback
 import com.chalkmate.feature.board.api.PdfImportFeedback
+import com.chalkmate.feature.board.api.ShapeSnapFeedback
 import kotlinx.coroutines.delay
 
 @Composable
@@ -99,13 +101,16 @@ internal fun BoardAnnouncementsOverlay(
     clipboardFeedback: ClipboardFeedback? = null,
     onPdfImportFeedbackShown: () -> Unit = {},
     onClipboardFeedbackShown: () -> Unit = {},
+    shapeSnapFeedback: ShapeSnapFeedback? = null,
+    onShapeSnapFeedbackShown: () -> Unit = {},
 ) {
     val hasAny = deletedPageNumber != null ||
         showStylusOnlyHint ||
         showPageJumpAnnouncement ||
         isImportingPdf ||
         pdfImportFeedback != null ||
-        clipboardFeedback != null
+        clipboardFeedback != null ||
+        shapeSnapFeedback != null
     if (!hasAny) return
     val margin = ChalkmateDimensions.AnnouncementMargin
     val spacing = ChalkmateDimensions.BarItemSpacing
@@ -126,7 +131,37 @@ internal fun BoardAnnouncementsOverlay(
             onPdfImportFeedbackShown = onPdfImportFeedbackShown,
             onClipboardFeedbackShown = onClipboardFeedbackShown,
         )
+        BoardShapeSnapAnnouncementPill(
+            feedback = shapeSnapFeedback,
+            onShown = onShapeSnapFeedbackShown,
+        )
     }
+}
+
+@Composable
+private fun BoardShapeSnapAnnouncementPill(feedback: ShapeSnapFeedback?, onShown: () -> Unit) {
+    if (feedback == null) return
+    LaunchedEffect(feedback) {
+        delay(ANNOUNCEMENT_DURATION_MS)
+        onShown()
+    }
+    val text = when (feedback) {
+        is ShapeSnapFeedback.Snapped -> stringResource(
+            R.string.board_snap_success_announcement,
+            stringResource(shapeLabelRes(feedback.shapeKind)),
+        )
+
+        ShapeSnapFeedback.Unrecognized -> stringResource(R.string.board_snap_unrecognized_announcement)
+    }
+    BoardAnnouncementPill(text = text)
+}
+
+private fun shapeLabelRes(kind: ShapeKind): Int = when (kind) {
+    ShapeKind.LINE -> R.string.board_shape_line
+    ShapeKind.ARROW -> R.string.board_shape_arrow
+    ShapeKind.RECTANGLE -> R.string.board_shape_rectangle
+    ShapeKind.ELLIPSE -> R.string.board_shape_ellipse
+    ShapeKind.TRIANGLE -> R.string.board_shape_triangle
 }
 
 @Suppress("LongParameterList")

@@ -5,10 +5,12 @@ import com.chalkmate.core.domain.api.DeleteElementsUseCase
 import com.chalkmate.core.domain.api.DuplicateElementsUseCase
 import com.chalkmate.core.domain.api.MoveElementsUseCase
 import com.chalkmate.core.domain.api.SetPageTitleUseCase
+import com.chalkmate.core.domain.api.SnapSelectionToShapeUseCase
 import com.chalkmate.core.model.BoardId
 import com.chalkmate.core.model.ElementId
 import com.chalkmate.core.model.PageId
 import com.chalkmate.core.model.UndoRedoHistory
+import com.chalkmate.feature.board.api.ShapeSnapFeedback
 
 /**
  * Holds ephemeral Lasso selection state and runs page-title / lasso batch writes outside
@@ -134,6 +136,49 @@ internal class BoardLassoController {
         if (appended.isNotEmpty()) {
             selectedElementIds = emptyList()
             awaitNext()
+        }
+    }
+}
+
+/** Holds ephemeral Ink-to-Shape announcement feedback and executes snap commands (`IS1`). */
+internal class BoardShapeSnapController {
+    var feedback: ShapeSnapFeedback? = null
+        private set
+
+    fun clearFeedback(): Boolean {
+        if (feedback == null) return false
+        feedback = null
+        return true
+    }
+
+    @Suppress("LongParameterList")
+    suspend fun snapSelectedStroke(
+        useCase: SnapSelectionToShapeUseCase,
+        boardId: BoardId,
+        pageId: PageId,
+        strokeId: ElementId,
+        snapshot: UndoRedoHistory.Snapshot?,
+        onCorrupt: () -> Unit,
+        awaitNext: suspend () -> UndoRedoHistory.Snapshot,
+        onSnapped: (ElementId, UndoRedoHistory.Snapshot, PageId) -> Unit,
+    ) {
+        if (snapshot?.board?.pages?.none { it.id == pageId } == true) return
+        val result = useCase(boardId, pageId, strokeId)
+        val failure = result.exceptionOrNull()
+        when {
+            failure is CorruptOpLogException -> onCorrupt()
+
+            failure != null -> feedback = ShapeSnapFeedback.Unrecognized
+
+            else -> {
+                val shape = result.getOrNull()
+                if (shape == null) {
+                    feedback = ShapeSnapFeedback.Unrecognized
+                } else {
+                    feedback = ShapeSnapFeedback.Snapped(shape.shape)
+                    onSnapped(shape.id, awaitNext(), pageId)
+                }
+            }
         }
     }
 }
