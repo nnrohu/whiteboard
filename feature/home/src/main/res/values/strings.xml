@@ -22,6 +22,18 @@
     <string name="home_delete_dialog_title">Delete board</string>
     <string name="home_error_generic">Couldn\'t save that change. Try again.</string>
     <string name="home_action_dismiss">Dismiss</string>
+    <string name="home_action_import_backup">Import backup</string>
+    <string name="home_search_placeholder">Search boards</string>
+    <string name="home_search_clear">Clear search</string>
+    <string name="home_search_empty_title">No boards match \'%1$s\'</string>
+    <string name="home_sort_button_description">Sort boards: %1$s</string>
+    <string name="home_sort_recently_edited">Recently edited</string>
+    <string name="home_sort_title_asc">Title (A–Z)</string>
+    <string name="home_sort_most_pages">Most pages</string>
+    <string name="home_import_in_progress">Importing backup…</string>
+    <string name="home_import_success_named">Imported \'%1$s\'</string>
+    <string name="home_import_success_unnamed">Backup imported</string>
+    <string name="home_import_error">Couldn\'t import backup. Check the file and try again.</string>
 
     <plurals name="home_page_count">
         <item quantity="one">%d page</item>

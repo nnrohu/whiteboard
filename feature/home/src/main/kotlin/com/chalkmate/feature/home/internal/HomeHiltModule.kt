@@ -1,5 +1,6 @@
 package com.chalkmate.feature.home.internal
 
+import com.chalkmate.core.domain.api.BoardBackupImporter
 import com.chalkmate.core.domain.api.BoardDeleter
 import com.chalkmate.core.domain.api.BoardSummaryReader
 import com.chalkmate.core.domain.api.BoardTitleFormatter
@@ -7,6 +8,7 @@ import com.chalkmate.core.domain.api.CreateBoardUseCase
 import com.chalkmate.core.domain.api.DeleteBoardUseCase
 import com.chalkmate.core.domain.api.DispatcherProvider
 import com.chalkmate.core.domain.api.IdGenerator
+import com.chalkmate.core.domain.api.ImportBoardBackupUseCase
 import com.chalkmate.core.domain.api.ObserveBoardSummariesUseCase
 import com.chalkmate.core.domain.api.OpLogWriter
 import com.chalkmate.core.domain.api.RenameBoardUseCase
@@ -42,6 +44,7 @@ internal class HomeViewModelDependencies(
     val clock: Clock,
     val dispatchers: DispatcherProvider,
     val sessionSettingsRepository: SessionSettingsRepository? = null,
+    val importBoardBackup: ImportBoardBackupUseCase? = null,
 )
 
 @Module
@@ -62,6 +65,9 @@ internal abstract class HomeHiltModule {
     @BindsOptionalOf
     abstract fun bindOptionalSessionSettingsRepository(): SessionSettingsRepository
 
+    @BindsOptionalOf
+    abstract fun bindOptionalBoardBackupImporter(): BoardBackupImporter
+
     companion object {
         @Suppress("LongParameterList") // Hilt factory assembling home use cases from bound interfaces.
         @Provides
@@ -75,6 +81,7 @@ internal abstract class HomeHiltModule {
             optionalTitleFormatter: Optional<BoardTitleFormatter>,
             optionalClock: Optional<Clock>,
             optionalSessionSettingsRepository: Optional<SessionSettingsRepository>,
+            optionalBackupImporter: Optional<BoardBackupImporter>,
         ): HomeViewModelDependencies {
             val dispatchers = optionalDispatchers.orElse(DefaultHomeDispatchers)
             val ids = optionalIdGenerator.orElseGet { DefaultHomeIdGenerator }
@@ -89,6 +96,7 @@ internal abstract class HomeHiltModule {
                 clock = clock,
                 dispatchers = dispatchers,
                 sessionSettingsRepository = optionalSessionSettingsRepository.orElse(null),
+                importBoardBackup = optionalBackupImporter.orElse(null)?.let(::ImportBoardBackupUseCase),
             )
         }
     }

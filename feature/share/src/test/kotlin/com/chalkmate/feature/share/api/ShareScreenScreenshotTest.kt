@@ -71,6 +71,34 @@ class ShareScreenScreenshotTest {
     fun `png export failed error state dark`() =
         capture("share_png_error_export_failed_dark", true, pngReadyState(errorKind = ShareErrorKind.EXPORT_FAILED))
 
+    @Test
+    fun `backup ready state light`() = capture("share_backup_ready_light", false, backupReadyState())
+
+    @Test
+    fun `backup ready state dark`() = capture("share_backup_ready_dark", true, backupReadyState())
+
+    @Test
+    fun `backup exporting state light`() =
+        capture("share_backup_exporting_light", false, backupReadyState(isExporting = true))
+
+    @Test
+    fun `backup exporting state dark`() =
+        capture("share_backup_exporting_dark", true, backupReadyState(isExporting = true))
+
+    @Test
+    fun `backup export failed error state light`() = capture(
+        "share_backup_error_export_failed_light",
+        false,
+        backupReadyState(errorKind = ShareErrorKind.EXPORT_FAILED),
+    )
+
+    @Test
+    fun `backup export failed error state dark`() = capture(
+        "share_backup_error_export_failed_dark",
+        true,
+        backupReadyState(errorKind = ShareErrorKind.EXPORT_FAILED),
+    )
+
     private fun capture(name: String, darkTheme: Boolean, state: ShareUiState) {
         composeTestRule.setContent {
             ChalkmateTheme(darkTheme = darkTheme) {
@@ -117,6 +145,16 @@ class ShareScreenScreenshotTest {
             format = ShareFormat.PNG,
             pages = SAMPLE_PAGES,
             selectedPageId = SAMPLE_PAGES[1].pageId,
+            isExporting = isExporting,
+            errorKind = errorKind,
+        )
+
+        fun backupReadyState(isExporting: Boolean = false, errorKind: ShareErrorKind? = null) = ShareUiState(
+            isLoading = false,
+            boardId = SAMPLE_BOARD_ID,
+            boardTitle = "Algebra — Quadratic Equations",
+            pageCount = SAMPLE_PAGES.size,
+            format = ShareFormat.BACKUP,
             isExporting = isExporting,
             errorKind = errorKind,
         )
