@@ -24,7 +24,7 @@ android {
     namespace = "com.chalkmate.app"
 
     defaultConfig {
-        // Open decision (docs/architecture.md#open-decisions): fix before the first Play upload.
+        // Final Play Store applicationId (confirmed 2026-12-24).
         applicationId = "com.advik.whiteboard"
         versionCode = 1
         versionName = "0.1.0"
@@ -36,10 +36,41 @@ android {
         execution = "ANDROIDX_TEST_ORCHESTRATOR"
     }
 
+    val uploadStoreFilePath = providers.gradleProperty("UPLOAD_STORE_FILE")
+        .orElse(providers.environmentVariable("UPLOAD_STORE_FILE"))
+        .orNull
+        ?.trim()
+        ?.takeIf(String::isNotEmpty)
+        ?.let { path ->
+            if (path.startsWith("~/")) File(System.getProperty("user.home"), path.removePrefix("~/")) else File(path)
+        }
+        ?.takeIf(File::isFile)
+    val uploadKeyAlias = providers.gradleProperty("UPLOAD_KEY_ALIAS")
+        .orElse(providers.environmentVariable("UPLOAD_KEY_ALIAS"))
+        .getOrElse("nidhi")
+    val uploadStorePassword = providers.gradleProperty("UPLOAD_STORE_PASSWORD")
+        .orElse(providers.environmentVariable("UPLOAD_STORE_PASSWORD"))
+        .getOrElse("")
+    val uploadKeyPassword = providers.gradleProperty("UPLOAD_KEY_PASSWORD")
+        .orElse(providers.environmentVariable("UPLOAD_KEY_PASSWORD"))
+        .getOrElse("")
+
+    signingConfigs {
+        if (uploadStoreFilePath != null) {
+            create("release") {
+                storeFile = uploadStoreFilePath
+                storePassword = uploadStorePassword
+                keyAlias = uploadKeyAlias
+                keyPassword = uploadKeyPassword
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
+            signingConfig = signingConfigs.findByName("release")
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
         create("benchmark") {

@@ -31,13 +31,15 @@ Verified on `S9-07` (2026-12-24, `app/build.gradle.kts` `versionName = "0.1.0"`,
 
 - [ ] Generate or retrieve the teacher-beta upload/sideload keystore **outside** the repository
       (keep encrypted offline backups of the keystore file and passwords).
-- [ ] Pass signing credentials via environment variables or an untracked `keystore.properties` file.
+- [ ] Pass signing credentials via `~/.gradle/gradle.properties` or environment variables:
+      `UPLOAD_STORE_FILE` (absolute path or `~/...`), `UPLOAD_KEY_ALIAS` (defaults to `nidhi`),
+      `UPLOAD_STORE_PASSWORD` (defaults to empty), and `UPLOAD_KEY_PASSWORD` (defaults to empty).
+      When `UPLOAD_STORE_FILE` is unset or missing, release builds stay unsigned (safe for CI).
       `.gitignore` already excludes `*.keystore`, `*.jks`, `keystore.properties`,
       `secrets.properties`, `*.apk`, and `*.aab`.
 - [ ] Verify the signed APK signature before sharing with teachers:
       `apksigner verify --print-certs <path-to-signed-chalkmate.apk>`
-- [ ] **Open decision before first Play upload:** confirm final `applicationId` (currently
-      `com.advik.whiteboard` in `app/build.gradle.kts`).
+- [x] Final Play Store `applicationId` confirmed as `com.advik.whiteboard` (2026-12-24).
 
 ## 3. Offline sideload procedure
 
