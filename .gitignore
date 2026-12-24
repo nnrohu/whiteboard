@@ -28,6 +28,7 @@ captures/
 *.apk
 *.aab
 output.json
+app/release/
 
 # Agent tool state (each developer's own)
 .claude/settings.local.json
