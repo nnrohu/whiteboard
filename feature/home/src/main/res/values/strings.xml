@@ -30,7 +30,6 @@
     <string name="home_sort_recently_edited">Recently edited</string>
     <string name="home_sort_title_asc">Title (A–Z)</string>
     <string name="home_sort_most_pages">Most pages</string>
-    <string name="home_import_in_progress">Importing backup…</string>
     <string name="home_import_success_named">Imported \'%1$s\'</string>
     <string name="home_import_success_unnamed">Backup imported</string>
     <string name="home_import_error">Couldn\'t import backup. Check the file and try again.</string>
