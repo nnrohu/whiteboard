@@ -500,6 +500,53 @@ object ChalkmateIcons {
         )
     }
 
+    val ImportPdf: ImageVector by lazy {
+        strokedIcon(
+            name = "ChalkmateImportPdf",
+            paths = listOf(
+                "M6,3H14L19,8V21H6Z",
+                "M14,3V8H19",
+                "M12.5,11V17",
+                "M9.5,14.5L12.5,17.5L15.5,14.5",
+            ),
+        )
+    }
+
+    val Copy: ImageVector by lazy {
+        strokedIcon(
+            name = "ChalkmateCopy",
+            paths = listOf(
+                "M9,8H19V21H9Z",
+                "M5,16V3H15V6",
+            ),
+        )
+    }
+
+    val Paste: ImageVector by lazy {
+        strokedIcon(
+            name = "ChalkmatePaste",
+            paths = listOf(
+                "M9,3H15V6H9Z",
+                "M9,4.5H6V21H18V4.5H15",
+                "M9,12H15",
+                "M9,16H13",
+            ),
+        )
+    }
+
+    val Timer: ImageVector by lazy {
+        strokedIcon(
+            name = "ChalkmateTimer",
+            paths = listOf(
+                "M9,2H15",
+                "M12,2V5",
+                "M12,5A8,8 0 1,0 12,21A8,8 0 1,0 12,5Z",
+                "M12,13L15,9.5",
+                "M18.5,5.5L20,4",
+            ),
+        )
+    }
+
     private fun filledIcon(name: String, pathData: String): ImageVector = ImageVector.Builder(
         name = name,
         defaultWidth = ChalkmateDimensions.IconSize,
