@@ -1,6 +1,6 @@
 # 0015. ML Kit Digital Ink and release network permission allow-list
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-24
 - Deciders: Product owner, A0 Architect, A9 Security and privacy reviewer
 

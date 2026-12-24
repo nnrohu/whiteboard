@@ -17,12 +17,18 @@ import kotlin.test.assertTrue
 @RunWith(AndroidJUnit4::class)
 class AppManifestSecurityTest {
     @Test
-    fun manifestOmitsInternetAndStoragePermissionsAndScopesFileProviderToExports() {
+    fun manifestAllowsOnlyApprovedPermissionsAndScopesFileProviderToExports() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val pm = context.packageManager
         val pkgInfo = pm.getPackageInfo(context.packageName, PackageManager.GET_PERMISSIONS)
         val requested = pkgInfo.requestedPermissions?.toSet().orEmpty()
-        assertFalse(Manifest.permission.INTERNET in requested, "App must not request INTERNET permission")
+        val allowed = setOf(
+            Manifest.permission.INTERNET,
+            Manifest.permission.ACCESS_NETWORK_STATE,
+            "${context.packageName}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",
+        )
+        val disallowed = requested - allowed
+        assertTrue(disallowed.isEmpty(), "Unexpected permission(s) in manifest (ADR 0015): $disallowed")
         assertFalse(
             Manifest.permission.READ_EXTERNAL_STORAGE in requested,
             "App must not request READ_EXTERNAL_STORAGE permission",
@@ -38,6 +44,8 @@ class AppManifestSecurityTest {
                 "App must not request READ_MEDIA_IMAGES permission",
             )
         }
+        assertFalse(Manifest.permission.CAMERA in requested, "App must not request CAMERA permission")
+        assertFalse(Manifest.permission.RECORD_AUDIO in requested, "App must not request RECORD_AUDIO permission")
 
         val authority = fileProviderAuthority(context.packageName)
         val providerInfo = pm.resolveContentProvider(authority, 0)

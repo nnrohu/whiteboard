@@ -17,6 +17,7 @@ rules CI enforces. The reasons behind the big choices are in the ADRs:
 - [ADR 0012: `set_page_title` and `canvas-ops` 1.4](adr/0012-set-page-title-and-canvas-ops-1-4.md)
 - [ADR 0013: `reorder_pages` and `canvas-ops` 1.5](adr/0013-reorder-pages-and-canvas-ops-1-5.md)
 - [ADR 0014: `reorder_elements` and `canvas-ops` 1.6](adr/0014-reorder-elements-and-canvas-ops-1-6.md)
+- [ADR 0015: ML Kit Digital Ink and release network permission allow-list](adr/0015-mlkit-digital-ink-and-network-allowlist.md)
 
 Words in *italics* are defined in the [glossary](glossary.md).
 

@@ -2,7 +2,7 @@ import com.android.build.api.dsl.ApplicationExtension
 import com.chalkmate.buildlogic.ChalkmateSdk
 import com.chalkmate.buildlogic.configureKotlinAndroid
 import com.chalkmate.buildlogic.configureModuleGraphCheck
-import com.chalkmate.buildlogic.configureReleaseNoInternetPermissionCheck
+import com.chalkmate.buildlogic.configureReleaseAllowedPermissionsCheck
 import com.chalkmate.buildlogic.configureStaticAnalysis
 import org.gradle.api.Plugin
 import org.gradle.api.Project
@@ -18,7 +18,7 @@ abstract class AndroidApplicationConventionPlugin : Plugin<Project> {
 
             configureStaticAnalysis()
             configureModuleGraphCheck()
-            configureReleaseNoInternetPermissionCheck()
+            configureReleaseAllowedPermissionsCheck()
 
             extensions.configure<ApplicationExtension> {
                 configureKotlinAndroid(this)

@@ -6,6 +6,8 @@ import org.gradle.api.DefaultTask
 import org.gradle.api.GradleException
 import org.gradle.api.Project
 import org.gradle.api.file.RegularFileProperty
+import org.gradle.api.provider.Property
+import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.InputFile
 import org.gradle.api.tasks.OutputFile
 import org.gradle.api.tasks.PathSensitive
@@ -20,23 +22,30 @@ import java.io.File
 import javax.xml.XMLConstants
 import javax.xml.parsers.DocumentBuilderFactory
 
-private const val INTERNET_PERMISSION = "android.permission.INTERNET"
 private const val ANDROID_NAMESPACE = "http://schemas.android.com/apk/res/android"
 private val PERMISSION_ELEMENTS = setOf("uses-permission", "uses-permission-sdk-23")
+private val BASE_ALLOWED_PERMISSIONS = setOf(
+    "android.permission.INTERNET",
+    "android.permission.ACCESS_NETWORK_STATE",
+)
+private const val DYNAMIC_RECEIVER_SUFFIX = ".DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
 
 /**
- * Registers `checkReleaseNoInternetPermission` against the release variant's merged manifest and
- * wires it into `check` (`S1-19`, `docs/specs/board-core.md` S4).
+ * Registers `checkReleaseAllowedPermissions` against the release variant's merged manifest and
+ * wires it into `check` (`ADR 0015`, `S12-01`). Only ML Kit model-download network permissions and
+ * AndroidX's internal non-exported receiver permission are permitted; storage, camera, microphone,
+ * and location permissions remain banned.
  */
-internal fun Project.configureReleaseNoInternetPermissionCheck() {
+internal fun Project.configureReleaseAllowedPermissionsCheck() {
     extensions.configure<ApplicationAndroidComponentsExtension> {
         onVariants(selector().withBuildType("release")) { variant ->
-            val taskName = "check${variant.name.replaceFirstChar(Char::uppercase)}NoInternetPermission"
-            val checkTask = tasks.register<CheckNoInternetPermissionTask>(taskName) {
+            val taskName = "check${variant.name.replaceFirstChar(Char::uppercase)}AllowedPermissions"
+            val checkTask = tasks.register<CheckAllowedPermissionsTask>(taskName) {
                 group = "verification"
-                description = "Fails if the ${variant.name} merged manifest declares $INTERNET_PERMISSION."
+                description = "Fails if the ${variant.name} merged manifest declares unapproved permissions."
                 mergedManifest = variant.artifacts.get(SingleArtifact.MERGED_MANIFEST)
-                report = layout.buildDirectory.file("reports/manifest/${variant.name}-no-internet.txt")
+                applicationId = variant.applicationId
+                report = layout.buildDirectory.file("reports/manifest/${variant.name}-allowed-permissions.txt")
             }
             tasks.named("check") { dependsOn(checkTask) }
         }
@@ -44,10 +53,13 @@ internal fun Project.configureReleaseNoInternetPermissionCheck() {
 }
 
 @DisableCachingByDefault(because = "Parses a single merged manifest XML file.")
-abstract class CheckNoInternetPermissionTask : DefaultTask() {
+abstract class CheckAllowedPermissionsTask : DefaultTask() {
     @get:InputFile
     @get:PathSensitive(PathSensitivity.NONE)
     abstract val mergedManifest: RegularFileProperty
+
+    @get:Input
+    abstract val applicationId: Property<String>
 
     @get:OutputFile
     abstract val report: RegularFileProperty
@@ -56,20 +68,23 @@ abstract class CheckNoInternetPermissionTask : DefaultTask() {
     fun check() {
         val manifestFile = mergedManifest.get().asFile
         val permissions = readUsesPermissions(manifestFile)
-        val hasInternet = INTERNET_PERMISSION in permissions
+        val allowed = BASE_ALLOWED_PERMISSIONS + "${applicationId.get()}$DYNAMIC_RECEIVER_SUFFIX"
+        val disallowed = permissions.filterNot { it in allowed }
         val reportText = buildString {
             appendLine("manifest: ${manifestFile.name}")
+            appendLine("allowed: ${allowed.sorted().joinToString()}")
             appendLine("uses-permission: ${permissions.ifEmpty { listOf("none") }.joinToString()}")
-            appendLine("status: ${if (hasInternet) "FAIL" else "OK"}")
+            appendLine("disallowed: ${disallowed.ifEmpty { listOf("none") }.joinToString()}")
+            appendLine("status: ${if (disallowed.isEmpty()) "OK" else "FAIL"}")
         }
         report.get().asFile.apply {
             parentFile?.mkdirs()
             writeText(reportText)
         }
-        if (hasInternet) {
+        if (disallowed.isNotEmpty()) {
             throw GradleException(
-                "Release merged manifest ${manifestFile.absolutePath} declares $INTERNET_PERMISSION, " +
-                    "which violates the Sprint 1 offline requirement (docs/specs/board-core.md S4).",
+                "Release merged manifest ${manifestFile.absolutePath} declares unapproved permission(s): " +
+                    "${disallowed.joinToString()} (ADR 0015).",
             )
         }
     }
