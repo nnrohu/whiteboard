@@ -1,8 +1,10 @@
 package com.chalkmate.feature.settings.internal
 
 import com.chalkmate.core.domain.api.DispatcherProvider
+import com.chalkmate.core.domain.api.HandwritingModelManager
 import com.chalkmate.core.domain.api.SessionSettingsRepository
 import com.chalkmate.core.domain.api.UpdateDefaultPageBackgroundUseCase
+import com.chalkmate.core.domain.api.UpdateHandwritingLanguageUseCase
 import com.chalkmate.core.domain.api.UpdateStylusOnlyUseCase
 import com.chalkmate.core.domain.api.UpdateThemeModeUseCase
 import dagger.BindsOptionalOf
@@ -14,12 +16,16 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import java.util.Optional
 
+@Suppress("LongParameterList")
 internal class SettingsViewModelDependencies(
     val sessionSettingsRepository: SessionSettingsRepository,
     val updateThemeMode: UpdateThemeModeUseCase,
     val updateDefaultPageBackground: UpdateDefaultPageBackgroundUseCase,
     val updateStylusOnly: UpdateStylusOnlyUseCase,
     val dispatchers: DispatcherProvider,
+    val updateHandwritingLanguage: UpdateHandwritingLanguageUseCase =
+        UpdateHandwritingLanguageUseCase(sessionSettingsRepository),
+    val handwritingModelManager: HandwritingModelManager? = null,
 )
 
 @Module
@@ -27,6 +33,9 @@ internal class SettingsViewModelDependencies(
 internal abstract class SettingsHiltModule {
     @BindsOptionalOf
     abstract fun bindOptionalDispatcherProvider(): DispatcherProvider
+
+    @BindsOptionalOf
+    abstract fun bindOptionalHandwritingModelManager(): HandwritingModelManager
 
     companion object {
         @Provides
@@ -45,11 +54,19 @@ internal abstract class SettingsHiltModule {
         ): UpdateStylusOnlyUseCase = UpdateStylusOnlyUseCase(sessionSettingsRepository)
 
         @Provides
+        fun provideUpdateHandwritingLanguageUseCase(
+            sessionSettingsRepository: SessionSettingsRepository,
+        ): UpdateHandwritingLanguageUseCase = UpdateHandwritingLanguageUseCase(sessionSettingsRepository)
+
+        @Suppress("LongParameterList")
+        @Provides
         fun provideSettingsViewModelDependencies(
             sessionSettingsRepository: SessionSettingsRepository,
             updateThemeMode: UpdateThemeModeUseCase,
             updateDefaultPageBackground: UpdateDefaultPageBackgroundUseCase,
             updateStylusOnly: UpdateStylusOnlyUseCase,
+            updateHandwritingLanguage: UpdateHandwritingLanguageUseCase,
+            optionalHandwritingModelManager: Optional<HandwritingModelManager>,
             optionalDispatchers: Optional<DispatcherProvider>,
         ): SettingsViewModelDependencies = SettingsViewModelDependencies(
             sessionSettingsRepository = sessionSettingsRepository,
@@ -57,6 +74,8 @@ internal abstract class SettingsHiltModule {
             updateDefaultPageBackground = updateDefaultPageBackground,
             updateStylusOnly = updateStylusOnly,
             dispatchers = optionalDispatchers.orElse(DefaultSettingsDispatchers),
+            updateHandwritingLanguage = updateHandwritingLanguage,
+            handwritingModelManager = optionalHandwritingModelManager.orElse(null),
         )
     }
 }

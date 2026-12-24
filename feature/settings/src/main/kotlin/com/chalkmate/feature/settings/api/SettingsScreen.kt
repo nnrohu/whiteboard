@@ -45,9 +45,11 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.chalkmate.core.designsystem.ChalkmateDimensions
 import com.chalkmate.core.designsystem.ChalkmateIcons
+import com.chalkmate.core.domain.api.HandwritingLanguage
 import com.chalkmate.core.domain.api.ThemeMode
 import com.chalkmate.core.model.PageBackground
 import com.chalkmate.feature.settings.R
+import com.chalkmate.feature.settings.internal.HandwritingSection
 
 /**
  * Stateful entry wiring [SettingsViewModel] into the stateless [SettingsScreen] (`S5-08`).
@@ -65,13 +67,17 @@ fun SettingsRoute(
         onDefaultBackgroundSelected = viewModel::onDefaultBackgroundSelected,
         onStylusOnlyChanged = viewModel::onStylusOnlyChanged,
         onBackClick = onBackClick,
+        onHandwritingLanguageSelected = viewModel::onHandwritingLanguageSelected,
+        onDownloadModel = viewModel::onDownloadModel,
+        onDeleteModel = viewModel::onDeleteModel,
         modifier = modifier,
     )
 }
 
 /**
- * Stateless offline Settings screen (`classroom-essentials`, `BG5`, `ST1`, `ST3`, `X1`).
+ * Stateless Settings screen (`classroom-essentials`, `BG5`, `ST1`, `ST3`, `HR1`, `X1`).
  */
+@Suppress("LongParameterList")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
@@ -81,6 +87,9 @@ fun SettingsScreen(
     onStylusOnlyChanged: (Boolean) -> Unit,
     onBackClick: () -> Unit,
     modifier: Modifier = Modifier,
+    onHandwritingLanguageSelected: (HandwritingLanguage) -> Unit = {},
+    onDownloadModel: (HandwritingLanguage) -> Unit = {},
+    onDeleteModel: (HandwritingLanguage) -> Unit = {},
 ) {
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -110,6 +119,13 @@ fun SettingsScreen(
             InputSection(
                 stylusOnly = uiState.stylusOnly,
                 onStylusOnlyChanged = onStylusOnlyChanged,
+            )
+            HandwritingSection(
+                selectedLanguage = uiState.handwritingLanguage,
+                modelStates = uiState.handwritingModels,
+                onLanguageSelected = onHandwritingLanguageSelected,
+                onDownloadModel = onDownloadModel,
+                onDeleteModel = onDeleteModel,
             )
             AboutPrivacySection()
         }

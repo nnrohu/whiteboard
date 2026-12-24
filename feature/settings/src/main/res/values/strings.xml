@@ -16,6 +16,19 @@
     <string name="settings_section_input">Input</string>
     <string name="settings_stylus_only_title">Stylus only</string>
     <string name="settings_stylus_only_description">Ignore finger touches while drawing</string>
+    <string name="settings_section_handwriting">Handwriting recognition</string>
+    <string name="settings_handwriting_language_label">Default language</string>
+    <string name="settings_handwriting_language_english">English</string>
+    <string name="settings_handwriting_language_hindi">Hindi (Devanagari)</string>
+    <string name="settings_handwriting_models_label">Offline language packs</string>
+    <string name="settings_handwriting_pack_size">%1$s (~20 MB)</string>
+    <string name="settings_handwriting_state_not_downloaded">Not downloaded</string>
+    <string name="settings_handwriting_state_downloading">Downloading…</string>
+    <string name="settings_handwriting_state_ready">Ready offline</string>
+    <string name="settings_handwriting_state_failed">Download failed — retry</string>
+    <string name="settings_handwriting_action_download">Download %1$s model</string>
+    <string name="settings_handwriting_action_delete">Delete %1$s model</string>
+    <string name="settings_handwriting_privacy_note">Handwriting is recognized on-device and never uploaded. ML Kit sends SDK diagnostic metrics (device, OS, app version, errors, model downloads) to Google.</string>
     <string name="settings_section_about_privacy">About and privacy</string>
-    <string name="settings_privacy_offline_note">Boards stay on this device.</string>
+    <string name="settings_privacy_offline_note">Boards stay on this device. Optional handwriting packs (~20 MB each) download only when you tap Download; ML Kit sends SDK diagnostic metrics to Google.</string>
 </resources>
