@@ -75,11 +75,14 @@ private fun highlighterDotSize(preset: HighlighterWidthPreset) = when (preset) {
     HighlighterWidthPreset.WIDE -> HIGHLIGHTER_DOT_WIDE
 }
 
+@Suppress("LongParameterList")
 @Composable
 internal fun PageJumpSheetHeader(
     currentPageNumber: Int,
+    canImportPdf: Boolean,
     canDuplicatePage: Boolean,
     canClearPage: Boolean,
+    onImportPdf: () -> Unit,
     onDuplicatePage: () -> Unit,
     onRequestClearPage: () -> Unit,
 ) {
@@ -108,9 +111,11 @@ internal fun PageJumpSheetHeader(
         )
         PagePowerToolButtons(
             pageNumber = currentPageNumber,
+            canImportPdf = canImportPdf,
             canDuplicate = canDuplicatePage,
             canClear = canClearPage,
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            onImportPdf = onImportPdf,
             onDuplicate = onDuplicatePage,
             onClear = onRequestClearPage,
         )
@@ -121,14 +126,28 @@ internal fun PageJumpSheetHeader(
 @Composable
 internal fun PagePowerToolButtons(
     pageNumber: Int,
+    canImportPdf: Boolean,
     canDuplicate: Boolean,
     canClear: Boolean,
     tint: Color,
+    onImportPdf: () -> Unit,
     onDuplicate: () -> Unit,
     onClear: () -> Unit,
 ) {
     val targetMin = ChalkmateDimensions.TouchTargetMin
     val disabledTint = tint.copy(alpha = POWER_TOOL_DISABLED_ALPHA)
+    IconButton(
+        onClick = onImportPdf,
+        enabled = canImportPdf,
+        modifier = Modifier.sizeIn(minWidth = targetMin, minHeight = targetMin),
+    ) {
+        Icon(
+            imageVector = ChalkmateIcons.ImportPdf,
+            contentDescription = stringResource(R.string.board_page_import_pdf),
+            tint = if (canImportPdf) tint else disabledTint,
+            modifier = Modifier.size(ChalkmateDimensions.IconSize),
+        )
+    }
     IconButton(
         onClick = onDuplicate,
         enabled = canDuplicate,

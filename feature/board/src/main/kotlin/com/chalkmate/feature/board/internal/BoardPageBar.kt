@@ -61,6 +61,8 @@ internal fun BoardPageBar(
     onJumpToPage: (PageId) -> Unit = {},
     onSetPageTitle: (PageId, String?) -> Unit = { _, _ -> },
     onReorderPage: (PageId, Int) -> Unit = { _, _ -> },
+    onImportPdfClick: () -> Unit = {},
+    onPasteClipboard: () -> Unit = {},
     onDuplicatePage: () -> Unit = {},
     onClearPage: () -> Unit = {},
     onPresentClick: () -> Unit = {},
@@ -96,6 +98,7 @@ internal fun BoardPageBar(
         onZoomOut = onZoomOut,
         onFitPage = onFitPage,
         onZoomIn = onZoomIn,
+        onPasteClipboard = onPasteClipboard,
     )
     PageBarPlacementHost(
         uiState = uiState,
@@ -117,6 +120,7 @@ internal fun BoardPageBar(
         onJumpToPage = onJumpToPage,
         onSetPageTitle = onSetPageTitle,
         onReorderPage = onReorderPage,
+        onImportPdfClick = onImportPdfClick,
         onDuplicatePage = onDuplicatePage,
         onClearPage = onClearPage,
         onDismissPageList = { showPageListSheet = false },
@@ -137,6 +141,7 @@ private fun PageBarOverlays(
     onJumpToPage: (PageId) -> Unit,
     onSetPageTitle: (PageId, String?) -> Unit,
     onReorderPage: (PageId, Int) -> Unit,
+    onImportPdfClick: () -> Unit,
     onDuplicatePage: () -> Unit,
     onClearPage: () -> Unit,
     onDismissPageList: () -> Unit,
@@ -153,6 +158,8 @@ private fun PageBarOverlays(
             onEditTitle = onEditTitle,
             canReorderPages = uiState.canReorderPages,
             onReorderPage = onReorderPage,
+            canImportPdf = uiState.canImportPdf,
+            onImportPdf = onImportPdfClick,
             canDuplicatePage = uiState.canDuplicatePage,
             onDuplicatePage = onDuplicatePage,
             canClearPage = uiState.canClearPage,
@@ -233,6 +240,7 @@ private data class PageBarActions(
     val onZoomOut: () -> Unit,
     val onFitPage: () -> Unit,
     val onZoomIn: () -> Unit,
+    val onPasteClipboard: () -> Unit,
 )
 
 @Composable
@@ -309,6 +317,9 @@ private fun TopPageBarRow(
                 onZoomIn = actions.onZoomIn,
             )
         }
+        if (uiState.hasClipboardItems) {
+            PastePageBarButton(enabled = uiState.canPaste, onClick = actions.onPasteClipboard)
+        }
         PageBarUtilityButtons(
             onPresentClick = actions.onPresentClick,
             onShareClick = actions.onShareClick,
@@ -374,6 +385,9 @@ private fun BelowPageCompactRows(
                     onZoomIn = actions.onZoomIn,
                 )
             }
+            if (uiState.hasClipboardItems) {
+                PastePageBarButton(enabled = uiState.canPaste, onClick = actions.onPasteClipboard)
+            }
         }
         Row(
             modifier = Modifier.horizontalScroll(rememberScrollState()),
@@ -403,6 +417,9 @@ private fun BelowPageSingleRow(uiState: BoardUiState, actions: PageBarActions, s
     ) {
         PageBarControls(uiState, actions, showBackgroundMenu) {
             PageCounterButton(uiState.pageNumber, uiState.pageCount, uiState.canJumpToPage, actions.onOpenPageList)
+        }
+        if (uiState.hasClipboardItems) {
+            PastePageBarButton(enabled = uiState.canPaste, onClick = actions.onPasteClipboard)
         }
         PageBarUtilityButtons(
             onPresentClick = actions.onPresentClick,
@@ -448,6 +465,9 @@ private fun EndColumnPageBar(
                     onClick = actions.onOpenPageList,
                     modifier = Modifier.widthIn(max = maxWidth - barPadding * 2),
                 )
+            }
+            if (uiState.hasClipboardItems) {
+                PastePageBarButton(enabled = uiState.canPaste, onClick = actions.onPasteClipboard)
             }
             PageBarUtilityButtons(
                 onPresentClick = actions.onPresentClick,

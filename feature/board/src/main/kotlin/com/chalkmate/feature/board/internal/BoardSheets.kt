@@ -189,6 +189,8 @@ internal fun PageJumpBottomSheet(
     onEditTitle: (PageId) -> Unit = {},
     canReorderPages: Boolean = false,
     onReorderPage: (PageId, Int) -> Unit = { _, _ -> },
+    canImportPdf: Boolean = false,
+    onImportPdf: () -> Unit = {},
     canDuplicatePage: Boolean = false,
     onDuplicatePage: () -> Unit = {},
     canClearPage: Boolean = false,
@@ -213,6 +215,11 @@ internal fun PageJumpBottomSheet(
             onEditTitle = onEditTitle,
             canReorderPages = canReorderPages,
             onReorderPage = onReorderPage,
+            canImportPdf = canImportPdf,
+            onImportPdf = {
+                onDismiss()
+                onImportPdf()
+            },
             canDuplicatePage = canDuplicatePage,
             onDuplicatePage = {
                 onDuplicatePage()
@@ -236,6 +243,8 @@ private fun PageJumpSheetContent(
     onEditTitle: (PageId) -> Unit,
     canReorderPages: Boolean,
     onReorderPage: (PageId, Int) -> Unit,
+    canImportPdf: Boolean,
+    onImportPdf: () -> Unit,
     canDuplicatePage: Boolean,
     onDuplicatePage: () -> Unit,
     canClearPage: Boolean,
@@ -244,7 +253,15 @@ private fun PageJumpSheetContent(
 ) {
     val currentPageNumber = (pages.indexOfFirst { it.id == currentPageId } + 1).coerceAtLeast(1)
     Column(modifier = modifier.fillMaxWidth()) {
-        PageJumpSheetHeader(currentPageNumber, canDuplicatePage, canClearPage, onDuplicatePage, onRequestClearPage)
+        PageJumpSheetHeader(
+            currentPageNumber = currentPageNumber,
+            canImportPdf = canImportPdf,
+            canDuplicatePage = canDuplicatePage,
+            canClearPage = canClearPage,
+            onImportPdf = onImportPdf,
+            onDuplicatePage = onDuplicatePage,
+            onRequestClearPage = onRequestClearPage,
+        )
         LazyColumn(
             modifier = Modifier
                 .fillMaxWidth()

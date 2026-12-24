@@ -24,6 +24,8 @@ import com.chalkmate.core.designsystem.ChalkmateDimensions
 import com.chalkmate.core.designsystem.ChalkmateTheme
 import com.chalkmate.feature.board.R
 import com.chalkmate.feature.board.api.BoardUiState
+import com.chalkmate.feature.board.api.ClipboardFeedback
+import com.chalkmate.feature.board.api.PdfImportFeedback
 import kotlinx.coroutines.delay
 
 @Composable
@@ -92,8 +94,19 @@ internal fun BoardAnnouncementsOverlay(
     onStylusOnlyHintDismissed: () -> Unit,
     onPageJumpAnnouncementShown: () -> Unit,
     modifier: Modifier = Modifier,
+    isImportingPdf: Boolean = false,
+    pdfImportFeedback: PdfImportFeedback? = null,
+    clipboardFeedback: ClipboardFeedback? = null,
+    onPdfImportFeedbackShown: () -> Unit = {},
+    onClipboardFeedbackShown: () -> Unit = {},
 ) {
-    if (deletedPageNumber == null && !showStylusOnlyHint && !showPageJumpAnnouncement) return
+    val hasAny = deletedPageNumber != null ||
+        showStylusOnlyHint ||
+        showPageJumpAnnouncement ||
+        isImportingPdf ||
+        pdfImportFeedback != null ||
+        clipboardFeedback != null
+    if (!hasAny) return
     val margin = ChalkmateDimensions.AnnouncementMargin
     val spacing = ChalkmateDimensions.BarItemSpacing
 
@@ -102,39 +115,118 @@ internal fun BoardAnnouncementsOverlay(
         verticalArrangement = Arrangement.spacedBy(spacing),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        if (deletedPageNumber != null) {
-            LaunchedEffect(deletedPageNumber) {
-                delay(ANNOUNCEMENT_DURATION_MS)
-                onDeletedPageAnnouncementShown()
+        BoardCoreAnnouncementPills(
+            deletedPageNumber, showStylusOnlyHint, showPageJumpAnnouncement, pageNumber, pageCount, itemCount,
+            onDeletedPageAnnouncementShown, onStylusOnlyHintDismissed, onPageJumpAnnouncementShown,
+        )
+        BoardClassroomV2AnnouncementPills(
+            isImportingPdf = isImportingPdf,
+            pdfImportFeedback = pdfImportFeedback,
+            clipboardFeedback = clipboardFeedback,
+            onPdfImportFeedbackShown = onPdfImportFeedbackShown,
+            onClipboardFeedbackShown = onClipboardFeedbackShown,
+        )
+    }
+}
+
+@Suppress("LongParameterList")
+@Composable
+private fun BoardCoreAnnouncementPills(
+    deletedPageNumber: Int?,
+    showStylusOnlyHint: Boolean,
+    showPageJumpAnnouncement: Boolean,
+    pageNumber: Int,
+    pageCount: Int,
+    itemCount: Int,
+    onDeletedPageAnnouncementShown: () -> Unit,
+    onStylusOnlyHintDismissed: () -> Unit,
+    onPageJumpAnnouncementShown: () -> Unit,
+) {
+    if (deletedPageNumber != null) {
+        LaunchedEffect(deletedPageNumber) {
+            delay(ANNOUNCEMENT_DURATION_MS)
+            onDeletedPageAnnouncementShown()
+        }
+        BoardAnnouncementPill(text = stringResource(R.string.board_page_deleted_announcement, deletedPageNumber))
+    }
+    if (showStylusOnlyHint) {
+        LaunchedEffect(showStylusOnlyHint) {
+            delay(ANNOUNCEMENT_DURATION_MS)
+            onStylusOnlyHintDismissed()
+        }
+        BoardAnnouncementPill(text = stringResource(R.string.board_stylus_only_hint))
+    }
+    if (showPageJumpAnnouncement && pageCount > 0) {
+        LaunchedEffect(showPageJumpAnnouncement, pageNumber, pageCount, itemCount) {
+            delay(ANNOUNCEMENT_DURATION_MS)
+            onPageJumpAnnouncementShown()
+        }
+        BoardAnnouncementPill(
+            text = pluralStringResource(
+                R.plurals.board_page_area_description,
+                itemCount,
+                pageNumber,
+                pageCount,
+                itemCount,
+            ),
+        )
+    }
+}
+
+@Composable
+private fun BoardClassroomV2AnnouncementPills(
+    isImportingPdf: Boolean,
+    pdfImportFeedback: PdfImportFeedback?,
+    clipboardFeedback: ClipboardFeedback?,
+    onPdfImportFeedbackShown: () -> Unit,
+    onClipboardFeedbackShown: () -> Unit,
+) {
+    if (isImportingPdf) {
+        BoardAnnouncementPill(text = stringResource(R.string.board_pdf_importing_announcement))
+    }
+    if (pdfImportFeedback != null) {
+        LaunchedEffect(pdfImportFeedback) {
+            delay(ANNOUNCEMENT_DURATION_MS)
+            onPdfImportFeedbackShown()
+        }
+        val text = when (pdfImportFeedback) {
+            is PdfImportFeedback.Imported -> if (pdfImportFeedback.truncated) {
+                stringResource(
+                    R.string.board_pdf_import_truncated_announcement,
+                    pdfImportFeedback.importedCount,
+                    pdfImportFeedback.totalSourcePages,
+                )
+            } else {
+                pluralStringResource(
+                    R.plurals.board_pdf_import_success_announcement,
+                    pdfImportFeedback.importedCount,
+                    pdfImportFeedback.importedCount,
+                )
             }
-            BoardAnnouncementPill(
-                text = stringResource(R.string.board_page_deleted_announcement, deletedPageNumber),
+
+            PdfImportFeedback.Failed -> stringResource(R.string.board_pdf_import_failed_announcement)
+        }
+        BoardAnnouncementPill(text = text)
+    }
+    if (clipboardFeedback != null) {
+        LaunchedEffect(clipboardFeedback) {
+            delay(ANNOUNCEMENT_DURATION_MS)
+            onClipboardFeedbackShown()
+        }
+        val text = when (clipboardFeedback) {
+            is ClipboardFeedback.Copied -> pluralStringResource(
+                R.plurals.board_clipboard_copied_announcement,
+                clipboardFeedback.count,
+                clipboardFeedback.count,
+            )
+
+            is ClipboardFeedback.Pasted -> pluralStringResource(
+                R.plurals.board_clipboard_pasted_announcement,
+                clipboardFeedback.count,
+                clipboardFeedback.count,
             )
         }
-        if (showStylusOnlyHint) {
-            LaunchedEffect(showStylusOnlyHint) {
-                delay(ANNOUNCEMENT_DURATION_MS)
-                onStylusOnlyHintDismissed()
-            }
-            BoardAnnouncementPill(
-                text = stringResource(R.string.board_stylus_only_hint),
-            )
-        }
-        if (showPageJumpAnnouncement && pageCount > 0) {
-            LaunchedEffect(showPageJumpAnnouncement, pageNumber, pageCount, itemCount) {
-                delay(ANNOUNCEMENT_DURATION_MS)
-                onPageJumpAnnouncementShown()
-            }
-            BoardAnnouncementPill(
-                text = pluralStringResource(
-                    R.plurals.board_page_area_description,
-                    itemCount,
-                    pageNumber,
-                    pageCount,
-                    itemCount,
-                ),
-            )
-        }
+        BoardAnnouncementPill(text = text)
     }
 }
 

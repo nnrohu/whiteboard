@@ -21,6 +21,8 @@ import com.chalkmate.core.model.ShapeKind
 import com.chalkmate.core.model.UndoRedoHistory
 import com.chalkmate.core.model.Viewport
 import com.chalkmate.feature.board.api.BoardUiState
+import com.chalkmate.feature.board.api.ClipboardFeedback
+import com.chalkmate.feature.board.api.PdfImportFeedback
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
@@ -197,6 +199,10 @@ internal fun projectBoardUiState(
     editingTextElementId: ElementId? = null,
     editingImageAltElementId: ElementId? = null,
     hasPendingImageInsert: Boolean = false,
+    isImportingPdf: Boolean = false,
+    hasClipboardItems: Boolean = false,
+    pdfImportFeedback: PdfImportFeedback? = null,
+    clipboardFeedback: ClipboardFeedback? = null,
 ): BoardUiState {
     val showPreview = snapshot == null && pageFirstPreview != null && !isCorrupt
     val (pages, resolvedIndex) = resolveVisiblePages(snapshot, pageFirstPreview, showPreview, selectedPageId)
@@ -236,6 +242,10 @@ internal fun projectBoardUiState(
         hasPendingImageInsert = hasPendingImageInsert,
         penWidthPreset = settings.penWidthPreset,
         highlighterWidthPreset = settings.highlighterWidthPreset,
+        isImportingPdf = isImportingPdf,
+        hasClipboardItems = hasClipboardItems,
+        pdfImportFeedback = pdfImportFeedback,
+        clipboardFeedback = clipboardFeedback,
     )
 }
 
