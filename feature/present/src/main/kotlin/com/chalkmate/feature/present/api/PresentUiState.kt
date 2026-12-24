@@ -25,7 +25,25 @@ data class PresentPageSlotState(
     val pageRevision: Long?,
     val laserEnabled: Boolean,
     val onCanvasTap: () -> Unit,
+    val spotlightEnabled: Boolean = false,
+    val curtainEnabled: Boolean = false,
+    val quickMarkupEnabled: Boolean = false,
+    val quickMarkupClearToken: Int = 0,
 )
+
+/** Ephemeral focus and quick markup tool state held inside [PresentViewModel] (`PT2`, zero `OpLogWriter`). */
+@Immutable
+data class PresentFocusToolsState(
+    val isPanelOpen: Boolean = false,
+    val spotlightEnabled: Boolean = false,
+    val curtainEnabled: Boolean = false,
+    val quickMarkupEnabled: Boolean = false,
+    val quickMarkupClearToken: Int = 0,
+) {
+    /** Whether any focus overlay or quick-markup mode is currently active. */
+    val hasActiveTool: Boolean
+        get() = spotlightEnabled || curtainEnabled || quickMarkupEnabled
+}
 
 /** Error classification rendered by [PresentScreen] (`PR1`, `PR2`, `S6-08`). */
 @Immutable
@@ -96,6 +114,7 @@ data class PresentUiState(
     val isPageListOpen: Boolean = false,
     val errorKind: PresentErrorKind? = null,
     val timer: PresentTimerState = PresentTimerState(),
+    val focusTools: PresentFocusToolsState = PresentFocusToolsState(),
 ) {
     /** Currently displayed [Page], or `null` while loading, empty, or in an error state. */
     val activePage: Page?

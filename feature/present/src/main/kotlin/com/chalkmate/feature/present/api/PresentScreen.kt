@@ -81,6 +81,12 @@ fun PresentRoute(
         onSelectTimerMode = viewModel::onSelectTimerMode,
         onToggleTimerRunning = viewModel::onToggleTimerRunning,
         onResetTimer = viewModel::onResetTimer,
+        onToggleToolsPanel = viewModel::onToggleToolsPanel,
+        onHideToolsPanel = viewModel::onHideToolsPanel,
+        onToggleSpotlight = viewModel::onToggleSpotlight,
+        onToggleCurtain = viewModel::onToggleCurtain,
+        onToggleQuickMarkup = viewModel::onToggleQuickMarkup,
+        onClearQuickMarkup = viewModel::onClearQuickMarkup,
     )
 }
 
@@ -107,6 +113,12 @@ fun PresentScreen(
     onSelectTimerMode: (PresentTimerMode) -> Unit = {},
     onToggleTimerRunning: () -> Unit = {},
     onResetTimer: () -> Unit = {},
+    onToggleToolsPanel: () -> Unit = {},
+    onHideToolsPanel: () -> Unit = {},
+    onToggleSpotlight: () -> Unit = {},
+    onToggleCurtain: () -> Unit = {},
+    onToggleQuickMarkup: () -> Unit = {},
+    onClearQuickMarkup: () -> Unit = {},
 ) {
     val colors = ChalkmateTheme.colors
     val focusRequester = remember { FocusRequester() }
@@ -151,13 +163,10 @@ fun PresentScreen(
         )
 
         PresentFloatingHud(
-            uiState = uiState,
-            onPreviousPage = onPreviousPage, onNextPage = onNextPage,
-            onOpenPageList = onOpenPageList, onToggleLaser = onToggleLaser, onExitClick = onExitClick,
-            modifier = Modifier.align(Alignment.BottomCenter),
-            onToggleTimerPanel = onToggleTimerPanel, onHideTimerPanel = onHideTimerPanel,
-            onSelectTimerMode = onSelectTimerMode, onToggleTimerRunning = onToggleTimerRunning,
-            onResetTimer = onResetTimer,
+            uiState, onPreviousPage, onNextPage, onOpenPageList, onToggleLaser, onExitClick,
+            Modifier.align(Alignment.BottomCenter), onToggleTimerPanel, onHideTimerPanel, onSelectTimerMode,
+            onToggleTimerRunning, onResetTimer, onToggleToolsPanel, onHideToolsPanel, onToggleSpotlight,
+            onToggleCurtain, onToggleQuickMarkup, onClearQuickMarkup,
         )
     }
 
@@ -185,6 +194,12 @@ private fun PresentStageContent(
     onSelectTimerMode: (PresentTimerMode) -> Unit = {},
     onToggleTimerRunning: () -> Unit = {},
     onResetTimer: () -> Unit = {},
+    onToggleToolsPanel: () -> Unit = {},
+    onHideToolsPanel: () -> Unit = {},
+    onToggleSpotlight: () -> Unit = {},
+    onToggleCurtain: () -> Unit = {},
+    onToggleQuickMarkup: () -> Unit = {},
+    onClearQuickMarkup: () -> Unit = {},
 ) {
     val errorKind = uiState.errorKind
     val boardId = uiState.boardId
@@ -211,6 +226,10 @@ private fun PresentStageContent(
                 pageRevision = uiState.pageRevision,
                 laserEnabled = uiState.isLaserEnabled,
                 onCanvasTap = onToggleChrome,
+                spotlightEnabled = uiState.focusTools.spotlightEnabled,
+                curtainEnabled = uiState.focusTools.curtainEnabled,
+                quickMarkupEnabled = uiState.focusTools.quickMarkupEnabled,
+                quickMarkupClearToken = uiState.focusTools.quickMarkupClearToken,
             )
             pageSurface(
                 slotState,

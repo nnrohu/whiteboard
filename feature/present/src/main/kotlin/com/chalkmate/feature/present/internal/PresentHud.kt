@@ -4,8 +4,8 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -72,6 +71,12 @@ internal fun PresentFloatingHud(
     onSelectTimerMode: (PresentTimerMode) -> Unit = {},
     onToggleTimerRunning: () -> Unit = {},
     onResetTimer: () -> Unit = {},
+    onToggleToolsPanel: () -> Unit = {},
+    onHideToolsPanel: () -> Unit = {},
+    onToggleSpotlight: () -> Unit = {},
+    onToggleCurtain: () -> Unit = {},
+    onToggleQuickMarkup: () -> Unit = {},
+    onClearQuickMarkup: () -> Unit = {},
 ) {
     val visible = !uiState.isLoading && uiState.errorKind == null && uiState.isChromeVisible
     AnimatedVisibility(
@@ -86,23 +91,33 @@ internal fun PresentFloatingHud(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(ChalkmateDimensions.BarPadding),
         ) {
-            if (uiState.timer.isPanelOpen) {
+            if (uiState.focusTools.isPanelOpen) {
+                PresentToolsPanel(
+                    uiState.focusTools,
+                    onToggleSpotlight,
+                    onToggleCurtain,
+                    onToggleQuickMarkup,
+                    onClearQuickMarkup,
+                    onHideToolsPanel,
+                )
+            } else if (uiState.timer.isPanelOpen) {
                 PresentTimerPanel(
-                    timer = uiState.timer,
-                    onSelectMode = onSelectTimerMode,
-                    onToggleRunning = onToggleTimerRunning,
-                    onReset = onResetTimer,
-                    onHide = onHideTimerPanel,
+                    uiState.timer,
+                    onSelectTimerMode,
+                    onToggleTimerRunning,
+                    onResetTimer,
+                    onHideTimerPanel,
                 )
             }
             PresentHudPill(
-                uiState = uiState,
-                onPreviousPage = onPreviousPage,
-                onNextPage = onNextPage,
-                onOpenPageList = onOpenPageList,
-                onToggleLaser = onToggleLaser,
-                onToggleTimerPanel = onToggleTimerPanel,
-                onExitClick = onExitClick,
+                uiState,
+                onPreviousPage,
+                onNextPage,
+                onOpenPageList,
+                onToggleLaser,
+                onToggleToolsPanel,
+                onToggleTimerPanel,
+                onExitClick,
             )
         }
     }
@@ -116,60 +131,106 @@ private fun PresentHudPill(
     onNextPage: () -> Unit,
     onOpenPageList: () -> Unit,
     onToggleLaser: () -> Unit,
+    onToggleToolsPanel: () -> Unit,
     onToggleTimerPanel: () -> Unit,
     onExitClick: () -> Unit,
 ) {
     val colors = ChalkmateTheme.colors
     val itemSpacing = dimensionResource(R.dimen.present_hud_item_spacing)
+    val compactBreakpoint = dimensionResource(R.dimen.present_hud_compact_breakpoint)
 
-    Surface(
-        shape = RoundedCornerShape(ChalkmateDimensions.PresentHudCornerRadius),
-        color = colors.board.presentHudSurface,
-        border = BorderStroke(ChalkmateDimensions.ToggleBorderStroke, colors.board.presentHudBorder),
-        shadowElevation = ChalkmateDimensions.AnnouncementElevation,
-    ) {
-        Row(
-            modifier = Modifier
-                .horizontalScroll(rememberScrollState())
-                .padding(
-                    horizontal = ChalkmateDimensions.BarItemSpacing,
-                    vertical = ChalkmateDimensions.PresentHudPadding,
-                ),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(itemSpacing),
+    BoxWithConstraints {
+        val compact = maxWidth < compactBreakpoint
+        val shape = RoundedCornerShape(
+            if (compact) ChalkmateDimensions.BarCornerRadius else ChalkmateDimensions.PresentHudCornerRadius,
+        )
+        Surface(
+            shape = shape,
+            color = colors.board.presentHudSurface,
+            border = BorderStroke(ChalkmateDimensions.ToggleBorderStroke, colors.board.presentHudBorder),
+            shadowElevation = ChalkmateDimensions.AnnouncementElevation,
         ) {
-            HudIconButton(
-                icon = ChalkmateIcons.PreviousPage,
-                contentDescription = stringResource(R.string.present_page_previous),
-                enabled = uiState.canGoPrevious,
-                onClick = onPreviousPage,
+            val padModifier = Modifier.padding(
+                horizontal = ChalkmateDimensions.BarItemSpacing,
+                vertical = ChalkmateDimensions.PresentHudPadding,
             )
-            PageCounterButton(
-                pageNumber = uiState.pageNumber,
-                pageCount = uiState.pageCount,
-                onClick = onOpenPageList,
-            )
-            HudIconButton(
-                icon = ChalkmateIcons.NextPage,
-                contentDescription = stringResource(R.string.present_page_next),
-                enabled = uiState.canGoNext,
-                onClick = onNextPage,
-            )
-            LaserToggleButton(
-                checked = uiState.isLaserEnabled,
-                onToggle = onToggleLaser,
-            )
-            PresentTimerHudButton(
-                timer = uiState.timer,
-                onClick = onToggleTimerPanel,
-            )
-            HudIconButton(
-                icon = ChalkmateIcons.Close,
-                contentDescription = stringResource(R.string.present_exit),
-                enabled = true,
-                onClick = onExitClick,
-            )
+            if (compact) {
+                Column(
+                    modifier = padModifier,
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(itemSpacing),
+                ) {
+                    PresentHudNavRow(uiState, itemSpacing, onPreviousPage, onOpenPageList, onNextPage)
+                    PresentHudToolRow(
+                        uiState,
+                        itemSpacing,
+                        onToggleLaser,
+                        onToggleToolsPanel,
+                        onToggleTimerPanel,
+                        onExitClick,
+                    )
+                }
+            } else {
+                Row(
+                    modifier = padModifier,
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(itemSpacing),
+                ) {
+                    PresentHudNavRow(uiState, itemSpacing, onPreviousPage, onOpenPageList, onNextPage)
+                    PresentHudToolRow(
+                        uiState,
+                        itemSpacing,
+                        onToggleLaser,
+                        onToggleToolsPanel,
+                        onToggleTimerPanel,
+                        onExitClick,
+                    )
+                }
+            }
         }
+    }
+}
+
+@Composable
+private fun PresentHudNavRow(
+    uiState: PresentUiState,
+    itemSpacing: androidx.compose.ui.unit.Dp,
+    onPreviousPage: () -> Unit,
+    onOpenPageList: () -> Unit,
+    onNextPage: () -> Unit,
+) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(itemSpacing)) {
+        HudIconButton(
+            ChalkmateIcons.PreviousPage,
+            stringResource(R.string.present_page_previous),
+            uiState.canGoPrevious,
+            onPreviousPage,
+        )
+        PageCounterButton(uiState.pageNumber, uiState.pageCount, onOpenPageList)
+        HudIconButton(
+            ChalkmateIcons.NextPage,
+            stringResource(R.string.present_page_next),
+            uiState.canGoNext,
+            onNextPage,
+        )
+    }
+}
+
+@Suppress("LongParameterList")
+@Composable
+private fun PresentHudToolRow(
+    uiState: PresentUiState,
+    itemSpacing: androidx.compose.ui.unit.Dp,
+    onToggleLaser: () -> Unit,
+    onToggleToolsPanel: () -> Unit,
+    onToggleTimerPanel: () -> Unit,
+    onExitClick: () -> Unit,
+) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(itemSpacing)) {
+        LaserToggleButton(uiState.isLaserEnabled, onToggleLaser)
+        PresentToolsHudButton(uiState.focusTools, onToggleToolsPanel)
+        PresentTimerHudButton(uiState.timer, onToggleTimerPanel)
+        HudIconButton(ChalkmateIcons.Close, stringResource(R.string.present_exit), true, onExitClick)
     }
 }
 

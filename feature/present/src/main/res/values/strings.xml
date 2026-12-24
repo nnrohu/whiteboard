@@ -46,4 +46,13 @@
     <string name="present_timer_times_up">Time\'s up</string>
     <string name="present_timer_button_description">Lesson timer, %1$s</string>
     <string name="present_timer_button_expired_description">Lesson timer, time\'s up</string>
+
+    <string name="present_tools_button">Focus tools</string>
+    <string name="present_tools_active">Active</string>
+    <string name="present_tools_inactive">Inactive</string>
+    <string name="present_tools_spotlight">Spotlight</string>
+    <string name="present_tools_curtain">Curtain</string>
+    <string name="present_tools_quick_markup">Quick markup</string>
+    <string name="present_tools_clear_markup">Clear markup</string>
+    <string name="present_tools_hide">Hide</string>
 </resources>

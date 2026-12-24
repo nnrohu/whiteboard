@@ -114,6 +114,11 @@ internal fun PresentInkSurface(
         boardId = slot.boardId,
         pageRevision = slot.pageRevision,
         imageProvider = resolvedProvider,
+        spotlightEnabled = slot.spotlightEnabled,
+        curtainEnabled = slot.curtainEnabled,
+        quickMarkupEnabled = slot.quickMarkupEnabled,
+        quickMarkupClearToken = slot.quickMarkupClearToken,
+        quickMarkupColor = colors.board.laser,
     )
 }
 
