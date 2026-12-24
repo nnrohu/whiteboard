@@ -3,12 +3,15 @@ package com.chalkmate.feature.board.internal
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
@@ -22,10 +25,12 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import com.chalkmate.core.designsystem.ChalkmateDimensions
 import com.chalkmate.core.designsystem.ChalkmateTheme
+import com.chalkmate.core.domain.api.HandwritingLanguage
 import com.chalkmate.core.model.ShapeKind
 import com.chalkmate.feature.board.R
 import com.chalkmate.feature.board.api.BoardUiState
 import com.chalkmate.feature.board.api.ClipboardFeedback
+import com.chalkmate.feature.board.api.HandwritingFeedback
 import com.chalkmate.feature.board.api.PdfImportFeedback
 import com.chalkmate.feature.board.api.ShapeSnapFeedback
 import kotlinx.coroutines.delay
@@ -44,6 +49,7 @@ internal fun boardPageAreaDescription(uiState: BoardUiState): String = if (uiSta
 }
 
 private const val ANNOUNCEMENT_DURATION_MS = 3_000L
+private const val ACTION_PROMPT_DURATION_MS = 6_000L
 
 @Composable
 internal fun BoardCorruptErrorContent(modifier: Modifier = Modifier) {
@@ -103,6 +109,9 @@ internal fun BoardAnnouncementsOverlay(
     onClipboardFeedbackShown: () -> Unit = {},
     shapeSnapFeedback: ShapeSnapFeedback? = null,
     onShapeSnapFeedbackShown: () -> Unit = {},
+    handwritingFeedback: HandwritingFeedback? = null,
+    onHandwritingFeedbackShown: () -> Unit = {},
+    onOpenSettingsClick: () -> Unit = {},
 ) {
     val hasAny = deletedPageNumber != null ||
         showStylusOnlyHint ||
@@ -110,7 +119,8 @@ internal fun BoardAnnouncementsOverlay(
         isImportingPdf ||
         pdfImportFeedback != null ||
         clipboardFeedback != null ||
-        shapeSnapFeedback != null
+        shapeSnapFeedback != null ||
+        handwritingFeedback != null
     if (!hasAny) return
     val margin = ChalkmateDimensions.AnnouncementMargin
     val spacing = ChalkmateDimensions.BarItemSpacing
@@ -135,6 +145,95 @@ internal fun BoardAnnouncementsOverlay(
             feedback = shapeSnapFeedback,
             onShown = onShapeSnapFeedbackShown,
         )
+        BoardHandwritingAnnouncementPill(
+            feedback = handwritingFeedback,
+            onShown = onHandwritingFeedbackShown,
+            onOpenSettingsClick = onOpenSettingsClick,
+        )
+    }
+}
+
+@Composable
+private fun BoardHandwritingAnnouncementPill(
+    feedback: HandwritingFeedback?,
+    onShown: () -> Unit,
+    onOpenSettingsClick: () -> Unit,
+) {
+    if (feedback == null) return
+    val durationMs = if (feedback is HandwritingFeedback.ModelNotDownloaded) {
+        ACTION_PROMPT_DURATION_MS
+    } else {
+        ANNOUNCEMENT_DURATION_MS
+    }
+    LaunchedEffect(feedback) {
+        delay(durationMs)
+        onShown()
+    }
+    when (feedback) {
+        HandwritingFeedback.Converted ->
+            BoardAnnouncementPill(text = stringResource(R.string.board_handwriting_converted_announcement))
+
+        HandwritingFeedback.Unrecognized ->
+            BoardAnnouncementPill(text = stringResource(R.string.board_handwriting_unrecognized_announcement))
+
+        is HandwritingFeedback.ModelNotDownloaded ->
+            BoardModelMissingPromptPill(
+                language = feedback.language,
+                onOpenSettingsClick = {
+                    onShown()
+                    onOpenSettingsClick()
+                },
+            )
+    }
+}
+
+@Composable
+private fun BoardModelMissingPromptPill(language: HandwritingLanguage, onOpenSettingsClick: () -> Unit) {
+    val colors = ChalkmateTheme.colors
+    val langLabel = stringResource(
+        when (language) {
+            HandwritingLanguage.ENGLISH -> R.string.board_handwriting_lang_english
+            HandwritingLanguage.HINDI -> R.string.board_handwriting_lang_hindi
+        },
+    )
+    Surface(
+        color = colors.board.selectionIndicator,
+        contentColor = colors.board.toolbarSurface,
+        shape = RoundedCornerShape(ChalkmateDimensions.BarCornerRadius),
+        shadowElevation = ChalkmateDimensions.AnnouncementElevation,
+    ) {
+        Row(
+            modifier = Modifier.padding(
+                start = ChalkmateDimensions.AnnouncementHorizontalPadding,
+                end = ChalkmateDimensions.BarPadding,
+                top = ChalkmateDimensions.BarPadding,
+                bottom = ChalkmateDimensions.BarPadding,
+            ),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(ChalkmateDimensions.BarItemSpacing),
+        ) {
+            Text(
+                text = stringResource(R.string.board_handwriting_model_missing_prompt, langLabel),
+                style = MaterialTheme.typography.labelLarge,
+                modifier = Modifier
+                    .weight(1f, fill = false)
+                    .semantics { liveRegion = LiveRegionMode.Polite },
+            )
+            TextButton(
+                onClick = onOpenSettingsClick,
+                modifier = Modifier.sizeIn(
+                    minWidth = ChalkmateDimensions.TouchTargetMin,
+                    minHeight = ChalkmateDimensions.TouchTargetMin,
+                ),
+            ) {
+                Text(
+                    text = stringResource(R.string.board_action_settings),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = colors.board.toolbarSurface,
+                    maxLines = 1,
+                )
+            }
+        }
     }
 }
 

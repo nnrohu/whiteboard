@@ -89,6 +89,7 @@ class BoardScreenClassroomV2UiTest {
         }
 
         val copyNode = composeTestRule.onNodeWithContentDescription(res.getString(R.string.board_lasso_copy))
+            .performScrollTo()
             .assertIsDisplayed()
             .assertIsEnabled()
         val copyBounds = copyNode.getBoundsInRoot()

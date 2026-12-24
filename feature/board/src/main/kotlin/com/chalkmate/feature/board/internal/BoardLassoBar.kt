@@ -44,6 +44,8 @@ internal fun LassoSelectionBar(
     onEdit: () -> Unit = {},
     showSnapToShape: Boolean = false,
     onSnapToShape: () -> Unit = {},
+    showConvertToText: Boolean = false,
+    onConvertToText: () -> Unit = {},
     showZOrder: Boolean = false,
     onBringToFront: () -> Unit = {},
     onSendToBack: () -> Unit = {},
@@ -59,6 +61,7 @@ internal fun LassoSelectionBar(
     ) {
         LassoSelectionRow(
             selectedCount, enabled, showEdit, onEdit, showSnapToShape, onSnapToShape,
+            showConvertToText, onConvertToText,
             showZOrder, onBringToFront, onSendToBack, onCopy, onDuplicate, onDelete, onClear,
         )
     }
@@ -73,6 +76,8 @@ private fun LassoSelectionRow(
     onEdit: () -> Unit,
     showSnapToShape: Boolean,
     onSnapToShape: () -> Unit,
+    showConvertToText: Boolean,
+    onConvertToText: () -> Unit,
     showZOrder: Boolean,
     onBringToFront: () -> Unit,
     onSendToBack: () -> Unit,
@@ -102,7 +107,16 @@ private fun LassoSelectionRow(
                 )
                 .semantics { liveRegion = LiveRegionMode.Polite },
         )
-        LassoContextualButtons(enabled, tint, showEdit, onEdit, showSnapToShape, onSnapToShape)
+        LassoContextualButtons(
+            enabled,
+            tint,
+            showEdit,
+            onEdit,
+            showSnapToShape,
+            onSnapToShape,
+            showConvertToText,
+            onConvertToText,
+        )
         if (showZOrder) LassoZOrderButtons(enabled, tint, onBringToFront, onSendToBack)
         LassoCopyAndDuplicateButtons(enabled, tint, onCopy, onDuplicate)
         LassoActionButton(
@@ -125,6 +139,8 @@ private fun LassoContextualButtons(
     onEdit: () -> Unit,
     showSnapToShape: Boolean,
     onSnapToShape: () -> Unit,
+    showConvertToText: Boolean,
+    onConvertToText: () -> Unit,
 ) {
     if (showEdit) {
         LassoActionButton(ChalkmateIcons.Edit, stringResource(R.string.board_lasso_edit), enabled, tint, onEdit)
@@ -136,6 +152,15 @@ private fun LassoContextualButtons(
             enabled = enabled,
             tint = tint,
             onClick = onSnapToShape,
+        )
+    }
+    if (showConvertToText) {
+        LassoActionButton(
+            icon = ChalkmateIcons.HandwritingToText,
+            contentDescription = stringResource(R.string.board_lasso_convert_to_text),
+            enabled = enabled,
+            tint = tint,
+            onClick = onConvertToText,
         )
     }
 }
