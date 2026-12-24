@@ -9,6 +9,7 @@ android {
 
 dependencies {
     implementation(projects.core.domain)
+    implementation(libs.mlkit.digital.ink.recognition)
 
     testImplementation(projects.core.testing)
 }

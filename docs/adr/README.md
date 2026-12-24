@@ -21,6 +21,7 @@ always list what was considered and why it lost.
 | [0013](0013-reorder-pages-and-canvas-ops-1-5.md) | `reorder_pages` and `canvas-ops` 1.5 | Accepted |
 | [0014](0014-reorder-elements-and-canvas-ops-1-6.md) | `reorder_elements` and `canvas-ops` 1.6 | Accepted |
 | [0015](0015-mlkit-digital-ink-and-network-allowlist.md) | ML Kit Digital Ink and release network permission allow-list | Accepted |
+| [0016](0016-mlkit-workmanager-transitive-permissions.md) | Allow ML Kit WorkManager transitive permissions in release allow-list | Accepted |
 
 ## Process
 

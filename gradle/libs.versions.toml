@@ -29,6 +29,8 @@ androidxProfileInstaller = "1.4.1"
 androidxRoom = "2.8.5"
 kotlinxCoroutines = "1.11.0"
 kotlinxSerializationJson = "1.13.0"
+# Approved licence/maintenance waiver in ADR 0015 (released 2025-08-29, 16 KB page-size support).
+mlkitDigitalInk = "19.0.0"
 
 # Tests
 androidxTestCore = "1.7.0"
@@ -116,6 +118,7 @@ json-schema-validator = { module = "com.networknt:json-schema-validator", versio
 konsist = { module = "com.lemonappdev:konsist", version.ref = "konsist" }
 # Not a dependency: lets Renovate track the ktlint version that ktlint-gradle runs.
 ktlint-cli = { module = "io.github.ktlint.core:ktlint-cli", version.ref = "ktlint" }
+mlkit-digital-ink-recognition = { module = "com.google.mlkit:digital-ink-recognition", version.ref = "mlkitDigitalInk" }
 robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
 roborazzi = { module = "io.github.takahirom.roborazzi:roborazzi", version.ref = "roborazzi" }
 roborazzi-compose = { module = "io.github.takahirom.roborazzi:roborazzi-compose", version.ref = "roborazzi" }
