@@ -12,10 +12,14 @@ import com.chalkmate.core.domain.api.DrawingTool
 import com.chalkmate.core.domain.api.IdGenerator
 import com.chalkmate.core.domain.api.SessionSettings
 import com.chalkmate.core.domain.api.ThemeMode
+import com.chalkmate.core.domain.api.withHighlighterWidthPreset
+import com.chalkmate.core.domain.api.withPenWidthPreset
 import com.chalkmate.core.model.BoardId
 import com.chalkmate.core.model.ColorToken
+import com.chalkmate.core.model.HighlighterWidthPreset
 import com.chalkmate.core.model.PageBackground
 import com.chalkmate.core.model.PageId
+import com.chalkmate.core.model.PenWidthPreset
 import com.chalkmate.core.model.UserId
 import com.chalkmate.core.testing.api.FakeDispatcherProvider
 import com.chalkmate.core.testing.api.FakeIdGenerator
@@ -261,14 +265,40 @@ class SettingsStoresTest {
             store2.edit { prefs ->
                 prefs[stringPreferencesKey("theme_mode")] = "NEON"
                 prefs[stringPreferencesKey("default_page_background")] = "HEX"
+                prefs[stringPreferencesKey("pen_width_preset")] = "HUGE"
+                prefs[stringPreferencesKey("highlighter_width_preset")] = "TINY"
             }
             val recovered = repo2.getSettings()
             assertEquals(ThemeMode.SYSTEM, recovered.themeMode)
             assertEquals(PageBackground.PLAIN, recovered.defaultPageBackground)
+            assertEquals(PenWidthPreset.MEDIUM, recovered.penWidthPreset)
+            assertEquals(HighlighterWidthPreset.MEDIUM, recovered.highlighterWidthPreset)
             assertEquals(ColorToken("ink.red"), recovered.penColor)
             assertEquals(boardId, recovered.lastBoardId)
             scope2.coroutineContext[Job]!!.cancelAndJoin()
         }
+
+    @Test
+    fun `penWidthPreset and highlighterWidthPreset round-trip independently across instances`() = runTest {
+        val file = File(tempDir, "width_presets.preferences_pb")
+        val dispatchers = FakeDispatcherProvider(testScheduler)
+
+        val scope1 = newStoreScope()
+        val repo1 = DataStoreSessionSettingsRepository(createStore(file, scope1), dispatchers)
+        assertEquals(PenWidthPreset.MEDIUM, repo1.getSettings().penWidthPreset)
+        assertEquals(HighlighterWidthPreset.MEDIUM, repo1.getSettings().highlighterWidthPreset)
+
+        repo1.updateSettings {
+            it.withPenWidthPreset(PenWidthPreset.BOLD).withHighlighterWidthPreset(HighlighterWidthPreset.NARROW)
+        }
+        scope1.coroutineContext[Job]!!.cancelAndJoin()
+
+        val scope2 = newStoreScope()
+        val repo2 = DataStoreSessionSettingsRepository(createStore(file, scope2), dispatchers)
+        assertEquals(PenWidthPreset.BOLD, repo2.getSettings().penWidthPreset)
+        assertEquals(HighlighterWidthPreset.NARROW, repo2.getSettings().highlighterWidthPreset)
+        scope2.coroutineContext[Job]!!.cancelAndJoin()
+    }
 
     @Test
     fun `session settings emit defaults on DataStore IOException and rethrow other errors`() = runTest {

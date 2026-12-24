@@ -15,8 +15,10 @@ import com.chalkmate.core.domain.api.SessionSettingsRepository
 import com.chalkmate.core.domain.api.ThemeMode
 import com.chalkmate.core.model.BoardId
 import com.chalkmate.core.model.ColorToken
+import com.chalkmate.core.model.HighlighterWidthPreset
 import com.chalkmate.core.model.PageBackground
 import com.chalkmate.core.model.PageId
+import com.chalkmate.core.model.PenWidthPreset
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -77,6 +79,10 @@ internal class DataStoreSessionSettingsRepository(
         val themeMode = prefs[KEY_THEME_MODE]?.let(::parseThemeModeOrNull) ?: ThemeMode.SYSTEM
         val defaultPageBackground = prefs[KEY_DEFAULT_PAGE_BACKGROUND]?.let(::parseBackgroundOrNull)
             ?: PageBackground.PLAIN
+        val penWidthPreset = prefs[KEY_PEN_WIDTH_PRESET]?.let(::parsePenWidthOrNull)
+            ?: PenWidthPreset.MEDIUM
+        val highlighterWidthPreset = prefs[KEY_HIGHLIGHTER_WIDTH_PRESET]?.let(::parseHighlighterWidthOrNull)
+            ?: HighlighterWidthPreset.MEDIUM
         return SessionSettings(
             lastBoardId = lastBoardId,
             lastPageId = lastPageId,
@@ -89,6 +95,8 @@ internal class DataStoreSessionSettingsRepository(
             startOnHome = startOnHome,
             themeMode = themeMode,
             defaultPageBackground = defaultPageBackground,
+            penWidthPreset = penWidthPreset,
+            highlighterWidthPreset = highlighterWidthPreset,
         )
     }
 
@@ -121,6 +129,8 @@ internal class DataStoreSessionSettingsRepository(
         prefs[KEY_START_ON_HOME] = settings.startOnHome
         prefs[KEY_THEME_MODE] = settings.themeMode.name
         prefs[KEY_DEFAULT_PAGE_BACKGROUND] = settings.defaultPageBackground.name
+        prefs[KEY_PEN_WIDTH_PRESET] = settings.penWidthPreset.name
+        prefs[KEY_HIGHLIGHTER_WIDTH_PRESET] = settings.highlighterWidthPreset.name
     }
 
     private fun decodeLastPageByBoard(raw: Set<String>?): Map<BoardId, PageId> {
@@ -138,13 +148,6 @@ internal class DataStoreSessionSettingsRepository(
         return decoded
     }
 
-    private fun parseToolOrNull(raw: String): DrawingTool? = DrawingTool.entries.firstOrNull { it.name == raw }
-
-    private fun parseThemeModeOrNull(raw: String): ThemeMode? = ThemeMode.entries.firstOrNull { it.name == raw }
-
-    private fun parseBackgroundOrNull(raw: String): PageBackground? =
-        PageBackground.entries.firstOrNull { it.name == raw }
-
     private companion object {
         const val ENTRY_SEPARATOR = '='
         val KEY_LAST_BOARD_ID = stringPreferencesKey("last_board_id")
@@ -158,5 +161,18 @@ internal class DataStoreSessionSettingsRepository(
         val KEY_START_ON_HOME = booleanPreferencesKey("start_on_home")
         val KEY_THEME_MODE = stringPreferencesKey("theme_mode")
         val KEY_DEFAULT_PAGE_BACKGROUND = stringPreferencesKey("default_page_background")
+        val KEY_PEN_WIDTH_PRESET = stringPreferencesKey("pen_width_preset")
+        val KEY_HIGHLIGHTER_WIDTH_PRESET = stringPreferencesKey("highlighter_width_preset")
     }
 }
+
+private fun parseToolOrNull(raw: String): DrawingTool? = DrawingTool.entries.firstOrNull { it.name == raw }
+
+private fun parseThemeModeOrNull(raw: String): ThemeMode? = ThemeMode.entries.firstOrNull { it.name == raw }
+
+private fun parseBackgroundOrNull(raw: String): PageBackground? = PageBackground.entries.firstOrNull { it.name == raw }
+
+private fun parsePenWidthOrNull(raw: String): PenWidthPreset? = PenWidthPreset.entries.firstOrNull { it.name == raw }
+
+private fun parseHighlighterWidthOrNull(raw: String): HighlighterWidthPreset? =
+    HighlighterWidthPreset.entries.firstOrNull { it.name == raw }
