@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.ink.rendering.android.canvas.CanvasStrokeRenderer
+import com.chalkmate.core.ink.internal.DEFAULT_SPOTLIGHT_RADIUS_UNITS
 import com.chalkmate.core.ink.internal.DryPageBitmapCache
 import com.chalkmate.core.ink.internal.DryPageDiskCache
 import com.chalkmate.core.ink.internal.DryPageDrawNotifier
@@ -49,16 +50,20 @@ import com.chalkmate.core.ink.internal.DryStrokeCache
 import com.chalkmate.core.ink.internal.LaserTrailMath
 import com.chalkmate.core.ink.internal.LaserTrailPoint
 import com.chalkmate.core.ink.internal.NonStrokeOverlay
+import com.chalkmate.core.ink.internal.PresentDragMode
+import com.chalkmate.core.ink.internal.PresentFocusOverlayState
 import com.chalkmate.core.ink.internal.SyncDryPageLayer
 import com.chalkmate.core.ink.internal.UNSET_TIMESTAMP_NANOS
 import com.chalkmate.core.ink.internal.buildPageToCanvasAndroidMatrix
 import com.chalkmate.core.ink.internal.drawDryPageFrame
 import com.chalkmate.core.ink.internal.drawPageBackground
+import com.chalkmate.core.ink.internal.drawPresentFocusOverlays
 import com.chalkmate.core.ink.internal.dryPageImageKey
 import com.chalkmate.core.ink.internal.notifyDryPageDrawn
 import com.chalkmate.core.ink.internal.rememberInterleavedRuns
 import com.chalkmate.core.ink.internal.rememberNonStrokeOverlay
 import com.chalkmate.core.ink.internal.resolveDryPageBitmapSize
+import com.chalkmate.core.ink.internal.resolvePresentDragMode
 import com.chalkmate.core.ink.internal.tryDrawInterleavedSurface
 import com.chalkmate.core.model.BoardId
 import com.chalkmate.core.model.Element
@@ -105,6 +110,12 @@ fun InkPresentSurface(
     strokesLoaded: Boolean = true,
     paletteVersion: String = DEFAULT_PALETTE_VERSION,
     imageProvider: InkImageProvider? = null,
+    spotlightEnabled: Boolean = false,
+    curtainEnabled: Boolean = false,
+    quickMarkupEnabled: Boolean = false,
+    quickMarkupClearToken: Int = 0,
+    quickMarkupColor: Color = laserColor,
+    spotlightRadiusPageUnits: Float = DEFAULT_SPOTLIGHT_RADIUS_UNITS,
 ) {
     val holder = rememberPresentSurfaceHolder()
     val hostView = LocalView.current
@@ -121,6 +132,13 @@ fun InkPresentSurface(
     val latestOnDryPageDrawn = rememberUpdatedState(onDryPageDrawn)
     val latestOnCanvasTap = rememberUpdatedState(onCanvasTap)
     val trailState = rememberLaserTrailState(page.id, laserEnabled)
+    val focusState = remember(page.id) { PresentFocusOverlayState() }
+    LaunchedEffect(quickMarkupEnabled) {
+        if (!quickMarkupEnabled) focusState.clearMarkup()
+    }
+    LaunchedEffect(quickMarkupClearToken) {
+        if (quickMarkupClearToken > 0) focusState.clearMarkup()
+    }
 
     SideEffect {
         holder.syncPageId(page.id)
@@ -145,10 +163,12 @@ fun InkPresentSurface(
         layerRevision = layerRevision,
         pageBackground = page.background,
     )
+    val activeDragMode = resolvePresentDragMode(quickMarkupEnabled, curtainEnabled, spotlightEnabled, laserEnabled)
     PresentSurfaceLayout(
         holder, drawNotifier, page, strokes, overlay, palette, canvasSizeState, pageToCanvasMatrix, layerRevision,
-        strokesLoaded, diskImageKey, trailState, laserEnabled, laserColor, laserGlowColor, laserCoreWidth,
-        laserGlowWidth, latestOnDryPageDrawn, latestOnCanvasTap, interleavedRuns, modifier,
+        strokesLoaded, diskImageKey, trailState, focusState, activeDragMode, laserEnabled, laserColor, laserGlowColor,
+        laserCoreWidth, laserGlowWidth, spotlightEnabled, spotlightRadiusPageUnits, curtainEnabled, quickMarkupColor,
+        latestOnDryPageDrawn, latestOnCanvasTap, interleavedRuns, modifier,
     )
 }
 
@@ -213,11 +233,17 @@ private fun PresentSurfaceLayout(
     strokesLoaded: Boolean,
     diskImageKey: DryPageImageKey?,
     trailState: LaserTrailState,
+    focusState: PresentFocusOverlayState,
+    activeDragMode: PresentDragMode,
     laserEnabled: Boolean,
     laserColor: Color,
     laserGlowColor: Color,
     laserCoreWidth: Dp,
     laserGlowWidth: Dp,
+    spotlightEnabled: Boolean,
+    spotlightRadiusPageUnits: Float,
+    curtainEnabled: Boolean,
+    quickMarkupColor: Color,
     latestOnDryPageDrawn: State<(PageId?) -> Unit>,
     latestOnCanvasTap: State<() -> Unit>,
     interleavedRuns: List<com.chalkmate.core.ink.internal.ZOrderRun>?,
@@ -259,11 +285,19 @@ private fun PresentSurfaceLayout(
                         glowWidthPx = laserGlowWidth.toPx(),
                     )
                 }
+                drawPresentFocusOverlays(
+                    focusState,
+                    spotlightEnabled,
+                    spotlightRadiusPageUnits,
+                    curtainEnabled,
+                    quickMarkupColor,
+                )
             }
-            .pointerInput(page.id, laserEnabled, trailState) {
+            .pointerInput(page.id, activeDragMode, trailState, focusState) {
                 handlePresentPointerInput(
-                    laserEnabled = laserEnabled,
+                    dragMode = activeDragMode,
                     trailState = trailState,
+                    focusState = focusState,
                     onCanvasTap = { latestOnCanvasTap.value() },
                 )
             },
@@ -382,22 +416,24 @@ private fun DrawScope.drawLaserPass(
 }
 
 private suspend fun PointerInputScope.handlePresentPointerInput(
-    laserEnabled: Boolean,
+    dragMode: PresentDragMode,
     trailState: LaserTrailState,
+    focusState: PresentFocusOverlayState,
     onCanvasTap: () -> Unit,
 ) {
     val touchSlop = viewConfiguration.touchSlop
     val longPressTimeoutMs = viewConfiguration.longPressTimeoutMillis
     awaitPointerEventScope {
         while (true) {
-            awaitNextPresentGesture(laserEnabled, trailState, touchSlop, longPressTimeoutMs, onCanvasTap)
+            awaitNextPresentGesture(dragMode, trailState, focusState, touchSlop, longPressTimeoutMs, onCanvasTap)
         }
     }
 }
 
 private suspend fun AwaitPointerEventScope.awaitNextPresentGesture(
-    laserEnabled: Boolean,
+    dragMode: PresentDragMode,
     trailState: LaserTrailState,
+    focusState: PresentFocusOverlayState,
     touchSlop: Float,
     longPressTimeoutMs: Long,
     onCanvasTap: () -> Unit,
@@ -414,12 +450,12 @@ private suspend fun AwaitPointerEventScope.awaitNextPresentGesture(
         longPressTimeoutMs = longPressTimeoutMs,
     )
     primaryDown.consume()
-    if (laserEnabled) addPageSample(trailState, primaryDown.position, size, isStrokeStart = true)
+    applyDragSample(dragMode, trailState, focusState, primaryDown.position, size, isStart = true)
 
     var tracking = true
     while (tracking) {
         val event = awaitPointerEvent(PointerEventPass.Main)
-        tracking = tracker.processEvent(event, size, laserEnabled, trailState, onCanvasTap)
+        tracking = tracker.processEvent(event, size, dragMode, trailState, focusState, onCanvasTap)
     }
 }
 
@@ -431,11 +467,13 @@ private class PresentGestureTracker(
     private val touchSlop: Float,
     private val longPressTimeoutMs: Long,
 ) {
+    @Suppress("LongParameterList")
     fun processEvent(
         event: PointerEvent,
         size: IntSize,
-        laserEnabled: Boolean,
+        dragMode: PresentDragMode,
         trailState: LaserTrailState,
+        focusState: PresentFocusOverlayState,
         onCanvasTap: () -> Unit,
     ): Boolean {
         val activeChange = event.changes.firstOrNull { it.id == pointerId }
@@ -445,8 +483,8 @@ private class PresentGestureTracker(
         } else {
             if (event.changes.count { it.pressed } > 1) isTapCandidate = false
             if ((activeChange.position - downPos).getDistance() > touchSlop) isTapCandidate = false
-            if (laserEnabled && activeChange.pressed && isInsideCanvas(activeChange.position, size)) {
-                addPageSample(trailState, activeChange.position, size, isStrokeStart = false)
+            if (activeChange.pressed && isInsideCanvas(activeChange.position, size)) {
+                applyDragSample(dragMode, trailState, focusState, activeChange.position, size, isStart = false)
             }
             activeChange.consume()
             if (
@@ -461,14 +499,26 @@ private class PresentGestureTracker(
     }
 }
 
-private fun addPageSample(trailState: LaserTrailState, position: Offset, size: IntSize, isStrokeStart: Boolean) {
-    if (size.width <= 0 || size.height <= 0) return
+@Suppress("LongParameterList")
+private fun applyDragSample(
+    dragMode: PresentDragMode,
+    trailState: LaserTrailState,
+    focusState: PresentFocusOverlayState,
+    position: Offset,
+    size: IntSize,
+    isStart: Boolean,
+) {
+    if (size.width <= 0 || size.height <= 0 || dragMode == PresentDragMode.NONE) return
     val transform = InkPageTransform.fromCanvasSize(size.width.toFloat(), size.height.toFloat())
-    trailState.addSample(
-        pageX = transform.toPageX(position.x).toFloat(),
-        pageY = transform.toPageY(position.y).toFloat(),
-        isStrokeStart = isStrokeStart,
-    )
+    val pageX = transform.toPageX(position.x).toFloat()
+    val pageY = transform.toPageY(position.y).toFloat()
+    when (dragMode) {
+        PresentDragMode.NONE -> Unit
+        PresentDragMode.LASER -> trailState.addSample(pageX, pageY, isStart)
+        PresentDragMode.SPOTLIGHT -> if (!isStart) focusState.moveSpotlight(pageX, pageY)
+        PresentDragMode.CURTAIN -> if (!isStart) focusState.moveCurtain(pageY)
+        PresentDragMode.QUICK_MARKUP -> focusState.addMarkupSample(pageX, pageY, isStart)
+    }
 }
 
 private fun isInsideCanvas(position: Offset, size: IntSize): Boolean = size.width > 0 &&
