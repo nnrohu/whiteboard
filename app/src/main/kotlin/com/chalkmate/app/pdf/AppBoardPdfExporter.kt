@@ -70,7 +70,7 @@ internal fun safeExportFileName(boardId: BoardId): String = "notes_${safeExportH
 internal fun safeImageExportFileName(boardId: BoardId, pageId: PageId): String =
     "page_${safeExportHash("${boardId.value}:${pageId.value}")}.png"
 
-private fun safeExportHash(raw: String): String {
+internal fun safeExportHash(raw: String): String {
     val digest = MessageDigest.getInstance("SHA-256").digest(raw.toByteArray(Charsets.UTF_8))
     return digest.take(HASH_PREFIX_BYTES).joinToString(separator = "") { "%02x".format(it) }
 }

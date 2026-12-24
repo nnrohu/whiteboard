@@ -12,9 +12,11 @@ import com.chalkmate.core.ink.api.InkSurfaceTool
 import com.chalkmate.core.model.BoardId
 import com.chalkmate.core.model.ColorToken
 import com.chalkmate.core.model.ElementId
+import com.chalkmate.core.model.HighlighterWidthPreset
 import com.chalkmate.core.model.Page
 import com.chalkmate.core.model.PageBackground
 import com.chalkmate.core.model.PageId
+import com.chalkmate.core.model.PenWidthPreset
 import com.chalkmate.core.model.ShapeKind
 import com.chalkmate.core.model.Viewport
 import com.chalkmate.feature.board.api.BoardPageSlotState
@@ -213,6 +215,20 @@ class BoardInkSurfaceMappingTest {
         slotState.onMoveSelectionCommit(selected, 12.5, -4.0)
         assertEquals(listOf(selected), selectionEvents)
         assertEquals(Triple(selected, 12.5, -4.0), movedArgs)
+    }
+
+    @Test
+    fun `slotState forwards pen and highlighter width presets`() {
+        val defaultSlot = sampleSlotState()
+        assertEquals(PenWidthPreset.MEDIUM, defaultSlot.penWidthPreset)
+        assertEquals(HighlighterWidthPreset.MEDIUM, defaultSlot.highlighterWidthPreset)
+
+        val customSlot = defaultSlot.copy(
+            penWidthPreset = PenWidthPreset.BOLD,
+            highlighterWidthPreset = HighlighterWidthPreset.WIDE,
+        )
+        assertEquals(PenWidthPreset.BOLD.widthPageUnits, customSlot.penWidthPreset.widthPageUnits)
+        assertEquals(HighlighterWidthPreset.WIDE.widthPageUnits, customSlot.highlighterWidthPreset.widthPageUnits)
     }
 
     @Test

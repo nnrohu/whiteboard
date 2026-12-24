@@ -2,4 +2,5 @@
     <string name="app_name">Chalkmate</string>
     <string name="share_pdf_chooser_title">Share notes PDF</string>
     <string name="app_share_image_chooser_title">Share page PNG</string>
+    <string name="app_share_backup_chooser_title">Share board backup</string>
 </resources>

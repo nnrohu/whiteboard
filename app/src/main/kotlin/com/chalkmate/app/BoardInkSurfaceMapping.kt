@@ -77,6 +77,8 @@ internal fun BoardInkPageSlot(
         textTapEnabled = slotState.textTapEnabled,
         onPageTap = slotState.onPageTap,
         onResizeSelectionCommit = slotState.onResizeSelectionCommit,
+        penWidth = slotState.penWidthPreset.widthPageUnits,
+        highlighterWidth = slotState.highlighterWidthPreset.widthPageUnits,
     )
 }
 
