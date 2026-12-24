@@ -27,6 +27,9 @@ private val PERMISSION_ELEMENTS = setOf("uses-permission", "uses-permission-sdk-
 private val BASE_ALLOWED_PERMISSIONS = setOf(
     "android.permission.INTERNET",
     "android.permission.ACCESS_NETWORK_STATE",
+    "android.permission.WAKE_LOCK",
+    "android.permission.RECEIVE_BOOT_COMPLETED",
+    "android.permission.FOREGROUND_SERVICE",
 )
 private const val DYNAMIC_RECEIVER_SUFFIX = ".DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
 

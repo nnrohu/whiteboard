@@ -8,14 +8,14 @@ Handwriting to text (English and Hindi first), shape and maths typesetting with 
 ## Public API
 Types other modules may use live in `com.chalkmate.core.recognition.api`. Everything else is `internal`.
 
-Week 0: empty scaffold. A10 fills in this table when the owner's PR that adds a type merges.
+No public types are exported directly; Hilt (`SingletonComponent`) binds:
+- `MlKitHandwritingModelManager` to `HandwritingModelManager` (zero auto-download; explicit `downloadModel` / `deleteModel` / `isModelDownloaded` for `en-US` and `hi` packs, `ADR 0015`, `HR1`).
+- `MlKitStrokeRecognizer` to `StrokeRecognizer` (on-device ML Kit Digital Ink `19.0.0`, monotonically timed strokes, writing-area context, cache evicted on model deletion, `HR2`).
 
-| Type | What it does |
-| --- | --- |
-| | |
+`core/recognition/src/main/AndroidManifest.xml` declares `INTERNET` and `ACCESS_NETWORK_STATE` solely for explicit on-demand language-pack downloads (`ADR 0015`).
 
 ## Allowed dependencies
-`core:domain`. See [docs/architecture.md](../../docs/architecture.md#modules); anything else fails the build.
+`core:domain`, `com.google.mlkit:digital-ink-recognition:19.0.0` (ADR 0015 waiver). See [docs/architecture.md](../../docs/architecture.md#modules); anything else fails the build.
 
 ## How to test
 - Unit tests: `./gradlew :core:recognition:testDebugUnitTest`
