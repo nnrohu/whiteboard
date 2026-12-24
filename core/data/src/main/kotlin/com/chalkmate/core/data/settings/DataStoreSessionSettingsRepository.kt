@@ -10,9 +10,11 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import com.chalkmate.core.domain.api.DispatcherProvider
 import com.chalkmate.core.domain.api.DrawingTool
+import com.chalkmate.core.domain.api.MAX_TAGS_PER_BOARD
 import com.chalkmate.core.domain.api.SessionSettings
 import com.chalkmate.core.domain.api.SessionSettingsRepository
 import com.chalkmate.core.domain.api.ThemeMode
+import com.chalkmate.core.domain.api.requireValidBoardTag
 import com.chalkmate.core.model.BoardId
 import com.chalkmate.core.model.ColorToken
 import com.chalkmate.core.model.HighlighterWidthPreset
@@ -27,6 +29,9 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import java.io.IOException
+import java.net.URLDecoder
+import java.net.URLEncoder
+import java.nio.charset.StandardCharsets
 
 /**
  * Preferences DataStore-backed implementation of [SessionSettingsRepository] persisting the last
@@ -83,6 +88,7 @@ internal class DataStoreSessionSettingsRepository(
             ?: PenWidthPreset.MEDIUM
         val highlighterWidthPreset = prefs[KEY_HIGHLIGHTER_WIDTH_PRESET]?.let(::parseHighlighterWidthOrNull)
             ?: HighlighterWidthPreset.MEDIUM
+        val boardTags = BoardTagsCodec.decode(prefs[KEY_BOARD_TAGS])
         return SessionSettings(
             lastBoardId = lastBoardId,
             lastPageId = lastPageId,
@@ -97,6 +103,7 @@ internal class DataStoreSessionSettingsRepository(
             defaultPageBackground = defaultPageBackground,
             penWidthPreset = penWidthPreset,
             highlighterWidthPreset = highlighterWidthPreset,
+            boardTags = boardTags,
         )
     }
 
@@ -131,6 +138,11 @@ internal class DataStoreSessionSettingsRepository(
         prefs[KEY_DEFAULT_PAGE_BACKGROUND] = settings.defaultPageBackground.name
         prefs[KEY_PEN_WIDTH_PRESET] = settings.penWidthPreset.name
         prefs[KEY_HIGHLIGHTER_WIDTH_PRESET] = settings.highlighterWidthPreset.name
+        if (settings.boardTags.isEmpty()) {
+            prefs.remove(KEY_BOARD_TAGS)
+        } else {
+            prefs[KEY_BOARD_TAGS] = BoardTagsCodec.encode(settings.boardTags)
+        }
     }
 
     private fun decodeLastPageByBoard(raw: Set<String>?): Map<BoardId, PageId> {
@@ -163,6 +175,7 @@ internal class DataStoreSessionSettingsRepository(
         val KEY_DEFAULT_PAGE_BACKGROUND = stringPreferencesKey("default_page_background")
         val KEY_PEN_WIDTH_PRESET = stringPreferencesKey("pen_width_preset")
         val KEY_HIGHLIGHTER_WIDTH_PRESET = stringPreferencesKey("highlighter_width_preset")
+        val KEY_BOARD_TAGS = stringPreferencesKey("board_tags_v1")
     }
 }
 
@@ -176,3 +189,47 @@ private fun parsePenWidthOrNull(raw: String): PenWidthPreset? = PenWidthPreset.e
 
 private fun parseHighlighterWidthOrNull(raw: String): HighlighterWidthPreset? =
     HighlighterWidthPreset.entries.firstOrNull { it.name == raw }
+
+private object BoardTagsCodec {
+    private const val ENTRY_DELIM = '\n'
+    private const val KEY_VALUE_DELIM = '='
+    private const val TAG_DELIM = ','
+    private val UTF8: String = StandardCharsets.UTF_8.name()
+
+    fun encode(tags: Map<BoardId, Set<String>>): String = tags.entries
+        .filter { it.value.isNotEmpty() }
+        .sortedBy { it.key.value }
+        .joinToString(ENTRY_DELIM.toString()) { (id, list) ->
+            val encodedTags = list.joinToString(TAG_DELIM.toString()) { tag -> URLEncoder.encode(tag, UTF8) }
+            "${id.value}$KEY_VALUE_DELIM$encodedTags"
+        }
+
+    fun decode(raw: String?): Map<BoardId, Set<String>> {
+        if (raw.isNullOrBlank()) return emptyMap()
+        val decoded = LinkedHashMap<BoardId, Set<String>>()
+        raw.split(ENTRY_DELIM).forEach { line ->
+            val sep = line.indexOf(KEY_VALUE_DELIM)
+            if (sep > 0 && sep == line.lastIndexOf(KEY_VALUE_DELIM)) {
+                val rawId = line.substring(0, sep)
+                val rawPayload = line.substring(sep + 1)
+                if (BoardId.isValid(rawId) && rawPayload.isNotEmpty()) {
+                    val cleaned = sanitizeTags(rawPayload.split(TAG_DELIM))
+                    if (cleaned.isNotEmpty()) decoded[BoardId(rawId)] = cleaned
+                }
+            }
+        }
+        return decoded
+    }
+
+    private fun sanitizeTags(rawTags: List<String>): Set<String> {
+        val seenLower = LinkedHashSet<String>()
+        val result = LinkedHashSet<String>()
+        rawTags.forEach { encodedTag ->
+            if (result.size < MAX_TAGS_PER_BOARD && encodedTag.isNotEmpty()) {
+                val valid = runCatching { requireValidBoardTag(URLDecoder.decode(encodedTag, UTF8)) }.getOrNull()
+                if (valid != null && seenLower.add(valid.lowercase())) result += valid
+            }
+        }
+        return result
+    }
+}

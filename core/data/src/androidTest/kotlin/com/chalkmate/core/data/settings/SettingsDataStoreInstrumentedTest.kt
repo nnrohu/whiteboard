@@ -13,6 +13,8 @@ import com.chalkmate.core.domain.api.DispatcherProvider
 import com.chalkmate.core.domain.api.DrawingTool
 import com.chalkmate.core.domain.api.IdGenerator
 import com.chalkmate.core.domain.api.SessionSettings
+import com.chalkmate.core.domain.api.tagsFor
+import com.chalkmate.core.domain.api.withBoardTags
 import com.chalkmate.core.model.ColorToken
 import com.chalkmate.core.model.UlidGenerator
 import kotlinx.coroutines.CoroutineDispatcher
@@ -142,13 +144,45 @@ class SettingsDataStoreInstrumentedTest {
         scope2.coroutineContext[Job]!!.cancelAndJoin()
     }
 
+    @Test
+    fun boardTagsRoundTripAndPruneOnWithoutBoard() = runTest {
+        val file = testFile("test_board_tags")
+        val ids = secureIdGenerator()
+        val boardA = ids.nextBoardId()
+        val boardB = ids.nextBoardId()
+        val expectedA = linkedSetOf("Math", "Grade 8", "Revision", "Term 1")
+        val expectedB = linkedSetOf("Science", "गणित")
+
+        val scope1 = newStoreScope()
+        val repo1 = DataStoreSessionSettingsRepository(createStore(file, scope1), InstrumentedDispatchers)
+        repo1.updateSettings {
+            it.withBoardTags(boardA, expectedA).withBoardTags(boardB, expectedB)
+        }
+        scope1.coroutineContext[Job]!!.cancelAndJoin()
+
+        val scope2 = newStoreScope()
+        val repo2 = DataStoreSessionSettingsRepository(createStore(file, scope2), InstrumentedDispatchers)
+        assertEquals(expectedA, repo2.getSettings().tagsFor(boardA))
+        assertEquals(expectedB, repo2.getSettings().tagsFor(boardB))
+
+        repo2.updateSettings { it.withoutBoard(boardA) }
+        assertTrue(repo2.getSettings().tagsFor(boardA).isEmpty())
+        assertEquals(expectedB, repo2.getSettings().tagsFor(boardB))
+        scope2.coroutineContext[Job]!!.cancelAndJoin()
+    }
+
     private fun testFile(name: String): File = context.preferencesDataStoreFile(name).also { file ->
         file.delete()
         testFiles += file
     }
 
     private fun cleanupFiles() {
-        listOf("test_teacher_id", "test_session_settings", "test_multi_board_session").forEach { name ->
+        listOf(
+            "test_teacher_id",
+            "test_session_settings",
+            "test_multi_board_session",
+            "test_board_tags",
+        ).forEach { name ->
             context.preferencesDataStoreFile(name).delete()
         }
         testFiles.forEach { it.delete() }

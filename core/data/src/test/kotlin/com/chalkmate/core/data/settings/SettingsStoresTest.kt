@@ -12,6 +12,8 @@ import com.chalkmate.core.domain.api.DrawingTool
 import com.chalkmate.core.domain.api.IdGenerator
 import com.chalkmate.core.domain.api.SessionSettings
 import com.chalkmate.core.domain.api.ThemeMode
+import com.chalkmate.core.domain.api.tagsFor
+import com.chalkmate.core.domain.api.withBoardTags
 import com.chalkmate.core.domain.api.withHighlighterWidthPreset
 import com.chalkmate.core.domain.api.withPenWidthPreset
 import com.chalkmate.core.model.BoardId
@@ -297,6 +299,58 @@ class SettingsStoresTest {
         val repo2 = DataStoreSessionSettingsRepository(createStore(file, scope2), dispatchers)
         assertEquals(PenWidthPreset.BOLD, repo2.getSettings().penWidthPreset)
         assertEquals(HighlighterWidthPreset.NARROW, repo2.getSettings().highlighterWidthPreset)
+        scope2.coroutineContext[Job]!!.cancelAndJoin()
+    }
+
+    @Test
+    fun `boardTags round-trip Unicode entries, prune cleanly, and ignore malformed JSON or entries`() = runTest {
+        val file = File(tempDir, "board_tags.preferences_pb")
+        val dispatchers = FakeDispatcherProvider(testScheduler)
+        val ids = FakeIdGenerator()
+        val boardA = ids.nextBoardId()
+        val boardB = ids.nextBoardId()
+        val expectedA = linkedSetOf("Math", "Grade=8", "Revision", "Term 1")
+        val expectedB = linkedSetOf("Science", "गणित")
+
+        val scope1 = newStoreScope()
+        val store1 = createStore(file, scope1)
+        val repo1 = DataStoreSessionSettingsRepository(store1, dispatchers)
+        assertEquals(emptyMap(), repo1.getSettings().boardTags)
+
+        repo1.updateSettings {
+            it.withBoardTags(boardA, expectedA).withBoardTags(boardB, expectedB)
+        }
+        scope1.coroutineContext[Job]!!.cancelAndJoin()
+
+        val scope2 = newStoreScope()
+        val store2 = createStore(file, scope2)
+        val repo2 = DataStoreSessionSettingsRepository(store2, dispatchers)
+        assertEquals(expectedA, repo2.getSettings().tagsFor(boardA))
+        assertEquals(expectedB, repo2.getSettings().tagsFor(boardB))
+
+        // Clearing tags removes entry cleanly.
+        repo2.updateSettings { it.withoutBoard(boardA) }
+        assertTrue(repo2.getSettings().tagsFor(boardA).isEmpty())
+        assertEquals(expectedB, repo2.getSettings().tagsFor(boardB))
+
+        // Malformed payload falls back to emptyMap without wiping other settings.
+        repo2.updateSettings { it.withStylusOnly(true) }
+        store2.edit { prefs -> prefs[stringPreferencesKey("board_tags_v1")] = "malformed_no_equals\nbad=%ZZ" }
+        val afterCorrupt = repo2.getSettings()
+        assertEquals(emptyMap(), afterCorrupt.boardTags)
+        assertTrue(afterCorrupt.stylusOnly)
+
+        // Malformed board IDs, bad % escapes, blank/overlong/multiline tags, dupes, and >5 overflow are sanitized.
+        val overlong = "x".repeat(25)
+        val rawEncoded = listOf(
+            "bad id=Math",
+            "${boardB.value}=++Alpha+,alpha,%ZZ,Beta,,$overlong,a%0Ab,Gamma,Delta,Epsilon,Zeta",
+        ).joinToString("\n")
+        store2.edit { prefs -> prefs[stringPreferencesKey("board_tags_v1")] = rawEncoded }
+        assertEquals(
+            listOf("Alpha", "Beta", "Gamma", "Delta", "Epsilon"),
+            repo2.getSettings().tagsFor(boardB).toList(),
+        )
         scope2.coroutineContext[Job]!!.cancelAndJoin()
     }
 
