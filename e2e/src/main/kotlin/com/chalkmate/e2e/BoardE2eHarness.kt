@@ -323,6 +323,7 @@ internal class BoardE2eDriver(val scope: UiAutomatorTestScope) {
         var attempts = 0
         while (found == null && canScroll && attempts < MAX_ACTION_SCROLLS) {
             canScroll = container.scroll(direction, SCROLL_PERCENT)
+            scope.device.waitForIdle()
             found = probe()
             attempts++
         }
@@ -440,8 +441,8 @@ internal class BoardE2eDriver(val scope: UiAutomatorTestScope) {
         const val ROTATION_SETTLE_MS = 500L
         const val ITEM_UNCHANGED_SETTLE_MS = 1_000L
         const val POINTER_STEP_MS = 16L
-        const val FAST_PROBE_MS = 300L
-        const val SCROLL_PROBE_MS = 100L
+        const val FAST_PROBE_MS = 400L
+        const val SCROLL_PROBE_MS = 400L
         const val STROKE_START_X = 0.25f
         const val STROKE_END_X = 0.75f
         const val ERASE_START_X = 0.10f
@@ -449,7 +450,7 @@ internal class BoardE2eDriver(val scope: UiAutomatorTestScope) {
         const val STROKE_STEPS = 12
         const val ERASE_STEPS = 20
         const val SCROLL_PERCENT = 0.8f
-        const val MAX_ACTION_SCROLLS = 3
+        const val MAX_ACTION_SCROLLS = 6
         const val COLOR_PREFIX = "Colour: "
 
         fun pageDescription(pageNumber: Int, pageCount: Int, itemCount: Int): String =
