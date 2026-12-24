@@ -59,7 +59,7 @@ class FakeInkShapeRecognizer(private var nextResult: RecognizedShape? = null) : 
 object ClassroomV3Fixtures {
     /** Sample clean rectangle stroke (`120..420 x 120..300`) suitable for shape-snap tests. */
     fun rectangleStroke(
-        id: ElementId = ElementId("e_rect_stroke_1"),
+        id: ElementId = ElementId("e_RectStroke1"),
         color: ColorToken = ColorToken("ink.blue"),
         size: Double = RECT_FIXTURE_STROKE_SIZE,
     ): Element.Stroke = strokeFromCoords(
@@ -80,7 +80,7 @@ object ClassroomV3Fixtures {
 
     /** Sample clean ellipse stroke centered at `(320, 260)` suitable for shape-snap tests. */
     fun ellipseStroke(
-        id: ElementId = ElementId("e_ellipse_stroke_1"),
+        id: ElementId = ElementId("e_EllipseStroke1"),
         color: ColorToken = ColorToken("ink.default"),
         size: Double = DEFAULT_FIXTURE_STROKE_SIZE,
     ): Element.Stroke = strokeFromCoords(
@@ -94,7 +94,7 @@ object ClassroomV3Fixtures {
     )
 
     /** Sample ambiguous scribble stroke rejected by `DefaultInkShapeRecognizer`. */
-    fun ambiguousScribbleStroke(id: ElementId = ElementId("e_scribble_1")): Element.Stroke = strokeFromCoords(
+    fun ambiguousScribbleStroke(id: ElementId = ElementId("e_Scribble1")): Element.Stroke = strokeFromCoords(
         id = id,
         coords = (0..SCRIBBLE_POINTS).map { i ->
             val x = SCRIBBLE_ORIGIN + (i % SCRIBBLE_COLS) * SCRIBBLE_COL_STEP

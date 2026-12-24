@@ -42,6 +42,8 @@ internal fun LassoSelectionBar(
     modifier: Modifier = Modifier,
     showEdit: Boolean = false,
     onEdit: () -> Unit = {},
+    showSnapToShape: Boolean = false,
+    onSnapToShape: () -> Unit = {},
     showZOrder: Boolean = false,
     onBringToFront: () -> Unit = {},
     onSendToBack: () -> Unit = {},
@@ -56,8 +58,8 @@ internal fun LassoSelectionBar(
         border = BorderStroke(ChalkmateDimensions.ToggleBorderStroke, MaterialTheme.colorScheme.outlineVariant),
     ) {
         LassoSelectionRow(
-            selectedCount, enabled, showEdit, onEdit, showZOrder, onBringToFront, onSendToBack,
-            onCopy, onDuplicate, onDelete, onClear,
+            selectedCount, enabled, showEdit, onEdit, showSnapToShape, onSnapToShape,
+            showZOrder, onBringToFront, onSendToBack, onCopy, onDuplicate, onDelete, onClear,
         )
     }
 }
@@ -69,6 +71,8 @@ private fun LassoSelectionRow(
     enabled: Boolean,
     showEdit: Boolean,
     onEdit: () -> Unit,
+    showSnapToShape: Boolean,
+    onSnapToShape: () -> Unit,
     showZOrder: Boolean,
     onBringToFront: () -> Unit,
     onSendToBack: () -> Unit,
@@ -78,7 +82,7 @@ private fun LassoSelectionRow(
     onClear: () -> Unit,
 ) {
     val onSurface = MaterialTheme.colorScheme.onSurface
-    val disabledTint = onSurface.copy(alpha = DISABLED_ACTION_ALPHA)
+    val tint = if (enabled) onSurface else onSurface.copy(alpha = DISABLED_ACTION_ALPHA)
     Row(
         modifier = Modifier
             .horizontalScroll(rememberScrollState())
@@ -92,46 +96,46 @@ private fun LassoSelectionRow(
             color = onSurface,
             maxLines = 1,
             modifier = Modifier
-                .padding(start = ChalkmateDimensions.AnnouncementHorizontalPadding)
-                .padding(end = ChalkmateDimensions.BarItemSpacing)
+                .padding(
+                    start = ChalkmateDimensions.AnnouncementHorizontalPadding,
+                    end = ChalkmateDimensions.BarItemSpacing,
+                )
                 .semantics { liveRegion = LiveRegionMode.Polite },
         )
-        if (showEdit) {
-            LassoActionButton(
-                icon = ChalkmateIcons.Edit,
-                contentDescription = stringResource(R.string.board_lasso_edit),
-                enabled = enabled,
-                tint = if (enabled) onSurface else disabledTint,
-                onClick = onEdit,
-            )
-        }
-        if (showZOrder) {
-            LassoZOrderButtons(
-                enabled = enabled,
-                tint = if (enabled) onSurface else disabledTint,
-                onBringToFront = onBringToFront,
-                onSendToBack = onSendToBack,
-            )
-        }
-        LassoCopyAndDuplicateButtons(
-            enabled = enabled,
-            tint = if (enabled) onSurface else disabledTint,
-            onCopy = onCopy,
-            onDuplicate = onDuplicate,
-        )
+        LassoContextualButtons(enabled, tint, showEdit, onEdit, showSnapToShape, onSnapToShape)
+        if (showZOrder) LassoZOrderButtons(enabled, tint, onBringToFront, onSendToBack)
+        LassoCopyAndDuplicateButtons(enabled, tint, onCopy, onDuplicate)
         LassoActionButton(
             icon = ChalkmateIcons.DeletePage,
             contentDescription = stringResource(R.string.board_lasso_delete),
             enabled = enabled,
-            tint = if (enabled) MaterialTheme.colorScheme.error else disabledTint,
+            tint = if (enabled) MaterialTheme.colorScheme.error else onSurface.copy(alpha = DISABLED_ACTION_ALPHA),
             onClick = onDelete,
         )
+        LassoActionButton(ChalkmateIcons.Close, stringResource(R.string.board_lasso_clear), true, onSurface, onClear)
+    }
+}
+
+@Suppress("LongParameterList")
+@Composable
+private fun LassoContextualButtons(
+    enabled: Boolean,
+    tint: Color,
+    showEdit: Boolean,
+    onEdit: () -> Unit,
+    showSnapToShape: Boolean,
+    onSnapToShape: () -> Unit,
+) {
+    if (showEdit) {
+        LassoActionButton(ChalkmateIcons.Edit, stringResource(R.string.board_lasso_edit), enabled, tint, onEdit)
+    }
+    if (showSnapToShape) {
         LassoActionButton(
-            icon = ChalkmateIcons.Close,
-            contentDescription = stringResource(R.string.board_lasso_clear),
-            enabled = true,
-            tint = onSurface,
-            onClick = onClear,
+            icon = ChalkmateIcons.ShapeSnap,
+            contentDescription = stringResource(R.string.board_lasso_snap_to_shape),
+            enabled = enabled,
+            tint = tint,
+            onClick = onSnapToShape,
         )
     }
 }
