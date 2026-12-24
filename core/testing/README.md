@@ -29,6 +29,7 @@ Types other modules may use live in `com.chalkmate.core.testing.api`. Everything
 | `FakeBoardBackupExporter`, `FakeBoardBackupImporter`, `PowerToolsFixtures` | In-memory backup fakes with failure injection/hold gates and deterministic Sprint 8 fixtures for `reorder_elements` (`1.6`), grouped duplicate/clear page (`1.1`), and corrupt ZIP bytes (`S8-06`) |
 | `FakeBoardThumbnailProvider`, `BetaPolishFixtures` | In-memory thumbnail provider fake (per-board PNG bytes, call tracking, failure injection, hold/release gate) and deterministic Sprint 9 fixtures for starter templates (`TP1`) and cross-board duplication sharing `AssetId` (`BD1`) (`S9-03`) |
 | `FakePdfPageImporter`, `FakeElementClipboard` | In-memory PDF page importer fake (call tracking, truncation/failure overrides, hold/release gate) and call-tracking `ElementClipboard` fake for Sprint 10 tests (`S10-03`, `PI1`, `CP1`) |
+| `FakeInkShapeRecognizer`, `ClassroomV3Fixtures` | Call-tracking `InkShapeRecognizer` fake and deterministic Sprint 11 rectangle/ellipse/scribble strokes plus Unicode/overflow `boardTags` fixtures (`S11-03`, `IS1`, `HT2`) |
 
 ## Allowed dependencies
 `core:domain`. See [docs/architecture.md](../../docs/architecture.md#modules); anything else fails the build.

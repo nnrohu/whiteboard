@@ -177,7 +177,11 @@ internal class OrphanDerivedDataCleaner(
                 }
             }
 
-            val orphanSessionBoards = (beforeSettings.lastPageByBoard.keys + listOfNotNull(beforeSettings.lastBoardId))
+            val orphanSessionBoards = (
+                beforeSettings.lastPageByBoard.keys +
+                    beforeSettings.boardTags.keys +
+                    listOfNotNull(beforeSettings.lastBoardId)
+                )
                 .filterNot { it.value in liveBoardIds }
                 .distinct()
             if (orphanSessionBoards.isNotEmpty()) {
@@ -205,4 +209,4 @@ internal class OrphanDerivedDataCleaner(
 }
 
 private fun SessionSettings.containsBoard(boardId: BoardId): Boolean =
-    lastBoardId == boardId || boardId in lastPageByBoard
+    lastBoardId == boardId || boardId in lastPageByBoard || boardId in boardTags
