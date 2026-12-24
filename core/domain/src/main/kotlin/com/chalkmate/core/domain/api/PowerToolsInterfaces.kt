@@ -294,7 +294,7 @@ internal fun duplicatePageTitle(title: String): String {
     return "$base$COPY_SUFFIX"
 }
 
-private fun cloneElementWithNewId(element: Element, newId: ElementId): Element = when (element) {
+internal fun cloneElementWithNewId(element: Element, newId: ElementId): Element = when (element) {
     is Element.Stroke -> element.copy(id = newId)
     is Element.Text -> element.copy(id = newId)
     is Element.Shape -> element.copy(id = newId)
