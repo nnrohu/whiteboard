@@ -8,6 +8,7 @@ import com.chalkmate.core.domain.api.BoardSummaryReader
 import com.chalkmate.core.domain.api.BoardTitleFormatter
 import com.chalkmate.core.domain.api.CorruptOpLogException
 import com.chalkmate.core.domain.api.DispatcherProvider
+import com.chalkmate.core.domain.api.ExportBoardBackupUseCase
 import com.chalkmate.core.domain.api.ExportBoardPdfUseCase
 import com.chalkmate.core.domain.api.ExportPageImageUseCase
 import com.chalkmate.core.model.BoardId
@@ -42,7 +43,7 @@ const val SHARE_PAGE_ID_ARG: String = "initialPageId"
  * [DispatcherProvider.io], and exposes one-shot share events for the navigation host.
  */
 @HiltViewModel
-@Suppress("LongParameterList")
+@Suppress("LongParameterList", "TooManyFunctions")
 class ShareViewModel(
     private val savedStateHandle: SavedStateHandle,
     private val boardSummaryReader: BoardSummaryReader,
@@ -51,6 +52,7 @@ class ShareViewModel(
     private val exportPageImage: ExportPageImageUseCase,
     private val boardTitleFormatter: BoardTitleFormatter,
     dispatchers: DispatcherProvider,
+    private val exportBoardBackup: ExportBoardBackupUseCase? = null,
 ) : ViewModel(CoroutineScope(SupervisorJob() + dispatchers.main)) {
 
     @Inject
@@ -65,6 +67,7 @@ class ShareViewModel(
         exportPageImage = dependencies.exportPageImage,
         boardTitleFormatter = dependencies.boardTitleFormatter,
         dispatchers = dependencies.dispatchers,
+        exportBoardBackup = dependencies.exportBoardBackup,
     )
 
     private val ioDispatcher = dispatchers.io
@@ -81,13 +84,13 @@ class ShareViewModel(
         loadBoardSummary()
     }
 
-    /** Switches between [ShareFormat.PDF] and [ShareFormat.PNG], loading pages lazily for PNG. */
+    /** Switches between [ShareFormat.PDF], [ShareFormat.PNG], and [ShareFormat.BACKUP]. */
     fun onFormatSelected(format: ShareFormat) {
         val state = _uiState.value
         if (state.isLoading || state.isExporting || state.format == format) return
 
         val clearedError = if (state.errorKind == ShareErrorKind.EXPORT_FAILED) null else state.errorKind
-        if (format == ShareFormat.PDF) {
+        if (format != ShareFormat.PNG) {
             loadPagesJob?.cancel()
             loadPagesJob = null
             _uiState.update { it.copy(format = format, isLoadingPages = false, errorKind = clearedError) }
@@ -148,6 +151,11 @@ class ShareViewModel(
         _uiState.update { it.copy(pendingShareImage = null) }
     }
 
+    /** Clears [ShareUiState.pendingShareBackup] after the backup share sheet has been launched. */
+    fun onShareBackupHandled() {
+        _uiState.update { it.copy(pendingShareBackup = null) }
+    }
+
     /** Retries the failed load or export action when [ShareUiState.errorKind] is retryable. */
     fun onRetryClicked() {
         val state = _uiState.value
@@ -166,29 +174,17 @@ class ShareViewModel(
         if (state.format == ShareFormat.PNG && pageId == null) return
 
         _uiState.update {
-            it.copy(isExporting = true, errorKind = null, pendingShare = null, pendingShareImage = null)
+            it.copy(
+                isExporting = true,
+                errorKind = null,
+                pendingShare = null,
+                pendingShareImage = null,
+                pendingShareBackup = null,
+            )
         }
         viewModelScope.launch {
             try {
-                if (state.format == ShareFormat.PDF) {
-                    val exported = withContext(ioDispatcher) { exportBoardPdf(boardId) }
-                    _uiState.update { it.copy(isExporting = false, errorKind = null, pendingShare = exported) }
-                } else {
-                    val result = withContext(ioDispatcher) { exportPageImage(boardId, checkNotNull(pageId)) }
-                    result
-                        .onSuccess { exported ->
-                            _uiState.update {
-                                it.copy(isExporting = false, errorKind = null, pendingShareImage = exported)
-                            }
-                        }
-                        .onFailure { error ->
-                            if (error is CancellationException) {
-                                _uiState.update { it.copy(isExporting = false) }
-                                throw error
-                            }
-                            _uiState.update { it.copy(isExporting = false, errorKind = mapShareErrorKind(error)) }
-                        }
-                }
+                executeExportForFormat(state.format, boardId, pageId)
             } catch (e: CancellationException) {
                 _uiState.update { it.copy(isExporting = false) }
                 throw e
@@ -196,6 +192,40 @@ class ShareViewModel(
                 _uiState.update { it.copy(isExporting = false, errorKind = mapShareErrorKind(e)) }
             }
         }
+    }
+
+    private suspend fun executeExportForFormat(format: ShareFormat, boardId: BoardId, pageId: PageId?) {
+        when (format) {
+            ShareFormat.PDF -> {
+                val exported = withContext(ioDispatcher) { exportBoardPdf(boardId) }
+                _uiState.update { it.copy(isExporting = false, errorKind = null, pendingShare = exported) }
+            }
+
+            ShareFormat.PNG -> {
+                val result = withContext(ioDispatcher) { exportPageImage(boardId, checkNotNull(pageId)) }
+                applyResultExport(result) { exported -> copy(pendingShareImage = exported) }
+            }
+
+            ShareFormat.BACKUP -> {
+                val exporter = checkNotNull(exportBoardBackup) { "ExportBoardBackupUseCase is not configured" }
+                val result = withContext(ioDispatcher) { exporter(boardId) }
+                applyResultExport(result) { exported -> copy(pendingShareBackup = exported) }
+            }
+        }
+    }
+
+    private fun <T> applyResultExport(result: Result<T>, attach: ShareUiState.(T) -> ShareUiState) {
+        result
+            .onSuccess { exported ->
+                _uiState.update { it.copy(isExporting = false, errorKind = null).attach(exported) }
+            }
+            .onFailure { error ->
+                if (error is CancellationException) {
+                    _uiState.update { it.copy(isExporting = false) }
+                    throw error
+                }
+                _uiState.update { it.copy(isExporting = false, errorKind = mapShareErrorKind(error)) }
+            }
     }
 
     @Suppress("TooGenericExceptionCaught")

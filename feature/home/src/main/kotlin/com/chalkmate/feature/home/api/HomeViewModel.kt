@@ -2,11 +2,13 @@ package com.chalkmate.feature.home.api
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.chalkmate.core.domain.api.BoardSortOrder
 import com.chalkmate.core.domain.api.BoardSummary
 import com.chalkmate.core.domain.api.BoardTitleFormatter
 import com.chalkmate.core.domain.api.CreateBoardUseCase
 import com.chalkmate.core.domain.api.DeleteBoardUseCase
 import com.chalkmate.core.domain.api.DispatcherProvider
+import com.chalkmate.core.domain.api.ImportBoardBackupUseCase
 import com.chalkmate.core.domain.api.ObserveBoardSummariesUseCase
 import com.chalkmate.core.domain.api.RenameBoardUseCase
 import com.chalkmate.core.domain.api.SessionSettingsRepository
@@ -24,6 +26,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 import kotlin.time.Clock
 
@@ -46,6 +49,7 @@ class HomeViewModel(
     (lastChangedAt: kotlin.time.Instant, now: kotlin.time.Instant) -> Pair<Boolean, String> =
         defaultEditedFormatter,
     private val sessionSettingsRepository: SessionSettingsRepository? = null,
+    private val importBoardBackup: ImportBoardBackupUseCase? = null,
 ) : ViewModel(CoroutineScope(SupervisorJob() + dispatchers.main)) {
 
     @Inject
@@ -58,7 +62,10 @@ class HomeViewModel(
         clock = dependencies.clock,
         dispatchers = dependencies.dispatchers,
         sessionSettingsRepository = dependencies.sessionSettingsRepository,
+        importBoardBackup = dependencies.importBoardBackup,
     )
+
+    private val ioDispatcher = dispatchers.io
 
     private val _uiState = MutableStateFlow(HomeUiState())
 
@@ -219,6 +226,64 @@ class HomeViewModel(
     /** Dismisses the generic error message. */
     fun onErrorDismissed() {
         _uiState.update { it.copy(lastActionFailed = false) }
+    }
+
+    /** Updates the case-insensitive board title search query (`HS1`). */
+    fun onSearchQueryChanged(query: String) {
+        _uiState.update { it.copy(searchQuery = query.replace('\n', ' ').replace('\r', ' ')) }
+    }
+
+    /** Clears the active board title search query (`HS1`). */
+    fun onClearSearch() {
+        _uiState.update { it.copy(searchQuery = "") }
+    }
+
+    /** Selects the active Home screen board sort order (`HS1`). */
+    fun onSortOrderSelected(sortOrder: BoardSortOrder) {
+        _uiState.update { it.copy(sortOrder = sortOrder) }
+    }
+
+    /** Imports a `.chalkmate` backup archive selected through SAF `OpenDocument` (`BK2`). */
+    @Suppress("TooGenericExceptionCaught")
+    fun onBackupUriPicked(uri: String) {
+        val importer = importBoardBackup ?: return
+        if (_uiState.value.isImportingBackup) return
+        _uiState.update { it.copy(isImportingBackup = true, importFeedback = null, lastActionFailed = false) }
+        viewModelScope.launch {
+            try {
+                val result = withContext(ioDispatcher) { importer(uri) }
+                result
+                    .onSuccess { imported ->
+                        _uiState.update {
+                            it.copy(
+                                isImportingBackup = false,
+                                importFeedback = HomeImportFeedback.Succeeded(imported.title),
+                            )
+                        }
+                    }
+                    .onFailure { error ->
+                        if (error is CancellationException) {
+                            _uiState.update { it.copy(isImportingBackup = false) }
+                            throw error
+                        }
+                        _uiState.update {
+                            it.copy(isImportingBackup = false, importFeedback = HomeImportFeedback.Failed)
+                        }
+                    }
+            } catch (e: CancellationException) {
+                _uiState.update { it.copy(isImportingBackup = false) }
+                throw e
+            } catch (_: Exception) {
+                _uiState.update {
+                    it.copy(isImportingBackup = false, importFeedback = HomeImportFeedback.Failed)
+                }
+            }
+        }
+    }
+
+    /** Clears the transient backup import feedback snackbar. */
+    fun onImportFeedbackDismissed() {
+        _uiState.update { it.copy(importFeedback = null) }
     }
 
     private fun BoardSummary.toHomeBoardItem(now: kotlin.time.Instant): HomeBoardItem {

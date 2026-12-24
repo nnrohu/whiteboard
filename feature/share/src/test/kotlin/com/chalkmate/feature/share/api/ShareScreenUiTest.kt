@@ -86,18 +86,7 @@ class ShareScreenUiTest {
         composeTestRule.onNodeWithText(res.getQuantityString(R.plurals.share_page_count, 1, 1)).assertIsDisplayed()
         composeTestRule.onNodeWithText(res.getString(R.string.share_paper_summary)).assertIsDisplayed()
 
-        val states = listOf(
-            readyState(pageCount = 4),
-            readyState(pageCount = 4, isExporting = true),
-            readyState(pageCount = 4, errorKind = ShareErrorKind.EXPORT_FAILED),
-            pngReadyState(),
-            pngReadyState(isLoadingPages = true),
-            pngReadyState(isExporting = true),
-            pngReadyState(errorKind = ShareErrorKind.EXPORT_FAILED),
-            ShareUiState(isLoading = false, boardId = SAMPLE_BOARD_ID, errorKind = ShareErrorKind.CORRUPT_BOARD),
-            ShareUiState(isLoading = false, errorKind = ShareErrorKind.MISSING_BOARD),
-        )
-        states.forEach { current ->
+        shareAccessibilityStates().forEach { current ->
             listOf(false, true).forEach { dark ->
                 state = current
                 darkTheme = dark
@@ -137,11 +126,14 @@ class ShareScreenUiTest {
         val radioRole = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton)
         val pdfSegment = composeTestRule.onNode(hasText(res.getString(R.string.share_format_pdf)) and radioRole)
         val pngSegment = composeTestRule.onNode(hasText(res.getString(R.string.share_format_png)) and radioRole)
+        val backupSegment = composeTestRule.onNode(hasText(res.getString(R.string.share_format_backup)) and radioRole)
         assertMinTarget(pdfSegment.getBoundsInRoot(), width = false, height = true)
         assertMinTarget(pngSegment.getBoundsInRoot(), width = false, height = true)
+        assertMinTarget(backupSegment.getBoundsInRoot(), width = false, height = true)
         pngSegment.assertIsSelected()
         pdfSegment.performClick()
-        assertEquals(listOf(ShareFormat.PDF), selectedFormats)
+        backupSegment.performClick()
+        assertEquals(listOf(ShareFormat.PDF, ShareFormat.BACKUP), selectedFormats)
 
         val prevNode = composeTestRule.onNodeWithContentDescription(res.getString(R.string.share_action_previous_page))
         val nextNode = composeTestRule.onNodeWithContentDescription(res.getString(R.string.share_action_next_page))
@@ -281,6 +273,31 @@ class ShareScreenUiTest {
             boardId = SAMPLE_BOARD_ID,
             boardTitle = "Algebra — Quadratic Equations",
             pageCount = pageCount,
+            isExporting = isExporting,
+            errorKind = errorKind,
+        )
+
+        fun shareAccessibilityStates(): List<ShareUiState> = listOf(
+            readyState(pageCount = 4),
+            readyState(pageCount = 4, isExporting = true),
+            readyState(pageCount = 4, errorKind = ShareErrorKind.EXPORT_FAILED),
+            pngReadyState(),
+            pngReadyState(isLoadingPages = true),
+            pngReadyState(isExporting = true),
+            pngReadyState(errorKind = ShareErrorKind.EXPORT_FAILED),
+            backupReadyState(),
+            backupReadyState(isExporting = true),
+            backupReadyState(errorKind = ShareErrorKind.EXPORT_FAILED),
+            ShareUiState(isLoading = false, boardId = SAMPLE_BOARD_ID, errorKind = ShareErrorKind.CORRUPT_BOARD),
+            ShareUiState(isLoading = false, errorKind = ShareErrorKind.MISSING_BOARD),
+        )
+
+        fun backupReadyState(isExporting: Boolean = false, errorKind: ShareErrorKind? = null) = ShareUiState(
+            isLoading = false,
+            boardId = SAMPLE_BOARD_ID,
+            boardTitle = "Algebra — Quadratic Equations",
+            pageCount = SAMPLE_PAGES.size,
+            format = ShareFormat.BACKUP,
             isExporting = isExporting,
             errorKind = errorKind,
         )

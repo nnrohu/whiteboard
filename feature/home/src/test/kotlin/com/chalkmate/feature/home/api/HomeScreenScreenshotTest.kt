@@ -112,6 +112,38 @@ class HomeScreenScreenshotTest {
     fun `delete dialog multiple pages dark`() =
         capture("home_delete_multi_page_dark", true, HomeScreenTestFixtures.deleteDialogState(pageCount = 3))
 
+    @Config(qualifiers = "w360dp-h800dp-port-xhdpi")
+    @Test
+    fun `search filtered light`() = capture(
+        "home_search_filtered_light",
+        false,
+        HomeScreenTestFixtures.populatedState().copy(searchQuery = "equations"),
+    )
+
+    @Config(qualifiers = "w360dp-h800dp-port-xhdpi")
+    @Test
+    fun `search filtered dark`() = capture(
+        "home_search_filtered_dark",
+        true,
+        HomeScreenTestFixtures.populatedState().copy(searchQuery = "equations"),
+    )
+
+    @Config(qualifiers = "w360dp-h800dp-port-xhdpi")
+    @Test
+    fun `empty search state light`() = capture(
+        "home_empty_search_light",
+        false,
+        HomeScreenTestFixtures.populatedState().copy(searchQuery = "history"),
+    )
+
+    @Config(qualifiers = "w360dp-h800dp-port-xhdpi")
+    @Test
+    fun `empty search state dark`() = capture(
+        "home_empty_search_dark",
+        true,
+        HomeScreenTestFixtures.populatedState().copy(searchQuery = "history"),
+    )
+
     private fun capture(name: String, darkTheme: Boolean, state: HomeUiState) {
         composeTestRule.setContent {
             ChalkmateTheme(darkTheme = darkTheme) {

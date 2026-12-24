@@ -193,10 +193,10 @@ private fun resolveErrorCopy(
 ): ShareErrorCopy = when (errorKind) {
     ShareErrorKind.CORRUPT_BOARD -> ShareErrorCopy(
         titleRes = R.string.share_error_corrupt_title,
-        messageRes = if (format == ShareFormat.PNG) {
-            R.string.share_error_corrupt_message_png
-        } else {
-            R.string.share_error_corrupt_message
+        messageRes = when (format) {
+            ShareFormat.PDF -> R.string.share_error_corrupt_message
+            ShareFormat.PNG -> R.string.share_error_corrupt_message_png
+            ShareFormat.BACKUP -> R.string.share_error_corrupt_message_backup
         },
         isRetryable = false,
     )
@@ -216,6 +216,12 @@ private fun resolveErrorCopy(
 
         format == ShareFormat.PNG -> ShareErrorCopy(
             titleRes = R.string.share_error_export_title_png,
+            messageRes = R.string.share_error_export_message,
+            isRetryable = true,
+        )
+
+        format == ShareFormat.BACKUP -> ShareErrorCopy(
+            titleRes = R.string.share_error_export_title_backup,
             messageRes = R.string.share_error_export_message,
             isRetryable = true,
         )

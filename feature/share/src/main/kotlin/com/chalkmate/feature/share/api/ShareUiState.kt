@@ -1,13 +1,14 @@
 package com.chalkmate.feature.share.api
 
 import androidx.compose.runtime.Immutable
+import com.chalkmate.core.domain.api.ExportedBackup
 import com.chalkmate.core.domain.api.ExportedImage
 import com.chalkmate.core.domain.api.ExportedPdf
 import com.chalkmate.core.model.BoardId
 import com.chalkmate.core.model.PageBackground
 import com.chalkmate.core.model.PageId
 
-/** Export output formats selectable on [ShareScreen] (`S6-09`, `PNG2`). */
+/** Export output formats selectable on [ShareScreen] (`S6-09`, `PNG2`, `S8-09`, `BK1`). */
 @Immutable
 enum class ShareFormat {
     /** Multi-page A4 landscape Notes PDF (default). */
@@ -15,6 +16,9 @@ enum class ShareFormat {
 
     /** Single `1600 x 900` light-paper PNG image. */
     PNG,
+
+    /** Full offline `.chalkmate` ZIP backup archive containing history and image assets. */
+    BACKUP,
 }
 
 /** Lightweight page metadata rendered in the PNG page picker (`S6-09`, `PNG2`). */
@@ -49,6 +53,7 @@ data class ShareUiState(
     val errorKind: ShareErrorKind? = null,
     val pendingShare: ExportedPdf? = null,
     val pendingShareImage: ExportedImage? = null,
+    val pendingShareBackup: ExportedBackup? = null,
 ) {
     /** Currently selected page option when [pages] contains [selectedPageId]. */
     val selectedPage: SharePageOption?
@@ -77,5 +82,5 @@ data class ShareUiState(
             pageCount > 0 &&
             errorKind != ShareErrorKind.CORRUPT_BOARD &&
             errorKind != ShareErrorKind.MISSING_BOARD &&
-            (format == ShareFormat.PDF || (!isLoadingPages && selectedPage != null))
+            (format != ShareFormat.PNG || (!isLoadingPages && selectedPage != null))
 }
