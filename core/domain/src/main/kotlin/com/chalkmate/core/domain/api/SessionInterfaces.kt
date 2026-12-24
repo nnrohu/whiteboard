@@ -62,6 +62,8 @@ data class SessionSettings(
     val penWidthPreset: PenWidthPreset = PenWidthPreset.MEDIUM,
     /** Selected highlighter width preset (`PP3`). */
     val highlighterWidthPreset: HighlighterWidthPreset = HighlighterWidthPreset.MEDIUM,
+    /** User-assigned lesson tags keyed by board ID (`HT2`, Sprint 11). */
+    val boardTags: Map<BoardId, Set<String>> = emptyMap(),
 ) {
     init {
         require(lastInkingTool != DrawingTool.ERASER) {
@@ -128,15 +130,17 @@ data class SessionSettings(
      */
     fun withoutBoard(boardId: BoardId): SessionSettings {
         val remainingPages = lastPageByBoard - boardId
+        val remainingTags = boardTags - boardId
         return if (lastBoardId == boardId) {
             copy(
                 lastBoardId = null,
                 lastPageId = null,
                 lastPageByBoard = remainingPages,
                 startOnHome = true,
+                boardTags = remainingTags,
             )
         } else {
-            copy(lastPageByBoard = remainingPages)
+            copy(lastPageByBoard = remainingPages, boardTags = remainingTags)
         }
     }
 
@@ -176,3 +180,16 @@ fun SessionSettings.withPenWidthPreset(preset: PenWidthPreset): SessionSettings 
 /** Updates the persisted [HighlighterWidthPreset] without altering existing strokes (`PP3`). */
 fun SessionSettings.withHighlighterWidthPreset(preset: HighlighterWidthPreset): SessionSettings =
     copy(highlighterWidthPreset = preset)
+
+/** Returns persisted display tags for [boardId] (`HT2`). */
+fun SessionSettings.tagsFor(boardId: BoardId): Set<String> = boardTags[boardId].orEmpty()
+
+/** Replaces tags for [boardId], removing the map entry when [tags] is empty (`HT2`). */
+fun SessionSettings.withBoardTags(boardId: BoardId, tags: Set<String>): SessionSettings =
+    copy(boardTags = if (tags.isEmpty()) boardTags - boardId else boardTags + (boardId to tags))
+
+/** Copies tags from [sourceBoardId] to [targetBoardId] when the source has any tags (`HT2`). */
+fun SessionSettings.withCopiedTags(sourceBoardId: BoardId, targetBoardId: BoardId): SessionSettings {
+    val source = boardTags[sourceBoardId]
+    return if (source.isNullOrEmpty()) this else copy(boardTags = boardTags + (targetBoardId to source.toSet()))
+}
