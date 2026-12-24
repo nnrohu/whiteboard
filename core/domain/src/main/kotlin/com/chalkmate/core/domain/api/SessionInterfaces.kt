@@ -2,8 +2,10 @@ package com.chalkmate.core.domain.api
 
 import com.chalkmate.core.model.BoardId
 import com.chalkmate.core.model.ColorToken
+import com.chalkmate.core.model.HighlighterWidthPreset
 import com.chalkmate.core.model.PageBackground
 import com.chalkmate.core.model.PageId
+import com.chalkmate.core.model.PenWidthPreset
 import com.chalkmate.core.model.UserId
 import kotlinx.coroutines.flow.Flow
 
@@ -56,6 +58,10 @@ data class SessionSettings(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     /** Default paper background applied when creating a new page or board (`Q3`). */
     val defaultPageBackground: PageBackground = PageBackground.PLAIN,
+    /** Selected pen width preset (`PP3`). */
+    val penWidthPreset: PenWidthPreset = PenWidthPreset.MEDIUM,
+    /** Selected highlighter width preset (`PP3`). */
+    val highlighterWidthPreset: HighlighterWidthPreset = HighlighterWidthPreset.MEDIUM,
 ) {
     init {
         require(lastInkingTool != DrawingTool.ERASER) {
@@ -163,3 +169,10 @@ interface SessionSettingsRepository {
     /** Atomically transforms and persists [SessionSettings]. */
     suspend fun updateSettings(transform: (SessionSettings) -> SessionSettings)
 }
+
+/** Updates the persisted [PenWidthPreset] without altering existing strokes (`PP3`). */
+fun SessionSettings.withPenWidthPreset(preset: PenWidthPreset): SessionSettings = copy(penWidthPreset = preset)
+
+/** Updates the persisted [HighlighterWidthPreset] without altering existing strokes (`PP3`). */
+fun SessionSettings.withHighlighterWidthPreset(preset: HighlighterWidthPreset): SessionSettings =
+    copy(highlighterWidthPreset = preset)
