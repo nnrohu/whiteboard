@@ -301,6 +301,7 @@ private fun resolveChalkmateNavEntry(
 
 private val BACKUP_OPEN_DOCUMENT_MIME_TYPES: Array<String> =
     arrayOf(MIME_TYPE_CHALKMATE_BACKUP, "application/octet-stream")
+private val PDF_OPEN_DOCUMENT_MIME_TYPES: Array<String> = arrayOf("application/pdf")
 
 @Suppress("LongParameterList")
 private fun homeNavEntry(
@@ -359,6 +360,13 @@ private fun boardNavEntry(
             }
         }
     }
+    val openPdfLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { pickedUri ->
+        if (pickedUri != null) {
+            boardViewModel.onPdfPicked(pickedUri.toString())
+        }
+    }
     BoardRoute(
         viewModel = boardViewModel,
         onAllBoardsClick = onAllBoardsClick,
@@ -374,6 +382,7 @@ private fun boardNavEntry(
         onInsertImageClick = {
             photoPickerLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
         },
+        onImportPdfClick = { openPdfLauncher.launch(PDF_OPEN_DOCUMENT_MIME_TYPES) },
     ) { slotState ->
         BoardInkPageSlot(
             slotState = slotState,
