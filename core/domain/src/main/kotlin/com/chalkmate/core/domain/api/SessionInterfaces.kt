@@ -64,6 +64,8 @@ data class SessionSettings(
     val highlighterWidthPreset: HighlighterWidthPreset = HighlighterWidthPreset.MEDIUM,
     /** User-assigned lesson tags keyed by board ID (`HT2`, Sprint 11). */
     val boardTags: Map<BoardId, Set<String>> = emptyMap(),
+    /** Selected on-device handwriting recognition language (`HR1`, Sprint 12). */
+    val handwritingLanguage: HandwritingLanguage = HandwritingLanguage.ENGLISH,
 ) {
     init {
         require(lastInkingTool != DrawingTool.ERASER) {
@@ -193,3 +195,7 @@ fun SessionSettings.withCopiedTags(sourceBoardId: BoardId, targetBoardId: BoardI
     val source = boardTags[sourceBoardId]
     return if (source.isNullOrEmpty()) this else copy(boardTags = boardTags + (targetBoardId to source.toSet()))
 }
+
+/** Updates the preferred on-device [HandwritingLanguage] (`HR1`). */
+fun SessionSettings.withHandwritingLanguage(language: HandwritingLanguage): SessionSettings =
+    copy(handwritingLanguage = language)
