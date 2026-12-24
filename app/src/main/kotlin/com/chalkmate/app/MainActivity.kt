@@ -47,6 +47,9 @@ class MainActivity : ComponentActivity() {
     internal lateinit var imageProvider: AppInkImageProvider
 
     @Inject
+    internal lateinit var thumbnailProvider: AppBoardThumbnailProvider
+
+    @Inject
     internal lateinit var dispatchers: DispatcherProvider
 
     override val fullyDrawnReporter: FullyDrawnReporter by lazy {
@@ -89,6 +92,9 @@ class MainActivity : ComponentActivity() {
         super.onTrimMemory(level)
         if (::imageProvider.isInitialized) {
             imageProvider.clear()
+        }
+        if (::thumbnailProvider.isInitialized) {
+            thumbnailProvider.clear()
         }
     }
 }

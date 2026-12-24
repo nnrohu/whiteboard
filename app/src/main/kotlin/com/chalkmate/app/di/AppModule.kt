@@ -1,6 +1,7 @@
 package com.chalkmate.app.di
 
 import android.content.Context
+import com.chalkmate.app.AppBoardThumbnailProvider
 import com.chalkmate.app.AppInkImageProvider
 import com.chalkmate.app.pdf.AppBoardBackupExporter
 import com.chalkmate.app.pdf.AppBoardBackupImporter
@@ -14,6 +15,7 @@ import com.chalkmate.core.domain.api.BoardImageExporter
 import com.chalkmate.core.domain.api.BoardPdfExporter
 import com.chalkmate.core.domain.api.BoardReader
 import com.chalkmate.core.domain.api.BoardSummaryReader
+import com.chalkmate.core.domain.api.BoardThumbnailProvider
 import com.chalkmate.core.domain.api.BoardTitleFormatter
 import com.chalkmate.core.domain.api.CreateBoardUseCase
 import com.chalkmate.core.domain.api.DispatcherProvider
@@ -53,6 +55,7 @@ import java.time.Instant as JavaInstant
  * App-level singleton bindings (`S1-19`, `S3-12`) shared across `core:data` and `feature:*`
  * modules, overriding module-local `@BindsOptionalOf` fallbacks.
  */
+@Suppress("TooManyFunctions") // Root Hilt singleton graph wiring core and app ports.
 @Module
 @InstallIn(SingletonComponent::class)
 internal object AppModule {
@@ -107,6 +110,20 @@ internal object AppModule {
         assetStore = localImageAssetStore,
         dispatchers = dispatcherProvider,
     )
+
+    @Provides
+    @Singleton
+    fun provideAppBoardThumbnailProvider(
+        @ApplicationContext context: Context,
+        dispatcherProvider: DispatcherProvider,
+    ): AppBoardThumbnailProvider = AppBoardThumbnailProvider(
+        cacheDir = context.cacheDir,
+        dispatchers = dispatcherProvider,
+    )
+
+    @Provides
+    @Singleton
+    fun provideBoardThumbnailProvider(provider: AppBoardThumbnailProvider): BoardThumbnailProvider = provider
 
     @Provides
     @Singleton
