@@ -52,10 +52,12 @@ import com.chalkmate.core.designsystem.ChalkmateIcons
 import com.chalkmate.core.designsystem.ChalkmateTheme
 import com.chalkmate.feature.present.R
 import com.chalkmate.feature.present.api.PresentErrorKind
+import com.chalkmate.feature.present.api.PresentTimerMode
 import com.chalkmate.feature.present.api.PresentUiState
 
 private const val DISABLED_ICON_ALPHA: Float = 0.38f
 
+@Suppress("LongParameterList")
 @Composable
 internal fun PresentFloatingHud(
     uiState: PresentUiState,
@@ -65,6 +67,11 @@ internal fun PresentFloatingHud(
     onToggleLaser: () -> Unit,
     onExitClick: () -> Unit,
     modifier: Modifier = Modifier,
+    onToggleTimerPanel: () -> Unit = {},
+    onHideTimerPanel: () -> Unit = {},
+    onSelectTimerMode: (PresentTimerMode) -> Unit = {},
+    onToggleTimerRunning: () -> Unit = {},
+    onResetTimer: () -> Unit = {},
 ) {
     val visible = !uiState.isLoading && uiState.errorKind == null && uiState.isChromeVisible
     AnimatedVisibility(
@@ -75,17 +82,33 @@ internal fun PresentFloatingHud(
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
             .padding(ChalkmateDimensions.AnnouncementMargin),
     ) {
-        PresentHudPill(
-            uiState = uiState,
-            onPreviousPage = onPreviousPage,
-            onNextPage = onNextPage,
-            onOpenPageList = onOpenPageList,
-            onToggleLaser = onToggleLaser,
-            onExitClick = onExitClick,
-        )
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(ChalkmateDimensions.BarPadding),
+        ) {
+            if (uiState.timer.isPanelOpen) {
+                PresentTimerPanel(
+                    timer = uiState.timer,
+                    onSelectMode = onSelectTimerMode,
+                    onToggleRunning = onToggleTimerRunning,
+                    onReset = onResetTimer,
+                    onHide = onHideTimerPanel,
+                )
+            }
+            PresentHudPill(
+                uiState = uiState,
+                onPreviousPage = onPreviousPage,
+                onNextPage = onNextPage,
+                onOpenPageList = onOpenPageList,
+                onToggleLaser = onToggleLaser,
+                onToggleTimerPanel = onToggleTimerPanel,
+                onExitClick = onExitClick,
+            )
+        }
     }
 }
 
+@Suppress("LongParameterList")
 @Composable
 private fun PresentHudPill(
     uiState: PresentUiState,
@@ -93,6 +116,7 @@ private fun PresentHudPill(
     onNextPage: () -> Unit,
     onOpenPageList: () -> Unit,
     onToggleLaser: () -> Unit,
+    onToggleTimerPanel: () -> Unit,
     onExitClick: () -> Unit,
 ) {
     val colors = ChalkmateTheme.colors
@@ -107,7 +131,10 @@ private fun PresentHudPill(
         Row(
             modifier = Modifier
                 .horizontalScroll(rememberScrollState())
-                .padding(ChalkmateDimensions.PresentHudPadding),
+                .padding(
+                    horizontal = ChalkmateDimensions.BarItemSpacing,
+                    vertical = ChalkmateDimensions.PresentHudPadding,
+                ),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(itemSpacing),
         ) {
@@ -131,6 +158,10 @@ private fun PresentHudPill(
             LaserToggleButton(
                 checked = uiState.isLaserEnabled,
                 onToggle = onToggleLaser,
+            )
+            PresentTimerHudButton(
+                timer = uiState.timer,
+                onClick = onToggleTimerPanel,
             )
             HudIconButton(
                 icon = ChalkmateIcons.Close,

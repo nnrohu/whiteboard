@@ -16,18 +16,21 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.IOException
 import javax.inject.Inject
 
 private const val SAVED_ACTIVE_PAGE_ID_KEY: String = "present_active_page_id"
+private const val TIMER_TICK_MS: Long = 1_000L
 
 /**
  * Read-only state holder for offline Present mode (`S6-08`, `PR1`–`PR3`, Q3, Q4).
@@ -59,6 +62,7 @@ class PresentViewModel(
     private val _uiState = MutableStateFlow(PresentUiState())
     private var loadJob: Job? = null
     private var revisionJob: Job? = null
+    private var timerJob: Job? = null
 
     /** Observable state for [PresentScreen]. */
     val uiState: StateFlow<PresentUiState> = _uiState.asStateFlow()
@@ -138,6 +142,117 @@ class PresentViewModel(
         loadBoard()
     }
 
+    /** Toggles the ephemeral lesson timer panel without stopping a running timer (`PT1`). */
+    fun onToggleTimerPanel() {
+        _uiState.update { state ->
+            if (state.isLoading || state.errorKind != null) {
+                state
+            } else {
+                state.copy(timer = state.timer.copy(isPanelOpen = !state.timer.isPanelOpen))
+            }
+        }
+    }
+
+    /** Collapses the timer panel back to the HUD chip while keeping the timer ticking (`PT1`). */
+    fun onHideTimerPanel() {
+        _uiState.update { state -> state.copy(timer = state.timer.copy(isPanelOpen = false)) }
+    }
+
+    /** Switches between stopwatch and countdown presets, stopping and resetting the timer (`PT1`). */
+    fun onSelectTimerMode(mode: PresentTimerMode) {
+        val state = _uiState.value
+        if (state.isLoading || state.errorKind != null) return
+        stopTimerJob()
+        _uiState.update {
+            it.copy(
+                timer = PresentTimerState(
+                    mode = mode,
+                    isPanelOpen = it.timer.isPanelOpen,
+                    elapsedSeconds = 0,
+                    remainingSeconds = mode.durationSeconds,
+                    isRunning = false,
+                    isExpired = false,
+                ),
+            )
+        }
+    }
+
+    /** Starts or pauses the ephemeral lesson timer (`PT1`). Restarting after expiry resets the preset. */
+    fun onToggleTimerRunning() {
+        val state = _uiState.value
+        if (state.isLoading || state.errorKind != null) return
+        if (state.timer.isRunning) {
+            stopTimerJob()
+            _uiState.update { it.copy(timer = it.timer.copy(isRunning = false)) }
+        } else {
+            val resetExpired = state.timer.isExpired && state.timer.mode != PresentTimerMode.STOPWATCH
+            _uiState.update { current ->
+                current.copy(
+                    timer = current.timer.copy(
+                        remainingSeconds = if (resetExpired) {
+                            current.timer.mode.durationSeconds
+                        } else {
+                            current.timer.remainingSeconds
+                        },
+                        isRunning = true,
+                        isExpired = false,
+                    ),
+                )
+            }
+            startTimerJob()
+        }
+    }
+
+    /** Stops and resets the lesson timer to its current mode's starting value (`PT1`). */
+    fun onResetTimer() {
+        val state = _uiState.value
+        if (state.isLoading || state.errorKind != null) return
+        stopTimerJob()
+        _uiState.update { current ->
+            current.copy(
+                timer = PresentTimerState(
+                    mode = current.timer.mode,
+                    isPanelOpen = current.timer.isPanelOpen,
+                    elapsedSeconds = 0,
+                    remainingSeconds = current.timer.mode.durationSeconds,
+                    isRunning = false,
+                    isExpired = false,
+                ),
+            )
+        }
+    }
+
+    private fun startTimerJob() {
+        stopTimerJob()
+        timerJob = viewModelScope.launch {
+            while (isActive) {
+                delay(TIMER_TICK_MS)
+                val keepTicking = advanceTimerByOneSecond()
+                if (!keepTicking) break
+            }
+        }
+    }
+
+    private fun stopTimerJob() {
+        timerJob?.cancel()
+        timerJob = null
+    }
+
+    private fun advanceTimerByOneSecond(): Boolean {
+        var shouldContinue = false
+        _uiState.update { state ->
+            val current = state.timer
+            if (!current.isRunning || state.errorKind != null || state.isLoading) {
+                state
+            } else {
+                val next = tickTimerState(current)
+                shouldContinue = next.isRunning
+                state.copy(timer = next)
+            }
+        }
+        return shouldContinue
+    }
+
     private fun selectPageIndex(index: Int, closePageList: Boolean = false) {
         val state = _uiState.value
         val boardId = state.boardId ?: return
@@ -186,6 +301,7 @@ class PresentViewModel(
     private fun applyBoardSnapshot(boardId: BoardId, board: Board?) {
         if (board == null || board.pages.isEmpty()) {
             revisionJob?.cancel()
+            stopTimerJob()
             _uiState.value = PresentUiState(
                 isLoading = false,
                 boardId = boardId,
@@ -244,6 +360,7 @@ class PresentViewModel(
 
     private fun handleLoadError(boardId: BoardId, error: Throwable) {
         revisionJob?.cancel()
+        stopTimerJob()
         if (error is CancellationException) throw error
         val kind = when (error) {
             is CorruptOpLogException -> PresentErrorKind.CORRUPT_BOARD
@@ -254,3 +371,15 @@ class PresentViewModel(
         _uiState.value = PresentUiState(isLoading = false, boardId = boardId, errorKind = kind)
     }
 }
+
+private fun tickTimerState(current: PresentTimerState): PresentTimerState =
+    if (current.mode == PresentTimerMode.STOPWATCH) {
+        current.copy(elapsedSeconds = current.elapsedSeconds + 1)
+    } else {
+        val nextRemaining = (current.remainingSeconds - 1).coerceAtLeast(0)
+        if (nextRemaining == 0) {
+            current.copy(remainingSeconds = 0, isRunning = false, isExpired = true)
+        } else {
+            current.copy(remainingSeconds = nextRemaining)
+        }
+    }

@@ -3,7 +3,7 @@
 **Owner:** A5 Feature builder · **Layer:** UI
 
 ## Purpose
-Offline full-screen Present mode (`S6-08`, `PR1`–`PR4`, `X1`, Q3, Q4, Q8): keeps the screen awake (`FLAG_KEEP_SCREEN_ON`, restored on dispose), toggles system bars via `WindowInsetsControllerCompat` with transient swipe reveal, renders the active page inside a read-only 16:9 canvas slot supplied by `app`, shows a floating bottom pill HUD (`Previous page`, `"Page n of m"` read-only page-jump sheet, `Next page`, `Laser pointer` toggle, `Exit`), supports hardware arrow keys (`Left`/`Right`) and `Escape`, and displays clear error cards for missing, corrupt, or failed board loads without ever writing ops.
+Offline full-screen Present mode (`S6-08`, `S10-05`, `PR1`–`PR4`, `PT1`, `X1`, Q3, Q4, Q8): keeps the screen awake (`FLAG_KEEP_SCREEN_ON`, restored on dispose), toggles system bars via `WindowInsetsControllerCompat` with transient swipe reveal, renders the active page inside a read-only 16:9 canvas slot supplied by `app`, shows a floating bottom pill HUD (`Previous page`, `"Page n of m"` read-only page-jump sheet, `Next page`, `Laser pointer` toggle, ephemeral `Lesson timer` chip with `Stopwatch` and `5m`/`10m`/`15m`/`30m` countdowns, `Start`/`Pause`/`Reset`/`Hide`, and polite `"Time's up"` indicator, `Exit`), supports hardware arrow keys (`Left`/`Right`) and `Escape`, and displays clear error cards for missing, corrupt, or failed board loads without ever writing ops.
 
 ## Public API
 Types other modules may use live in `com.chalkmate.feature.present.api`. Everything else is `internal`.
@@ -15,7 +15,7 @@ Types other modules may use live in `com.chalkmate.feature.present.api`. Everyth
 | `PresentPageSlotState` | Read-only snapshot passed to the `app`-supplied canvas surface slot (`boardId`, `page`, `pageRevision`, `laserEnabled`, `onCanvasTap`) |
 | `PresentRoute` | Stateful entry binding `PresentViewModel` into `PresentScreen` with keep-screen-on and system-bar visibility effects |
 | `PresentScreen` | Stateless full-screen Compose UI with floating bottom pill HUD, keyboard shortcuts, read-only page list sheet, and loading/error cards |
-| `PresentUiState`, `PresentErrorKind` | Immutable UI state (with `activePage`, `pageNumber`, `pageCount`, `canGoPrevious`, `canGoNext`) and error classification (`CORRUPT_BOARD`, `MISSING_BOARD`, `LOAD_FAILED`) |
+| `PresentUiState`, `PresentErrorKind`, `PresentTimerMode`, `PresentTimerState` | Immutable UI state (with `activePage`, `pageNumber`, `pageCount`, `canGoPrevious`, `canGoNext`, `timer`), error classification (`CORRUPT_BOARD`, `MISSING_BOARD`, `LOAD_FAILED`), and ephemeral lesson timer state (`STOPWATCH`, `MIN_5`, `MIN_10`, `MIN_15`, `MIN_30`) |
 | `PresentViewModel` | Read-only Hilt-injected `ViewModel` observing `BoardReader` (and optional `PageRevisionReader`) with zero `OpLogWriter` dependency |
 
 ## Allowed dependencies
