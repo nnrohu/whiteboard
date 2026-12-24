@@ -47,4 +47,8 @@ object ChalkmateDimensions {
     val ResizeHandleStrokeWidth: Dp = 2.dp
     val ResizeHandleTouchTarget: Dp = 48.dp
     val ImagePlaceholderBorderWidth: Dp = 1.5.dp
+
+    val ThumbnailWidth: Dp = 96.dp
+    val ThumbnailHeight: Dp = 54.dp
+    val ThumbnailCornerRadius: Dp = 8.dp
 }

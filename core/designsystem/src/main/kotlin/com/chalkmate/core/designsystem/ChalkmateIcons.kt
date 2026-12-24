@@ -489,6 +489,17 @@ object ChalkmateIcons {
         )
     }
 
+    val Templates: ImageVector by lazy {
+        strokedIcon(
+            name = "ChalkmateTemplates",
+            paths = listOf(
+                "M4,4H20V20H4Z",
+                "M4,10H20",
+                "M10,10V20",
+            ),
+        )
+    }
+
     private fun filledIcon(name: String, pathData: String): ImageVector = ImageVector.Builder(
         name = name,
         defaultWidth = ChalkmateDimensions.IconSize,
