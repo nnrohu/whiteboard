@@ -45,6 +45,7 @@ internal fun LassoSelectionBar(
     showZOrder: Boolean = false,
     onBringToFront: () -> Unit = {},
     onSendToBack: () -> Unit = {},
+    onCopy: () -> Unit = {},
 ) {
     Surface(
         modifier = modifier,
@@ -56,7 +57,7 @@ internal fun LassoSelectionBar(
     ) {
         LassoSelectionRow(
             selectedCount, enabled, showEdit, onEdit, showZOrder, onBringToFront, onSendToBack,
-            onDuplicate, onDelete, onClear,
+            onCopy, onDuplicate, onDelete, onClear,
         )
     }
 }
@@ -71,6 +72,7 @@ private fun LassoSelectionRow(
     showZOrder: Boolean,
     onBringToFront: () -> Unit,
     onSendToBack: () -> Unit,
+    onCopy: () -> Unit,
     onDuplicate: () -> Unit,
     onDelete: () -> Unit,
     onClear: () -> Unit,
@@ -111,12 +113,11 @@ private fun LassoSelectionRow(
                 onSendToBack = onSendToBack,
             )
         }
-        LassoActionButton(
-            icon = ChalkmateIcons.Duplicate,
-            contentDescription = stringResource(R.string.board_lasso_duplicate),
+        LassoCopyAndDuplicateButtons(
             enabled = enabled,
             tint = if (enabled) onSurface else disabledTint,
-            onClick = onDuplicate,
+            onCopy = onCopy,
+            onDuplicate = onDuplicate,
         )
         LassoActionButton(
             icon = ChalkmateIcons.DeletePage,
@@ -133,6 +134,24 @@ private fun LassoSelectionRow(
             onClick = onClear,
         )
     }
+}
+
+@Composable
+private fun LassoCopyAndDuplicateButtons(enabled: Boolean, tint: Color, onCopy: () -> Unit, onDuplicate: () -> Unit) {
+    LassoActionButton(
+        icon = ChalkmateIcons.Copy,
+        contentDescription = stringResource(R.string.board_lasso_copy),
+        enabled = enabled,
+        tint = tint,
+        onClick = onCopy,
+    )
+    LassoActionButton(
+        icon = ChalkmateIcons.Duplicate,
+        contentDescription = stringResource(R.string.board_lasso_duplicate),
+        enabled = enabled,
+        tint = tint,
+        onClick = onDuplicate,
+    )
 }
 
 @Composable

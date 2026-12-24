@@ -17,6 +17,26 @@ import com.chalkmate.core.model.PenWidthPreset
 import com.chalkmate.core.model.ShapeKind
 import com.chalkmate.core.model.Viewport
 
+/** Polite announcement state for PDF import (`PI1`). */
+@Immutable
+sealed interface PdfImportFeedback {
+    /** Completed import of [importedCount] pages out of [totalSourcePages]. */
+    data class Imported(val importedCount: Int, val totalSourcePages: Int, val truncated: Boolean) : PdfImportFeedback
+
+    /** Failed to read, decode, or save the selected PDF. */
+    data object Failed : PdfImportFeedback
+}
+
+/** Polite announcement state for copy/paste across pages (`CP1`). */
+@Immutable
+sealed interface ClipboardFeedback {
+    /** Copied [count] elements into the session clipboard. */
+    data class Copied(val count: Int) : ClipboardFeedback
+
+    /** Pasted [count] elements onto the active page. */
+    data class Pasted(val count: Int) : ClipboardFeedback
+}
+
 /**
  * Immutable UI state exposed by [BoardViewModel] for the board screen (`S1-17`, `S2-11`, `S3-10`).
  */
@@ -56,6 +76,10 @@ data class BoardUiState(
     val hasPendingImageInsert: Boolean = false,
     val penWidthPreset: PenWidthPreset = PenWidthPreset.MEDIUM,
     val highlighterWidthPreset: HighlighterWidthPreset = HighlighterWidthPreset.MEDIUM,
+    val isImportingPdf: Boolean = false,
+    val hasClipboardItems: Boolean = false,
+    val pdfImportFeedback: PdfImportFeedback? = null,
+    val clipboardFeedback: ClipboardFeedback? = null,
 ) {
     init {
         require(lastInkingTool != DrawingTool.ERASER) {
@@ -127,6 +151,14 @@ data class BoardUiState(
     /** Whether z-order buttons (`Bring to front` / `Send to back`) should show on the lasso bar (`ZO2`). */
     val canReorderSelectedElements: Boolean
         get() = isReady && !isCorrupt && !isWritingGroup && selectedElementIds.isNotEmpty() && itemCount >= 2
+
+    /** Whether importing a PDF from the Pages sheet is enabled (`PI1`). */
+    val canImportPdf: Boolean
+        get() = isReady && !isCorrupt && !isWritingGroup && !isImportingPdf
+
+    /** Whether pasting copied items onto the active page is enabled (`CP1`). */
+    val canPaste: Boolean
+        get() = hasClipboardItems && isReady && !isCorrupt && !isWritingGroup && currentPage != null
 
     /** Active page id, falling back to [pendingPageId] while the op log is still loading (`F5`). */
     val activePageId: PageId?

@@ -22,10 +22,12 @@
     <string name="board_action_settings">Settings</string>
     <string name="board_action_undo">Undo</string>
     <string name="board_action_redo">Redo</string>
+    <string name="board_action_paste">Paste copied items</string>
 
     <string name="board_lasso_edit">Edit selection</string>
     <string name="board_lasso_bring_to_front">Bring to front</string>
     <string name="board_lasso_send_to_back">Send to back</string>
+    <string name="board_lasso_copy">Copy selection</string>
     <string name="board_lasso_duplicate">Duplicate selection</string>
     <string name="board_lasso_delete">Delete selection</string>
     <string name="board_lasso_clear">Clear selection</string>
@@ -58,8 +60,24 @@
         <item quantity="other">%1$d items</item>
     </plurals>
     <string name="board_page_edit_title_description">Edit title for page %1$d</string>
+    <string name="board_page_import_pdf">Import PDF</string>
     <string name="board_page_duplicate_description">Duplicate page %1$d</string>
     <string name="board_page_clear_description">Clear page %1$d</string>
+    <string name="board_pdf_importing_announcement">Importing PDF…</string>
+    <string name="board_pdf_import_truncated_announcement" tools:ignore="PluralsCandidate">Imported first %1$d of %2$d pages</string>
+    <plurals name="board_pdf_import_success_announcement">
+        <item quantity="one">Imported %1$d PDF page</item>
+        <item quantity="other">Imported %1$d PDF pages</item>
+    </plurals>
+    <string name="board_pdf_import_failed_announcement">Couldn\'t import PDF</string>
+    <plurals name="board_clipboard_copied_announcement">
+        <item quantity="one">Copied %1$d item</item>
+        <item quantity="other">Copied %1$d items</item>
+    </plurals>
+    <plurals name="board_clipboard_pasted_announcement">
+        <item quantity="one">Pasted %1$d item</item>
+        <item quantity="other">Pasted %1$d items</item>
+    </plurals>
     <string name="board_clear_page_dialog_title" tools:ignore="PluralsCandidate">Clear all %1$d items on page %2$d?</string>
     <string name="board_clear_page_dialog_message">You can undo this action in one step.</string>
     <string name="board_clear_page_action_confirm">Clear</string>

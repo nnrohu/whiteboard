@@ -14,7 +14,9 @@ import com.chalkmate.core.domain.api.DispatcherProvider
 import com.chalkmate.core.domain.api.DrawingTool
 import com.chalkmate.core.domain.api.DuplicateElementsUseCase
 import com.chalkmate.core.domain.api.DuplicatePageUseCase
+import com.chalkmate.core.domain.api.ElementClipboard
 import com.chalkmate.core.domain.api.EraseStrokesUseCase
+import com.chalkmate.core.domain.api.ImportPdfPagesUseCase
 import com.chalkmate.core.domain.api.InsertImageUseCase
 import com.chalkmate.core.domain.api.InvalidCanvasOpException
 import com.chalkmate.core.domain.api.MoveElementsUseCase
@@ -24,6 +26,7 @@ import com.chalkmate.core.domain.api.PageDeleter
 import com.chalkmate.core.domain.api.PageOpReader
 import com.chalkmate.core.domain.api.PageRevision
 import com.chalkmate.core.domain.api.PageRevisionReader
+import com.chalkmate.core.domain.api.PasteElementsUseCase
 import com.chalkmate.core.domain.api.RedoUseCase
 import com.chalkmate.core.domain.api.ReorderElementsUseCase
 import com.chalkmate.core.domain.api.ReorderPagesUseCase
@@ -53,6 +56,7 @@ import com.chalkmate.core.model.ShapeKind
 import com.chalkmate.core.model.TextFont
 import com.chalkmate.core.model.UndoRedoHistory
 import com.chalkmate.core.model.Viewport
+import com.chalkmate.feature.board.internal.BoardClassroomV2Controller
 import com.chalkmate.feature.board.internal.BoardElementsController
 import com.chalkmate.feature.board.internal.BoardLassoController
 import com.chalkmate.feature.board.internal.BoardSavedState
@@ -114,6 +118,9 @@ class BoardViewModel(
     private val duplicatePage: DuplicatePageUseCase? = null,
     private val clearPage: ClearPageUseCase? = null,
     private val reorderElements: ReorderElementsUseCase? = null,
+    private val importPdfPages: ImportPdfPagesUseCase? = null,
+    private val elementClipboard: ElementClipboard? = null,
+    private val pasteElements: PasteElementsUseCase? = null,
 ) : ViewModel(CoroutineScope(SupervisorJob() + dispatchers.main)) {
 
     @Inject
@@ -149,6 +156,9 @@ class BoardViewModel(
         duplicatePage = dependencies.duplicatePage,
         clearPage = dependencies.clearPage,
         reorderElements = dependencies.reorderElements,
+        importPdfPages = dependencies.importPdfPages,
+        elementClipboard = dependencies.elementClipboard,
+        pasteElements = dependencies.pasteElements,
     )
 
     private val computeDispatcher = dispatchers.default
@@ -172,6 +182,7 @@ class BoardViewModel(
     private var showPageJumpAnnouncement: Boolean = false
     private val lasso = BoardLassoController()
     private val elements = BoardElementsController()
+    private val classroomV2 = BoardClassroomV2Controller()
     private var hintBoardId: BoardId? = null
     private var currentSettings: SessionSettings = BoardSavedState.readInitialSettings(savedStateHandle)
 
@@ -193,6 +204,16 @@ class BoardViewModel(
     val uiState: StateFlow<BoardUiState> = _uiState.asStateFlow()
 
     init {
+        elementClipboard?.let { clipboard ->
+            classroomV2.syncClipboardPresence(clipboard.get() != null)
+            viewModelScope.launch {
+                clipboard.snapshotFlow.collect { clip ->
+                    if (classroomV2.syncClipboardPresence(clip != null)) {
+                        publishUiState(historySnapshots.value)
+                    }
+                }
+            }
+        }
         launchSerialized {
             initialize()
         }
@@ -501,6 +522,73 @@ class BoardViewModel(
 
     /** Sends selected elements to the back preserving relative order (`ZO2`). */
     fun onSendSelectionToBack() = reorderSelectedElements(toFront = false)
+
+    /** Copies selected elements into the session [ElementClipboard] (`CP1`). */
+    fun onCopySelection() {
+        val clipboard = elementClipboard
+        val boardId = currentBoardId
+        val pageId = selectedPageId
+        val eligible = clipboard != null && boardId != null && pageId != null &&
+            initialized && !isCorruptFlow.value && lasso.selectedElementIds.isNotEmpty()
+        if (eligible &&
+            classroomV2.copySelection(clipboard, boardId, pageId, lasso.selectedElementIds, historySnapshots.value)
+        ) {
+            publishUiState(historySnapshots.value)
+        }
+    }
+
+    /** Pastes copied elements from [ElementClipboard] onto the active page as one undoable batch (`CP1`). */
+    fun onPasteClipboard() {
+        val useCase = pasteElements ?: return
+        val pageId = selectedPageId ?: return
+        if (!isWritingGroup) {
+            runReadyGroupCommand { boardId, previous ->
+                classroomV2.pasteClipboard(
+                    useCase = useCase,
+                    boardId = boardId,
+                    pageId = pageId,
+                    snapshot = previous,
+                    awaitNext = { awaitNextSnapshot(previous) },
+                    selectPasted = { ids, nextSnap, targetPage ->
+                        lasso.selectCopiesInSnapshot(ids, nextSnap, targetPage)
+                    },
+                )
+            }
+        }
+    }
+
+    /** Imports up to 20 pages from a picked `content://` PDF document URI (`PI1`). */
+    fun onPdfPicked(uri: String) {
+        val useCase = importPdfPages ?: return
+        val afterPageId = selectedPageId
+        runReadyGroupCommand { boardId, previous ->
+            classroomV2.importPdf(
+                useCase = useCase,
+                boardId = boardId,
+                afterPageId = afterPageId,
+                uri = uri,
+                onStateChanged = { publishUiState(historySnapshots.value) },
+                onCorrupt = ::markCorrupt,
+                onImportedPageReady = { firstPageId ->
+                    pendingCreatedPageId = firstPageId
+                    selectPage(boardId, firstPageId)
+                    historySnapshots.first { snap ->
+                        snap != null && snap !== previous && snap.board.pages.any { it.id == firstPageId }
+                    }
+                },
+            )
+        }
+    }
+
+    /** Clears the one-shot PDF import status announcement after accessibility announces it (`PI1`). */
+    fun onPdfImportFeedbackShown() {
+        if (classroomV2.clearPdfImportFeedback()) publishUiState(historySnapshots.value)
+    }
+
+    /** Clears the one-shot clipboard status announcement after accessibility announces it (`CP1`). */
+    fun onClipboardFeedbackShown() {
+        if (classroomV2.clearClipboardFeedback()) publishUiState(historySnapshots.value)
+    }
 
     private fun reorderSelectedElements(toFront: Boolean) {
         val useCase = reorderElements
@@ -948,6 +1036,10 @@ class BoardViewModel(
             editingTextElementId = elements.editingTextElementId,
             editingImageAltElementId = elements.editingImageAltElementId,
             hasPendingImageInsert = elements.hasPendingImageInsert,
+            isImportingPdf = classroomV2.isImportingPdf,
+            hasClipboardItems = classroomV2.hasClipboardItems,
+            pdfImportFeedback = classroomV2.pdfImportFeedback,
+            clipboardFeedback = classroomV2.clipboardFeedback,
         )
     }
 

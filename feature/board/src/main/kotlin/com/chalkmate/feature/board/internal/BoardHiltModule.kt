@@ -11,8 +11,10 @@ import com.chalkmate.core.domain.api.DeletePageUseCase
 import com.chalkmate.core.domain.api.DispatcherProvider
 import com.chalkmate.core.domain.api.DuplicateElementsUseCase
 import com.chalkmate.core.domain.api.DuplicatePageUseCase
+import com.chalkmate.core.domain.api.ElementClipboard
 import com.chalkmate.core.domain.api.EraseStrokesUseCase
 import com.chalkmate.core.domain.api.IdGenerator
+import com.chalkmate.core.domain.api.ImportPdfPagesUseCase
 import com.chalkmate.core.domain.api.InsertImageUseCase
 import com.chalkmate.core.domain.api.LocalImageAssetStore
 import com.chalkmate.core.domain.api.MoveElementsUseCase
@@ -23,6 +25,8 @@ import com.chalkmate.core.domain.api.OpenOrCreateBoardUseCase
 import com.chalkmate.core.domain.api.PageDeleter
 import com.chalkmate.core.domain.api.PageOpReader
 import com.chalkmate.core.domain.api.PageRevisionReader
+import com.chalkmate.core.domain.api.PasteElementsUseCase
+import com.chalkmate.core.domain.api.PdfPageImporter
 import com.chalkmate.core.domain.api.RedoUseCase
 import com.chalkmate.core.domain.api.ReorderElementsUseCase
 import com.chalkmate.core.domain.api.ReorderPagesUseCase
@@ -84,6 +88,9 @@ internal class BoardViewModelDependencies(
     val observeBoardHistory: ObserveBoardHistoryUseCase,
     val sessionSettingsRepository: SessionSettingsRepository,
     val dispatchers: DispatcherProvider,
+    val importPdfPages: ImportPdfPagesUseCase? = null,
+    val elementClipboard: ElementClipboard? = null,
+    val pasteElements: PasteElementsUseCase? = null,
 )
 
 @Module
@@ -101,6 +108,12 @@ internal abstract class BoardHiltModule {
     @BindsOptionalOf
     abstract fun bindOptionalLocalImageAssetStore(): LocalImageAssetStore
 
+    @BindsOptionalOf
+    abstract fun bindOptionalPdfPageImporter(): PdfPageImporter
+
+    @BindsOptionalOf
+    abstract fun bindOptionalElementClipboard(): ElementClipboard
+
     companion object {
         @Suppress("LongParameterList") // Hilt factory method assembling domain use cases from bound interfaces.
         @Provides
@@ -115,6 +128,8 @@ internal abstract class BoardHiltModule {
             optionalIdGenerator: Optional<IdGenerator>,
             optionalPageOpReader: Optional<PageOpReader>,
             optionalLocalImageAssetStore: Optional<LocalImageAssetStore>,
+            optionalPdfPageImporter: Optional<PdfPageImporter>,
+            optionalElementClipboard: Optional<ElementClipboard>,
         ): BoardViewModelDependencies {
             val dispatchers = optionalDispatchers.orElse(DefaultBoardDispatchers)
             val ids = optionalIdGenerator.orElseGet { DefaultBoardIdGenerator }
@@ -122,6 +137,22 @@ internal abstract class BoardHiltModule {
             val insertImage = optionalLocalImageAssetStore.map { store ->
                 InsertImageUseCase(boardReader, opLogWriter, store, teacherIdProvider, ids)
             }.orElse(null)
+            val importPdfPages = if (optionalLocalImageAssetStore.isPresent && optionalPdfPageImporter.isPresent) {
+                ImportPdfPagesUseCase(
+                    boardReader = boardReader,
+                    opLogWriter = opLogWriter,
+                    assetStore = optionalLocalImageAssetStore.get(),
+                    pdfPageImporter = optionalPdfPageImporter.get(),
+                    teacherIdProvider = teacherIdProvider,
+                    idGenerator = ids,
+                )
+            } else {
+                null
+            }
+            val elementClipboard = optionalElementClipboard.orElse(null)
+            val pasteElements = elementClipboard?.let { clipboard ->
+                PasteElementsUseCase(boardReader, opLogWriter, clipboard, teacherIdProvider, ids)
+            }
             return BoardViewModelDependencies(
                 openOrCreateBoard = OpenOrCreateBoardUseCase(boardReader, opLogWriter, ids),
                 addStroke = AddStrokeUseCase(opLogWriter, teacherIdProvider, ids),
@@ -150,6 +181,9 @@ internal abstract class BoardHiltModule {
                 observeBoardHistory = ObserveBoardHistoryUseCase(opLogReader, dispatchers),
                 sessionSettingsRepository = sessionSettingsRepository,
                 dispatchers = dispatchers,
+                importPdfPages = importPdfPages,
+                elementClipboard = elementClipboard,
+                pasteElements = pasteElements,
             )
         }
     }

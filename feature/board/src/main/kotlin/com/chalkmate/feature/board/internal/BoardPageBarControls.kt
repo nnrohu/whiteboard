@@ -51,6 +51,16 @@ internal fun PageBarIconButton(
 }
 
 @Composable
+internal fun PastePageBarButton(enabled: Boolean, onClick: () -> Unit) {
+    PageBarIconButton(
+        icon = ChalkmateIcons.Paste,
+        contentDescription = stringResource(R.string.board_action_paste),
+        enabled = enabled,
+        onClick = onClick,
+    )
+}
+
+@Composable
 internal fun PageBarUtilityButtons(onPresentClick: () -> Unit, onShareClick: () -> Unit, onSettingsClick: () -> Unit) {
     PageBarIconButton(
         icon = ChalkmateIcons.Present,
