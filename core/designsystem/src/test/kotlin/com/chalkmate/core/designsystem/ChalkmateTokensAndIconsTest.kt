@@ -38,6 +38,9 @@ class ChalkmateTokensAndIconsTest {
         assertTrue(ChalkmateDimensions.ResizeHandleStrokeWidth > 0.dp)
         assertEquals(48.dp, ChalkmateDimensions.ResizeHandleTouchTarget)
         assertTrue(ChalkmateDimensions.ImagePlaceholderBorderWidth > 0.dp)
+        assertEquals(96.dp, ChalkmateDimensions.ThumbnailWidth)
+        assertEquals(54.dp, ChalkmateDimensions.ThumbnailHeight)
+        assertEquals(8.dp, ChalkmateDimensions.ThumbnailCornerRadius)
     }
 
     @Test
@@ -103,6 +106,7 @@ class ChalkmateTokensAndIconsTest {
         ChalkmateIcons.Sort,
         ChalkmateIcons.Import,
         ChalkmateIcons.Backup,
+        ChalkmateIcons.Templates,
     )
 
     @Test
