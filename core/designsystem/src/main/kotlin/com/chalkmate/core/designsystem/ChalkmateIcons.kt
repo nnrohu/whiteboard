@@ -614,6 +614,30 @@ object ChalkmateIcons {
         )
     }
 
+    val HandwritingToText: ImageVector by lazy {
+        strokedIcon(
+            name = "ChalkmateHandwritingToText",
+            paths = listOf(
+                "M3,17C5.5,12 7,17 9.5,13",
+                "M11,11L13.5,8.5L11,6",
+                "M14,7H21",
+                "M17.5,7V18",
+                "M15.5,18H19.5",
+            ),
+        )
+    }
+
+    val ModelDownload: ImageVector by lazy {
+        strokedIcon(
+            name = "ChalkmateModelDownload",
+            paths = listOf(
+                "M7,16H6A4,4 0 0,1 6,8A5,5 0 0,1 16,7.5A3.5,3.5 0 0,1 18,14.5",
+                "M12,11V20",
+                "M9,17L12,20L15,17",
+            ),
+        )
+    }
+
     private fun filledIcon(name: String, pathData: String): ImageVector = ImageVector.Builder(
         name = name,
         defaultWidth = ChalkmateDimensions.IconSize,
