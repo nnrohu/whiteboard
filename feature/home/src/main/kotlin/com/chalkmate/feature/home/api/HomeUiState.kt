@@ -58,7 +58,17 @@ sealed interface HomeImportFeedback {
     data object Failed : HomeImportFeedback
 }
 
-/** Immutable UI state exposed by [HomeViewModel] (`H1`–`H5`, `BH1`–`BH5`, `HS1`, `BK2`). */
+/** Transient feedback emitted after duplicating a board (`BD1`). */
+@Immutable
+sealed interface HomeDuplicateFeedback {
+    /** Duplication succeeded and created a copy with optional [title]. */
+    data class Succeeded(val title: String?) : HomeDuplicateFeedback
+
+    /** Duplication failed without modifying the source board. */
+    data object Failed : HomeDuplicateFeedback
+}
+
+/** Immutable UI state exposed by [HomeViewModel] (`H1`–`H5`, `BH1`–`BH5`, `HS1`, `BK2`, `HT1`, `TP1`, `BD1`). */
 @Immutable
 data class HomeUiState(
     val items: List<HomeBoardItem> = emptyList(),
@@ -73,6 +83,9 @@ data class HomeUiState(
     val sortOrder: BoardSortOrder = BoardSortOrder.RECENTLY_EDITED,
     val isImportingBackup: Boolean = false,
     val importFeedback: HomeImportFeedback? = null,
+    val templatesSheetVisible: Boolean = false,
+    val duplicateFeedback: HomeDuplicateFeedback? = null,
+    val thumbnailsByBoardId: Map<BoardId, ByteArray> = emptyMap(),
 ) {
     /** `true` when the user entered non-blank search text (`HS1`). */
     val hasSearchQuery: Boolean

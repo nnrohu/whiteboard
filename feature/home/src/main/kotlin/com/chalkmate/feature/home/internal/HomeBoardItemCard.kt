@@ -51,15 +51,20 @@ internal fun HomeBoardItemCard(
     onClick: () -> Unit,
     onPresentClick: () -> Unit,
     onShareClick: () -> Unit,
+    onDuplicateClick: () -> Unit,
     onRenameClick: () -> Unit,
     onDeleteClick: () -> Unit,
     modifier: Modifier = Modifier,
+    thumbnailPngBytes: ByteArray? = null,
+    stackedLayout: Boolean = false,
+    onThumbnailVisible: () -> Unit = {},
 ) {
     val cornerRadius = dimensionResource(R.dimen.home_card_corner_radius)
     val borderStroke = dimensionResource(R.dimen.home_card_border_stroke)
     val cardPadding = dimensionResource(R.dimen.home_card_padding)
     val metaSpacing = dimensionResource(R.dimen.home_meta_spacing)
     val focusRequester = remember { FocusRequester() }
+    LaunchedEffect(item.id) { onThumbnailVisible() }
     LaunchedEffect(shouldRestoreFocus) {
         if (shouldRestoreFocus) {
             focusRequester.requestFocus()
@@ -73,28 +78,43 @@ internal fun HomeBoardItemCard(
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(borderStroke, MaterialTheme.colorScheme.outlineVariant),
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = cardPadding, top = metaSpacing, bottom = metaSpacing, end = metaSpacing),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            BoardItemSummaryBody(
-                item = item,
-                focusRequester = focusRequester,
-                onClick = onClick,
-                onPresentClick = onPresentClick,
-                onShareClick = onShareClick,
-                onRenameClick = onRenameClick,
-                onDeleteClick = onDeleteClick,
-                modifier = Modifier.weight(1f),
-            )
-            BoardItemOverflowMenu(
-                onPresentClick = onPresentClick,
-                onShareClick = onShareClick,
-                onRenameClick = onRenameClick,
-                onDeleteClick = onDeleteClick,
-            )
+        Column(modifier = Modifier.fillMaxWidth()) {
+            if (stackedLayout) {
+                BoardThumbnailPreview(
+                    pngBytes = thumbnailPngBytes,
+                    fillWidth = true,
+                    modifier = Modifier
+                        .padding(start = metaSpacing, end = metaSpacing, top = metaSpacing)
+                        .clickable(onClick = onClick),
+                )
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = cardPadding, top = metaSpacing, bottom = metaSpacing, end = metaSpacing),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                BoardItemSummaryBody(
+                    item = item,
+                    thumbnailPngBytes = thumbnailPngBytes.takeUnless { stackedLayout },
+                    showInlineThumbnail = !stackedLayout,
+                    focusRequester = focusRequester,
+                    onClick = onClick,
+                    onPresentClick = onPresentClick,
+                    onShareClick = onShareClick,
+                    onDuplicateClick = onDuplicateClick,
+                    onRenameClick = onRenameClick,
+                    onDeleteClick = onDeleteClick,
+                    modifier = Modifier.weight(1f),
+                )
+                BoardItemOverflowMenu(
+                    onPresentClick = onPresentClick,
+                    onShareClick = onShareClick,
+                    onDuplicateClick = onDuplicateClick,
+                    onRenameClick = onRenameClick,
+                    onDeleteClick = onDeleteClick,
+                )
+            }
         }
     }
 }
@@ -103,16 +123,20 @@ internal fun HomeBoardItemCard(
 @Composable
 private fun BoardItemSummaryBody(
     item: HomeBoardItem,
+    thumbnailPngBytes: ByteArray?,
+    showInlineThumbnail: Boolean,
     focusRequester: FocusRequester,
     onClick: () -> Unit,
     onPresentClick: () -> Unit,
     onShareClick: () -> Unit,
+    onDuplicateClick: () -> Unit,
     onRenameClick: () -> Unit,
     onDeleteClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val cardPadding = dimensionResource(R.dimen.home_card_padding)
     val metaSpacing = dimensionResource(R.dimen.home_meta_spacing)
+    val itemSpacing = dimensionResource(R.dimen.home_item_spacing)
     val targetMin = dimensionResource(R.dimen.home_touch_target_min)
     val pageCountLabel = pluralStringResource(R.plurals.home_page_count, item.pageCount, item.pageCount)
     val editedLabel = editedDisplayLabel(item)
@@ -125,11 +149,12 @@ private fun BoardItemSummaryBody(
     val customActionsList = boardItemCustomActions(
         onPresentClick = onPresentClick,
         onShareClick = onShareClick,
+        onDuplicateClick = onDuplicateClick,
         onRenameClick = onRenameClick,
         onDeleteClick = onDeleteClick,
     )
 
-    Column(
+    Row(
         modifier = modifier
             .sizeIn(minHeight = targetMin)
             .focusRequester(focusRequester)
@@ -139,25 +164,34 @@ private fun BoardItemSummaryBody(
                 contentDescription = spokenDescription
                 customActions = customActionsList
             },
-        verticalArrangement = Arrangement.spacedBy(metaSpacing),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(itemSpacing),
     ) {
-        Text(
-            text = item.title,
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Text(
-            text = pageCountLabel,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Text(
-            text = editedLabel,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        if (showInlineThumbnail) {
+            BoardThumbnailPreview(pngBytes = thumbnailPngBytes)
+        }
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(metaSpacing),
+        ) {
+            Text(
+                text = item.title,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = pageCountLabel,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                text = editedLabel,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
 }
 
@@ -165,6 +199,7 @@ private fun BoardItemSummaryBody(
 private fun boardItemCustomActions(
     onPresentClick: () -> Unit,
     onShareClick: () -> Unit,
+    onDuplicateClick: () -> Unit,
     onRenameClick: () -> Unit,
     onDeleteClick: () -> Unit,
 ): List<CustomAccessibilityAction> = listOf(
@@ -174,6 +209,10 @@ private fun boardItemCustomActions(
     },
     CustomAccessibilityAction(stringResource(R.string.home_action_share_pdf)) {
         onShareClick()
+        true
+    },
+    CustomAccessibilityAction(stringResource(R.string.home_action_duplicate)) {
+        onDuplicateClick()
         true
     },
     CustomAccessibilityAction(stringResource(R.string.home_action_rename)) {
@@ -190,6 +229,7 @@ private fun boardItemCustomActions(
 private fun BoardItemOverflowMenu(
     onPresentClick: () -> Unit,
     onShareClick: () -> Unit,
+    onDuplicateClick: () -> Unit,
     onRenameClick: () -> Unit,
     onDeleteClick: () -> Unit,
 ) {
@@ -228,6 +268,11 @@ private fun BoardItemOverflowMenu(
                 label = stringResource(R.string.home_action_share_pdf),
                 icon = ChalkmateIcons.Share,
                 onClick = runAndDismiss(onShareClick),
+            )
+            BoardOverflowMenuItem(
+                label = stringResource(R.string.home_action_duplicate),
+                icon = ChalkmateIcons.Duplicate,
+                onClick = runAndDismiss(onDuplicateClick),
             )
             BoardOverflowMenuItem(
                 label = stringResource(R.string.home_action_rename),

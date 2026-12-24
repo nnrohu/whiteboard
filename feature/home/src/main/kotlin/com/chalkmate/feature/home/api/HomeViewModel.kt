@@ -4,10 +4,14 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.chalkmate.core.domain.api.BoardSortOrder
 import com.chalkmate.core.domain.api.BoardSummary
+import com.chalkmate.core.domain.api.BoardTemplate
+import com.chalkmate.core.domain.api.BoardThumbnailProvider
 import com.chalkmate.core.domain.api.BoardTitleFormatter
+import com.chalkmate.core.domain.api.CreateBoardFromTemplateUseCase
 import com.chalkmate.core.domain.api.CreateBoardUseCase
 import com.chalkmate.core.domain.api.DeleteBoardUseCase
 import com.chalkmate.core.domain.api.DispatcherProvider
+import com.chalkmate.core.domain.api.DuplicateBoardUseCase
 import com.chalkmate.core.domain.api.ImportBoardBackupUseCase
 import com.chalkmate.core.domain.api.ObserveBoardSummariesUseCase
 import com.chalkmate.core.domain.api.RenameBoardUseCase
@@ -50,6 +54,9 @@ class HomeViewModel(
         defaultEditedFormatter,
     private val sessionSettingsRepository: SessionSettingsRepository? = null,
     private val importBoardBackup: ImportBoardBackupUseCase? = null,
+    private val createBoardFromTemplate: CreateBoardFromTemplateUseCase? = null,
+    private val duplicateBoard: DuplicateBoardUseCase? = null,
+    private val thumbnailProvider: BoardThumbnailProvider? = null,
 ) : ViewModel(CoroutineScope(SupervisorJob() + dispatchers.main)) {
 
     @Inject
@@ -63,9 +70,14 @@ class HomeViewModel(
         dispatchers = dependencies.dispatchers,
         sessionSettingsRepository = dependencies.sessionSettingsRepository,
         importBoardBackup = dependencies.importBoardBackup,
+        createBoardFromTemplate = dependencies.createBoardFromTemplate,
+        duplicateBoard = dependencies.duplicateBoard,
+        thumbnailProvider = dependencies.thumbnailProvider,
     )
 
     private val ioDispatcher = dispatchers.io
+    private val summaryStamps = mutableMapOf<BoardId, kotlin.time.Instant>()
+    private val requestedThumbnailStamps = mutableMapOf<BoardId, kotlin.time.Instant>()
 
     private val _uiState = MutableStateFlow(HomeUiState())
 
@@ -76,9 +88,14 @@ class HomeViewModel(
         viewModelScope.launch {
             observeBoardSummaries().collect { summaries ->
                 val now = clock.now()
+                val liveIds = summaries.mapTo(HashSet()) { it.id }
+                summaryStamps.keys.retainAll(liveIds)
+                requestedThumbnailStamps.keys.retainAll(liveIds)
+                summaries.forEach { summary -> summaryStamps[summary.id] = summary.lastChangedAt }
                 val items = summaries.map { it.toHomeBoardItem(now) }
                 _uiState.update { state ->
-                    state.copy(items = items, isLoaded = true)
+                    val prunedThumbnails = state.thumbnailsByBoardId.filterKeys { it in liveIds }
+                    state.copy(items = items, isLoaded = true, thumbnailsByBoardId = prunedThumbnails)
                 }
             }
         }
@@ -284,6 +301,105 @@ class HomeViewModel(
     /** Clears the transient backup import feedback snackbar. */
     fun onImportFeedbackDismissed() {
         _uiState.update { it.copy(importFeedback = null) }
+    }
+
+    /** Opens the starter templates modal sheet (`TP1`). */
+    fun onOpenTemplatesSheet() {
+        _uiState.update { it.copy(templatesSheetVisible = true, lastActionFailed = false) }
+    }
+
+    /** Dismisses the starter templates modal sheet (`TP1`). */
+    fun onDismissTemplatesSheet() {
+        _uiState.update { it.copy(templatesSheetVisible = false) }
+    }
+
+    /** Creates a board from [template] and emits a navigation event to page 1 (`TP1`). */
+    @Suppress("TooGenericExceptionCaught")
+    fun onTemplateSelected(template: BoardTemplate) {
+        val creator = createBoardFromTemplate ?: return
+        if (_uiState.value.isCreatingBoard) return
+        _uiState.update {
+            it.copy(templatesSheetVisible = false, isCreatingBoard = true, lastActionFailed = false)
+        }
+        viewModelScope.launch {
+            try {
+                val board = creator(template)
+                _uiState.update {
+                    it.copy(
+                        isCreatingBoard = false,
+                        openBoardEvent = HomeOpenBoardEvent(board.id, board.pages.firstOrNull()?.id),
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                _uiState.update { it.copy(isCreatingBoard = false, lastActionFailed = true) }
+            }
+        }
+    }
+
+    /** Clones [boardId] into `"<title> copy"` via [DuplicateBoardUseCase] (`BD1`). */
+    @Suppress("TooGenericExceptionCaught")
+    fun onDuplicateBoard(boardId: BoardId) {
+        val duplicator = duplicateBoard ?: return
+        _uiState.update { it.copy(duplicateFeedback = null, lastActionFailed = false) }
+        viewModelScope.launch {
+            try {
+                val copy = withContext(ioDispatcher) { duplicator(boardId) }
+                val feedback = if (copy != null) {
+                    HomeDuplicateFeedback.Succeeded(copy.title)
+                } else {
+                    HomeDuplicateFeedback.Failed
+                }
+                _uiState.update { it.copy(duplicateFeedback = feedback) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                _uiState.update { it.copy(duplicateFeedback = HomeDuplicateFeedback.Failed) }
+            }
+        }
+    }
+
+    /** Clears the transient duplicate-board feedback snackbar (`BD1`). */
+    fun onDuplicateFeedbackDismissed() {
+        _uiState.update { it.copy(duplicateFeedback = null) }
+    }
+
+    /** Lazily loads the cached dry-page thumbnail PNG for [boardId] on [ioDispatcher] (`HT1`). */
+    @Suppress("TooGenericExceptionCaught")
+    fun onThumbnailVisible(boardId: BoardId) {
+        val provider = thumbnailProvider
+        val currentStamp = summaryStamps[boardId]
+        if (provider != null && currentStamp != null && requestedThumbnailStamps[boardId] != currentStamp) {
+            requestedThumbnailStamps[boardId] = currentStamp
+            viewModelScope.launch {
+                val bytes = try {
+                    withContext(ioDispatcher) { provider.loadThumbnailPng(boardId) }
+                } catch (e: CancellationException) {
+                    requestedThumbnailStamps.remove(boardId)
+                    throw e
+                } catch (_: Exception) {
+                    null
+                }
+                if (summaryStamps[boardId] == currentStamp) {
+                    applyLoadedThumbnail(boardId, bytes)
+                }
+            }
+        }
+    }
+
+    private fun applyLoadedThumbnail(boardId: BoardId, bytes: ByteArray?) {
+        _uiState.update { state ->
+            when {
+                bytes != null -> state.copy(thumbnailsByBoardId = state.thumbnailsByBoardId + (boardId to bytes))
+
+                boardId in state.thumbnailsByBoardId -> state.copy(
+                    thumbnailsByBoardId = state.thumbnailsByBoardId - boardId,
+                )
+
+                else -> state
+            }
+        }
     }
 
     private fun BoardSummary.toHomeBoardItem(now: kotlin.time.Instant): HomeBoardItem {
