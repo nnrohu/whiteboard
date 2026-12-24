@@ -1,0 +1,100 @@
+# Signed release build triggered on version tags (`v*`) or manual workflow_dispatch.
+# Requires four repository secrets in GitHub Settings -> Secrets and variables -> Actions:
+#   UPLOAD_KEYSTORE_BASE64  - base64-encoded upload keystore (.jks / .keystore)
+#   UPLOAD_KEY_ALIAS        - key alias (e.g. nidhi)
+#   UPLOAD_STORE_PASSWORD   - keystore password
+#   UPLOAD_KEY_PASSWORD     - key password
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to attach signed artifacts to (e.g. v0.1.0); leave blank to build only"
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build-signed:
+    name: Build Signed Release
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-read-only: true
+
+      - name: Validate signing secrets and decode keystore
+        env:
+          UPLOAD_KEYSTORE_BASE64: ${{ secrets.UPLOAD_KEYSTORE_BASE64 }}
+          UPLOAD_KEY_ALIAS: ${{ secrets.UPLOAD_KEY_ALIAS }}
+          UPLOAD_STORE_PASSWORD: ${{ secrets.UPLOAD_STORE_PASSWORD }}
+          UPLOAD_KEY_PASSWORD: ${{ secrets.UPLOAD_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          for var in UPLOAD_KEYSTORE_BASE64 UPLOAD_KEY_ALIAS UPLOAD_STORE_PASSWORD UPLOAD_KEY_PASSWORD; do
+            if [[ -z "${!var}" ]]; then
+              echo "::error::Missing required repository secret: $var"
+              exit 1
+            fi
+          done
+          printf '%s' "$UPLOAD_KEYSTORE_BASE64" | tr -d '\r\n ' | base64 --decode > "$RUNNER_TEMP/upload.jks"
+          echo "UPLOAD_STORE_FILE=$RUNNER_TEMP/upload.jks" >> "$GITHUB_ENV"
+
+      - name: Build and verify signed APK & AAB
+        env:
+          UPLOAD_KEY_ALIAS: ${{ secrets.UPLOAD_KEY_ALIAS }}
+          UPLOAD_STORE_PASSWORD: ${{ secrets.UPLOAD_STORE_PASSWORD }}
+          UPLOAD_KEY_PASSWORD: ${{ secrets.UPLOAD_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          ./gradlew \
+            :app:checkReleaseNoInternetPermission \
+            :app:checkReleaseNoBenchmarkSeedProvider \
+            :app:assembleRelease \
+            :app:bundleRelease \
+            --no-daemon
+
+      - name: Upload R8 mapping privately
+        uses: actions/upload-artifact@v7
+        with:
+          name: r8-mapping-${{ inputs.tag || github.ref_name }}
+          path: app/build/outputs/mapping/release/mapping.txt
+          retention-days: 90
+
+      - name: Attach signed artifacts to GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          TAG="${INPUT_TAG:-$GITHUB_REF_NAME}"
+          if [[ "$TAG" != v* ]]; then
+            echo "Ref '$TAG' is not a v* release tag; skipping GitHub Release upload." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          APK="chalkmate-${TAG}.apk"
+          AAB="chalkmate-${TAG}.aab"
+          SUMS="SHA256SUMS-${TAG}.txt"
+          cp app/build/outputs/apk/release/app-release.apk "$APK"
+          cp app/build/outputs/bundle/release/app-release.aab "$AAB"
+          sha256sum "$APK" "$AAB" > "$SUMS"
+          gh release upload "$TAG" "$APK" "$AAB" "$SUMS" --clobber \
+            || gh release create "$TAG" "$APK" "$AAB" "$SUMS" --generate-notes --prerelease
+
+      - name: Delete temp keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/upload.jks"
