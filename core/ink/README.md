@@ -18,6 +18,7 @@ Types other modules may use live in `com.chalkmate.core.ink.api`. Everything els
 | `InkPdfExporter`, `PdfExportResult` | Offline multi-page A4 landscape `PdfDocument` exporter reusing page background rendering, `CanvasStrokeRenderer` highlighter compositing, and non-stroke element rendering on light paper (`PDF1`, `PDF3`, `EL1`–`EL3`, Q5) |
 | `InkPresentSurface` | Read-only Present-mode Ink surface fitted to `1600 x 900` page units with shared background/highlighter/dry-cache/element rendering, single-tap HUD callback, and an ephemeral fading laser trail (`~1.5 s` decay, zero `CanvasOp`s, cleared on page/toggle change, `PR1`–`PR4`) |
 | `InkPngExporter`, `PngExportResult` | Offline single-page `1600 x 900` light-paper `ARGB_8888` PNG exporter sharing `PageExportRenderer` with `InkPdfExporter` (including shapes, text, and images) and atomic `.tmp -> .png` writes (`PNG1`, `EL1`–`EL3`) |
+| `findLatestDryPageThumbnail` | Read-only helper returning the newest non-empty `.png` in `cacheDir/dry_pages/<BoardId.derivedFilesFolderName()>/` for Home thumbnails (`HT1`, `S9-04`), ignoring `.tmp` files and missing/unreadable folders |
 
 
 ## Dry page caching (internal)
