@@ -1,6 +1,6 @@
 # Offline classroom v0.2: PDF import, copy/paste, and Present timer
 
-- Status: Draft — awaiting product owner approval
+- Status: Approved by the product owner, 2026-12-24, with all open-question defaults
 - Owner: product owner (drafted by A0)
 - Sprint: 10 (weeks 19–20)
 - Builds on: [Teaching elements and page ordering](teaching-elements-and-page-order.md),
@@ -114,15 +114,15 @@ No new top-level screen is added; changes stay inside `feature:board`, `feature:
 - Timer alarm audio, vibration permissions, or background notifications.
 - AI autopilot, `core:network`, `core:ai`, and `core:recognition` (candidates for Sprint 11+).
 
-## Open questions (proposed defaults — confirm before approval)
+## Open questions (approved defaults, 2026-12-24)
 
-1. **PDF page cap.** *Default:* `20` pages per import; PDFs with `> 20` pages import the first 20
+1. **PDF page cap.** *Approved:* `20` pages per import; PDFs with `> 20` pages import the first 20
    and show a polite notice `"Imported first 20 of <total> pages"`.
-2. **Where pasted elements land.** *Default:* same page -> `(+24, +24)` page-unit offset clamped
+2. **Where pasted elements land.** *Approved:* same page -> `(+24, +24)` page-unit offset clamped
    inside `1600 × 900`; different page -> exact original coordinates `(0, 0)` offset.
-3. **Timer presets & expiry cue.** *Default:* `Stopwatch`, `5m`, `10m`, `15m`, `30m`; visual +
+3. **Timer presets & expiry cue.** *Approved:* `Stopwatch`, `5m`, `10m`, `15m`, `30m`; visual +
    TalkBack `"Time's up"` indicator with zero audio/vibration permissions.
-4. **Where `"Import PDF"` sits in `feature:board`.** *Default:* inside the `"Pages"` sheet header
+4. **Where `"Import PDF"` sits in `feature:board`.** *Approved:* inside the `"Pages"` sheet header
    beside `Duplicate page` / `Clear page` (avoids crowding the primary drawing toolbar at 360 dp).
 
 ## References

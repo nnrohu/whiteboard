@@ -1,8 +1,8 @@
 # Sprint 10: offline classroom v0.2 (PDF import, copy/paste, Present timer)
 
-Tasks for [docs/specs/offline-classroom-v2.md](../../specs/offline-classroom-v2.md) (awaiting
-product owner approval). A task starts only when the spec is approved and everything it depends on
-is merged. Roles: A0, A1, A5, A7, A9.
+Tasks for the approved spec [docs/specs/offline-classroom-v2.md](../../specs/offline-classroom-v2.md)
+(approved by the product owner on 2026-12-24). A task starts only when everything it depends on is
+merged. Roles: A0, A1, A5, A7, A9.
 
 ## Order
 
