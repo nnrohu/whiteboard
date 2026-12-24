@@ -186,6 +186,93 @@ class InkPresentSurfaceTest {
         )
     }
 
+    @Test
+    fun spotlightAndCurtainRenderAndDragCleanly() {
+        var spotlightEnabled by mutableStateOf(true)
+        var curtainEnabled by mutableStateOf(false)
+        lateinit var hostView: View
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            TestPageHost {
+                InkPresentSurface(
+                    page = Page(id = PageId("p_focus_1"), background = PageBackground.PLAIN),
+                    palette = LIGHT_PALETTE,
+                    laserColor = LASER_COLOR,
+                    laserGlowColor = LASER_GLOW_COLOR,
+                    spotlightEnabled = spotlightEnabled,
+                    curtainEnabled = curtainEnabled,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        SystemClock.sleep(RENDER_SETTLE_MS)
+        val loc = surfaceOriginOnScreen(hostView)
+
+        val spotShot = takeScreenshot()
+        assertTrue(
+            luminanceByte(spotShot.getPixel(loc[0] + 320, loc[1] + 180)) >
+                luminanceByte(spotShot.getPixel(loc[0] + 24, loc[1] + 24)) + 80,
+            "Expected bright spotlight cutout inside dimmed slide",
+        )
+
+        composeRule.runOnUiThread {
+            spotlightEnabled = false
+            curtainEnabled = true
+        }
+        composeRule.waitForIdle()
+        SystemClock.sleep(100L)
+        val curtainShot = takeScreenshot()
+        assertTrue(luminanceByte(curtainShot.getPixel(loc[0] + 320, loc[1] + 80)) < 80)
+        assertTrue(luminanceByte(curtainShot.getPixel(loc[0] + 320, loc[1] + 300)) > 200)
+
+        dispatchTouch(hostView, PAGE_OFFSET_X + 320f, PAGE_OFFSET_Y + 180f, PAGE_OFFSET_X + 320f, PAGE_OFFSET_Y + 320f)
+        composeRule.waitForIdle()
+        SystemClock.sleep(100L)
+        assertTrue(luminanceByte(takeScreenshot().getPixel(loc[0] + 320, loc[1] + 280)) < 80)
+    }
+
+    @Test
+    fun quickMarkupDrawsAndClearsByTokenAndPageChange() {
+        var activePage by mutableStateOf(Page(id = PageId("p_markup_1"), background = PageBackground.PLAIN))
+        var clearToken by mutableStateOf(0)
+        lateinit var hostView: View
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            TestPageHost {
+                InkPresentSurface(
+                    page = activePage,
+                    palette = LIGHT_PALETTE,
+                    laserColor = LASER_COLOR,
+                    laserGlowColor = LASER_GLOW_COLOR,
+                    quickMarkupEnabled = true,
+                    quickMarkupClearToken = clearToken,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        SystemClock.sleep(RENDER_SETTLE_MS)
+        val loc = surfaceOriginOnScreen(hostView)
+
+        dispatchTouch(hostView, PAGE_OFFSET_X + 120f, PAGE_OFFSET_Y + 140f, PAGE_OFFSET_X + 440f, PAGE_OFFSET_Y + 140f)
+        SystemClock.sleep(100L)
+        assertTrue(countLaserPixels(takeScreenshot(), loc[0] + 140, loc[0] + 420, loc[1] + 140) > 10)
+
+        composeRule.runOnUiThread { clearToken += 1 }
+        composeRule.waitForIdle()
+        SystemClock.sleep(80L)
+        assertEquals(0, countLaserPixels(takeScreenshot(), loc[0] + 140, loc[0] + 420, loc[1] + 140))
+
+        dispatchTouch(hostView, PAGE_OFFSET_X + 120f, PAGE_OFFSET_Y + 200f, PAGE_OFFSET_X + 440f, PAGE_OFFSET_Y + 200f)
+        SystemClock.sleep(100L)
+        assertTrue(countLaserPixels(takeScreenshot(), loc[0] + 140, loc[0] + 420, loc[1] + 200) > 10)
+        composeRule.runOnUiThread { activePage = Page(id = PageId("p_markup_2"), background = PageBackground.PLAIN) }
+        composeRule.waitForIdle()
+        SystemClock.sleep(80L)
+        assertEquals(0, countLaserPixels(takeScreenshot(), loc[0] + 140, loc[0] + 420, loc[1] + 200))
+    }
+
     @Composable
     private fun TestPageHost(content: @Composable () -> Unit) {
         Layout(
