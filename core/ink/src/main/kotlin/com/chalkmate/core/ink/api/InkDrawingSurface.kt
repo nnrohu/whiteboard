@@ -21,7 +21,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Matrix
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.MeasurePolicy
@@ -58,13 +57,11 @@ import com.chalkmate.core.ink.internal.ZoomedDryPageCache
 import com.chalkmate.core.ink.internal.buildPageToCanvasAndroidMatrix
 import com.chalkmate.core.ink.internal.buildPointerToPageMatrix
 import com.chalkmate.core.ink.internal.buildSelectedStrokePreviews
-import com.chalkmate.core.ink.internal.drawActivePageFrame
-import com.chalkmate.core.ink.internal.drawLassoOverlay
-import com.chalkmate.core.ink.internal.drawPageBackground
+import com.chalkmate.core.ink.internal.drawInkSurfaceContent
 import com.chalkmate.core.ink.internal.dryPageImageKey
 import com.chalkmate.core.ink.internal.guardInkAndEraserInput
-import com.chalkmate.core.ink.internal.notifyDryPageDrawn
 import com.chalkmate.core.ink.internal.rememberAllSelectableElements
+import com.chalkmate.core.ink.internal.rememberInterleavedRuns
 import com.chalkmate.core.ink.internal.rememberNonStrokeOverlay
 import com.chalkmate.core.ink.internal.rememberViewportGestureState
 import com.chalkmate.core.ink.internal.resolveDryPageBitmapSize
@@ -85,7 +82,6 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import java.util.IdentityHashMap
-import kotlin.math.roundToInt
 import android.graphics.Matrix as AndroidMatrix
 import androidx.ink.brush.Brush as InkBrush
 import androidx.ink.strokes.Stroke as InkStroke
@@ -248,6 +244,8 @@ fun InkDrawingSurface(
     onPageTap: (x: Double, y: Double, tappedElementId: ElementId?) -> Unit = { _, _, _ -> },
     onResizeSelectionCommit: (elementIds: List<ElementId>, fromBounds: Bounds, toBounds: Bounds) -> Unit =
         { _, _, _ -> },
+    penWidth: Double = InkBrushes.PEN_SIZE_PAGE_UNITS,
+    highlighterWidth: Double = InkBrushes.HIGHLIGHTER_SIZE_PAGE_UNITS,
 ) {
     val holder = rememberInkSurfaceHolder()
     val hostView = LocalView.current
@@ -267,9 +265,10 @@ fun InkDrawingSurface(
     val overlayParams = remember(shapeTool, textTapEnabled, onShapeCreated, onPageTap) {
         ElementOverlayParams(shapeTool, textTapEnabled, onShapeCreated, onPageTap)
     }
-    val wetBrush = remember(tool, palette, lassoEnabled) {
-        if (lassoEnabled) null else createWetBrushForTool(tool, palette)
+    val wetBrush = remember(tool, palette, lassoEnabled, penWidth, highlighterWidth) {
+        if (lassoEnabled) null else createWetBrushForTool(tool, palette, penWidth, highlighterWidth)
     }
+    val interleavedRuns = rememberInterleavedRuns(elements, visibleStrokes)
     val latestCallbacks = rememberUpdatedInkCallbacks(
         tool, wetBrush, pageId, palette, idProvider, erasableStrokes, allSelectable,
         stylusOnly, strokesLoaded, viewport,
@@ -303,7 +302,7 @@ fun InkDrawingSurface(
         holder, drawNotifier, latestCallbacks, pageId, visibleStrokes, overlay, wetBrush,
         palette, maskPath, canvasSizeState, pageToCanvasMatrix, layerRevision, strokesLoaded, diskImageKey, viewport,
         gestureViewportState, isGestureActiveState, pageBackground, lassoEnabled, lassoStyle, lassoBundle,
-        overlayParams, modifier,
+        overlayParams, interleavedRuns, modifier,
     )
 }
 
@@ -509,6 +508,7 @@ private fun InkSurfaceLayout(
     lassoStyle: InkLassoStyle,
     lassoBundle: LassoOverlayBundle,
     overlayParams: ElementOverlayParams,
+    interleavedRuns: List<com.chalkmate.core.ink.internal.ZOrderRun>?,
     modifier: Modifier = Modifier,
 ) {
     val nextBrushProvider = remember(holder, callbacks) { { callbacks.nextBrush(holder) } }
@@ -533,18 +533,11 @@ private fun InkSurfaceLayout(
             .onSizeChanged { canvasSizeState.value = it }
             .drawBehind {
                 val drawVp = gestureViewportState.value ?: viewport
-                val w = size.width.roundToInt()
-                val h = size.height.roundToInt()
-                val nativeCanvas = drawContext.canvas.nativeCanvas
-                if (layerRevision.intValue >= 0 && drawActivePageFrame(
-                        holder, pageId, w, h, palette, visibleStrokes, canvasSize, pageToCanvasMatrix,
-                        strokesLoaded, diskImageKey, drawVp, nativeCanvas, pageBackground,
-                    ) { drawPageBackground(nativeCanvas, pageBackground, palette, w, h, drawVp) }
-                ) {
-                    notifyDryPageDrawn(drawNotifier, holder.pageBitmapCache, pageId, callbacks.onDryPageDrawn, drawVp)
-                }
-                if (strokesLoaded) overlay.drawIfReady(nativeCanvas, w, h, drawVp)
-                if (lassoEnabled) drawLassoOverlay(lassoBundle, lassoStyle, drawVp)
+                drawInkSurfaceContent(
+                    this, holder, drawNotifier, callbacks.onDryPageDrawn, pageId, visibleStrokes, overlay, palette,
+                    canvasSize, pageToCanvasMatrix, layerRevision.intValue, strokesLoaded, diskImageKey, drawVp,
+                    pageBackground, lassoEnabled, lassoStyle, lassoBundle, interleavedRuns,
+                )
             }
             .pointerInput(Unit) {
                 guardInkAndEraserInput(
@@ -711,15 +704,22 @@ internal class InkSurfaceStateHolder(diskCache: DryPageDiskCache? = null) {
 
 internal data class StartedStrokeMeta(val token: ColorToken, val pageId: PageId)
 
-private fun createWetBrushForTool(tool: InkSurfaceTool, palette: InkSurfacePalette): InkBrush? = when (tool) {
+private fun createWetBrushForTool(
+    tool: InkSurfaceTool,
+    palette: InkSurfacePalette,
+    penWidth: Double,
+    highlighterWidth: Double,
+): InkBrush? = when (tool) {
     is InkSurfaceTool.Pen -> InkBrushes.createWetInkBrush(
         family = ModelBrushFamily.PEN,
         opaqueColorArgb = palette.resolveStrokeArgb(tool.colorToken, ModelBrushFamily.PEN),
+        sizePageUnits = penWidth.toFloat(),
     )
 
     is InkSurfaceTool.Highlighter -> InkBrushes.createWetInkBrush(
         family = ModelBrushFamily.HIGHLIGHTER,
         opaqueColorArgb = palette.resolveStrokeArgb(tool.colorToken, ModelBrushFamily.HIGHLIGHTER),
+        sizePageUnits = highlighterWidth.toFloat(),
     )
 
     InkSurfaceTool.Eraser -> null
