@@ -7,15 +7,21 @@ import com.chalkmate.core.domain.api.BoardSummary
 import com.chalkmate.core.domain.api.BoardTemplate
 import com.chalkmate.core.domain.api.BoardThumbnailProvider
 import com.chalkmate.core.domain.api.BoardTitleFormatter
+import com.chalkmate.core.domain.api.CopyBoardTagsUseCase
 import com.chalkmate.core.domain.api.CreateBoardFromTemplateUseCase
 import com.chalkmate.core.domain.api.CreateBoardUseCase
 import com.chalkmate.core.domain.api.DeleteBoardUseCase
 import com.chalkmate.core.domain.api.DispatcherProvider
 import com.chalkmate.core.domain.api.DuplicateBoardUseCase
+import com.chalkmate.core.domain.api.FilterBoardsByTag
 import com.chalkmate.core.domain.api.ImportBoardBackupUseCase
+import com.chalkmate.core.domain.api.MAX_TAGS_PER_BOARD
+import com.chalkmate.core.domain.api.MAX_TAG_LENGTH
 import com.chalkmate.core.domain.api.ObserveBoardSummariesUseCase
 import com.chalkmate.core.domain.api.RenameBoardUseCase
 import com.chalkmate.core.domain.api.SessionSettingsRepository
+import com.chalkmate.core.domain.api.SetBoardTagsUseCase
+import com.chalkmate.core.domain.api.requireValidBoardTag
 import com.chalkmate.core.model.BoardId
 import com.chalkmate.core.model.PageBackground
 import com.chalkmate.feature.home.internal.HomeEditedTimestampFormatter
@@ -57,6 +63,8 @@ class HomeViewModel(
     private val createBoardFromTemplate: CreateBoardFromTemplateUseCase? = null,
     private val duplicateBoard: DuplicateBoardUseCase? = null,
     private val thumbnailProvider: BoardThumbnailProvider? = null,
+    private val setBoardTags: SetBoardTagsUseCase? = null,
+    private val copyBoardTags: CopyBoardTagsUseCase? = null,
 ) : ViewModel(CoroutineScope(SupervisorJob() + dispatchers.main)) {
 
     @Inject
@@ -73,11 +81,15 @@ class HomeViewModel(
         createBoardFromTemplate = dependencies.createBoardFromTemplate,
         duplicateBoard = dependencies.duplicateBoard,
         thumbnailProvider = dependencies.thumbnailProvider,
+        setBoardTags = dependencies.setBoardTags,
+        copyBoardTags = dependencies.copyBoardTags,
     )
 
     private val ioDispatcher = dispatchers.io
     private val summaryStamps = mutableMapOf<BoardId, kotlin.time.Instant>()
     private val requestedThumbnailStamps = mutableMapOf<BoardId, kotlin.time.Instant>()
+    private var boardTagsById: Map<BoardId, Set<String>> = emptyMap()
+    private var lastSummaries: List<BoardSummary> = emptyList()
 
     private val _uiState = MutableStateFlow(HomeUiState())
 
@@ -87,17 +99,43 @@ class HomeViewModel(
     init {
         viewModelScope.launch {
             observeBoardSummaries().collect { summaries ->
+                lastSummaries = summaries
                 val now = clock.now()
                 val liveIds = summaries.mapTo(HashSet()) { it.id }
                 summaryStamps.keys.retainAll(liveIds)
                 requestedThumbnailStamps.keys.retainAll(liveIds)
                 summaries.forEach { summary -> summaryStamps[summary.id] = summary.lastChangedAt }
-                val items = summaries.map { it.toHomeBoardItem(now) }
-                _uiState.update { state ->
-                    val prunedThumbnails = state.thumbnailsByBoardId.filterKeys { it in liveIds }
-                    state.copy(items = items, isLoaded = true, thumbnailsByBoardId = prunedThumbnails)
+                publishItemsAndTags(summaries, now)
+            }
+        }
+        sessionSettingsRepository?.let { repo ->
+            viewModelScope.launch {
+                repo.observeSettings().collect { settings ->
+                    if (settings.boardTags != boardTagsById) {
+                        boardTagsById = settings.boardTags
+                        if (lastSummaries.isNotEmpty()) publishItemsAndTags(lastSummaries, clock.now())
+                    }
                 }
             }
+        }
+    }
+
+    private fun publishItemsAndTags(summaries: List<BoardSummary>, now: kotlin.time.Instant) {
+        val liveIds = summaries.mapTo(HashSet()) { it.id }
+        val items = summaries.map { it.toHomeBoardItem(now) }
+        val availableTags = FilterBoardsByTag.distinctTags(liveIds, boardTagsById)
+        _uiState.update { state ->
+            val prunedThumbnails = state.thumbnailsByBoardId.filterKeys { it in liveIds }
+            val nextFilter = state.activeTagFilter?.takeIf { active ->
+                availableTags.any { it.equals(active, ignoreCase = true) }
+            }
+            state.copy(
+                items = items,
+                isLoaded = true,
+                thumbnailsByBoardId = prunedThumbnails,
+                availableTags = availableTags,
+                activeTagFilter = nextFilter,
+            )
         }
     }
 
@@ -250,9 +288,107 @@ class HomeViewModel(
         _uiState.update { it.copy(searchQuery = query.replace('\n', ' ').replace('\r', ' ')) }
     }
 
-    /** Clears the active board title search query (`HS1`). */
+    /** Clears the active board title search query and any active tag filter (`HS1`, `HT2`). */
     fun onClearSearch() {
-        _uiState.update { it.copy(searchQuery = "") }
+        _uiState.update { it.copy(searchQuery = "", activeTagFilter = null) }
+    }
+
+    /** Selects or clears the active Home tag filter chip (`HT2`). */
+    fun onTagFilterSelected(tag: String?) {
+        _uiState.update { it.copy(activeTagFilter = tag?.trim()?.ifEmpty { null }) }
+    }
+
+    /** Opens the Manage tags modal dialog for [boardId] (`HT2`). */
+    fun onOpenManageTags(boardId: BoardId) {
+        val state = _uiState.value
+        val item = state.items.firstOrNull { it.id == boardId } ?: return
+        _uiState.update {
+            it.copy(
+                manageTagsDialog = ManageTagsDialogState(
+                    boardId = item.id,
+                    boardTitle = item.title,
+                    selectedTags = LinkedHashSet(item.tags),
+                    availableTags = state.availableTags,
+                ),
+                lastActionFailed = false,
+                focusReturnBoardId = null,
+            )
+        }
+    }
+
+    /** Updates the draft tag field in the Manage tags dialog (`HT2`). */
+    fun onManageTagsDraftChanged(raw: String) {
+        val sanitized = raw.replace('\n', ' ').replace('\r', ' ').replace('\t', ' ')
+        val tooLong = sanitized.trim().length > MAX_TAG_LENGTH
+        _uiState.update { state ->
+            val dialog = state.manageTagsDialog ?: return@update state
+            state.copy(
+                manageTagsDialog = dialog.copy(
+                    draftTag = sanitized.take(MAX_TAG_LENGTH),
+                    errorKind = if (tooLong) ManageTagsErrorKind.TOO_LONG else null,
+                ),
+            )
+        }
+    }
+
+    /** Toggles [tag] inside the Manage tags dialog, enforcing max 5 tags per board (`HT2`). */
+    fun onToggleTagInDialog(tag: String) {
+        val key = tag.lowercase()
+        _uiState.update { state ->
+            val dialog = state.manageTagsDialog ?: return@update state
+            val match = dialog.selectedTags.firstOrNull { it.lowercase() == key }
+            val next = when {
+                match != null -> dialog.copy(selectedTags = dialog.selectedTags - match, errorKind = null)
+
+                dialog.selectedTags.size >= MAX_TAGS_PER_BOARD -> dialog.copy(
+                    errorKind = ManageTagsErrorKind.MAX_TAGS_REACHED,
+                )
+
+                else -> dialog.copy(selectedTags = dialog.selectedTags + tag, errorKind = null)
+            }
+            state.copy(manageTagsDialog = next)
+        }
+    }
+
+    /** Validates and adds the draft tag inside the Manage tags dialog (`HT2`). */
+    fun onAddDraftTagInDialog() {
+        _uiState.update { state ->
+            val dialog = state.manageTagsDialog ?: return@update state
+            state.copy(manageTagsDialog = applyDraftTagToDialog(dialog))
+        }
+    }
+
+    /** Persists tags edited in the Manage tags dialog via [SetBoardTagsUseCase] (`HT2`). */
+    @Suppress("TooGenericExceptionCaught")
+    fun onSaveManageTags() {
+        val dialog = _uiState.value.manageTagsDialog
+        val setter = setBoardTags
+        if (dialog == null || setter == null || dialog.isSaving) return
+        _uiState.update { it.copy(manageTagsDialog = dialog.copy(isSaving = true), lastActionFailed = false) }
+        viewModelScope.launch {
+            try {
+                val result = setter(dialog.boardId, dialog.selectedTags)
+                if (result.isSuccess) {
+                    _uiState.update { it.copy(manageTagsDialog = null, focusReturnBoardId = dialog.boardId) }
+                } else {
+                    _uiState.update {
+                        it.copy(manageTagsDialog = dialog.copy(isSaving = false), lastActionFailed = true)
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                _uiState.update {
+                    it.copy(manageTagsDialog = dialog.copy(isSaving = false), lastActionFailed = true)
+                }
+            }
+        }
+    }
+
+    /** Dismisses the Manage tags dialog without saving (`HT2`). */
+    fun onDismissManageTags() {
+        val boardId = _uiState.value.manageTagsDialog?.boardId
+        _uiState.update { it.copy(manageTagsDialog = null, focusReturnBoardId = boardId) }
     }
 
     /** Selects the active Home screen board sort order (`HS1`). */
@@ -347,6 +483,7 @@ class HomeViewModel(
             try {
                 val copy = withContext(ioDispatcher) { duplicator(boardId) }
                 val feedback = if (copy != null) {
+                    copyBoardTags?.invoke(boardId, copy.id)
                     HomeDuplicateFeedback.Succeeded(copy.title)
                 } else {
                     HomeDuplicateFeedback.Failed
@@ -411,7 +548,30 @@ class HomeViewModel(
             pageCount = pageCount,
             editedToday = isToday,
             editedWhen = formattedWhen,
+            tags = boardTagsById[id]?.toList().orEmpty(),
         )
+    }
+
+    private fun applyDraftTagToDialog(dialog: ManageTagsDialogState): ManageTagsDialogState {
+        val valid = runCatching { requireValidBoardTag(dialog.draftTag) }.getOrNull()
+        val existingKey = valid?.lowercase()
+        val alreadySelected = existingKey != null && dialog.selectedTags.any { it.lowercase() == existingKey }
+        return when {
+            valid == null -> dialog.copy(errorKind = ManageTagsErrorKind.BLANK_OR_INVALID)
+
+            alreadySelected -> dialog.copy(draftTag = "", errorKind = null)
+
+            dialog.selectedTags.size >= MAX_TAGS_PER_BOARD -> dialog.copy(
+                errorKind = ManageTagsErrorKind.MAX_TAGS_REACHED,
+            )
+
+            else -> dialog.copy(
+                selectedTags = LinkedHashSet(dialog.selectedTags + valid),
+                availableTags = (dialog.availableTags + valid).distinctBy { it.lowercase() },
+                draftTag = "",
+                errorKind = null,
+            )
+        }
     }
 
     private companion object {

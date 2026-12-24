@@ -58,6 +58,7 @@ internal fun HomeBoardItemCard(
     thumbnailPngBytes: ByteArray? = null,
     stackedLayout: Boolean = false,
     onThumbnailVisible: () -> Unit = {},
+    onManageTagsClick: () -> Unit = {},
 ) {
     val cornerRadius = dimensionResource(R.dimen.home_card_corner_radius)
     val borderStroke = dimensionResource(R.dimen.home_card_border_stroke)
@@ -95,24 +96,17 @@ internal fun HomeBoardItemCard(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 BoardItemSummaryBody(
-                    item = item,
-                    thumbnailPngBytes = thumbnailPngBytes.takeUnless { stackedLayout },
-                    showInlineThumbnail = !stackedLayout,
-                    focusRequester = focusRequester,
-                    onClick = onClick,
-                    onPresentClick = onPresentClick,
-                    onShareClick = onShareClick,
-                    onDuplicateClick = onDuplicateClick,
-                    onRenameClick = onRenameClick,
-                    onDeleteClick = onDeleteClick,
-                    modifier = Modifier.weight(1f),
+                    item, thumbnailPngBytes.takeUnless { stackedLayout }, !stackedLayout, focusRequester,
+                    onClick, onPresentClick, onShareClick, onDuplicateClick, onManageTagsClick,
+                    onRenameClick, onDeleteClick, Modifier.weight(1f),
                 )
                 BoardItemOverflowMenu(
-                    onPresentClick = onPresentClick,
-                    onShareClick = onShareClick,
-                    onDuplicateClick = onDuplicateClick,
-                    onRenameClick = onRenameClick,
-                    onDeleteClick = onDeleteClick,
+                    onPresentClick,
+                    onShareClick,
+                    onDuplicateClick,
+                    onManageTagsClick,
+                    onRenameClick,
+                    onDeleteClick,
                 )
             }
         }
@@ -130,6 +124,7 @@ private fun BoardItemSummaryBody(
     onPresentClick: () -> Unit,
     onShareClick: () -> Unit,
     onDuplicateClick: () -> Unit,
+    onManageTagsClick: () -> Unit,
     onRenameClick: () -> Unit,
     onDeleteClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -147,11 +142,12 @@ private fun BoardItemSummaryBody(
         editedSpokenLabel(item),
     )
     val customActionsList = boardItemCustomActions(
-        onPresentClick = onPresentClick,
-        onShareClick = onShareClick,
-        onDuplicateClick = onDuplicateClick,
-        onRenameClick = onRenameClick,
-        onDeleteClick = onDeleteClick,
+        onPresentClick,
+        onShareClick,
+        onDuplicateClick,
+        onManageTagsClick,
+        onRenameClick,
+        onDeleteClick,
     )
 
     Row(
@@ -170,10 +166,7 @@ private fun BoardItemSummaryBody(
         if (showInlineThumbnail) {
             BoardThumbnailPreview(pngBytes = thumbnailPngBytes)
         }
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(metaSpacing),
-        ) {
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(metaSpacing)) {
             Text(
                 text = item.title,
                 style = MaterialTheme.typography.titleMedium,
@@ -182,24 +175,27 @@ private fun BoardItemSummaryBody(
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                text = pageCountLabel,
+                pageCountLabel,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Text(
-                text = editedLabel,
+                editedLabel,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            HomeBoardTagChips(tags = item.tags)
         }
     }
 }
 
+@Suppress("LongParameterList")
 @Composable
 private fun boardItemCustomActions(
     onPresentClick: () -> Unit,
     onShareClick: () -> Unit,
     onDuplicateClick: () -> Unit,
+    onManageTagsClick: () -> Unit,
     onRenameClick: () -> Unit,
     onDeleteClick: () -> Unit,
 ): List<CustomAccessibilityAction> = listOf(
@@ -215,6 +211,10 @@ private fun boardItemCustomActions(
         onDuplicateClick()
         true
     },
+    CustomAccessibilityAction(stringResource(R.string.home_action_manage_tags)) {
+        onManageTagsClick()
+        true
+    },
     CustomAccessibilityAction(stringResource(R.string.home_action_rename)) {
         onRenameClick()
         true
@@ -225,11 +225,13 @@ private fun boardItemCustomActions(
     },
 )
 
+@Suppress("LongParameterList")
 @Composable
 private fun BoardItemOverflowMenu(
     onPresentClick: () -> Unit,
     onShareClick: () -> Unit,
     onDuplicateClick: () -> Unit,
+    onManageTagsClick: () -> Unit,
     onRenameClick: () -> Unit,
     onDeleteClick: () -> Unit,
 ) {
@@ -273,6 +275,11 @@ private fun BoardItemOverflowMenu(
                 label = stringResource(R.string.home_action_duplicate),
                 icon = ChalkmateIcons.Duplicate,
                 onClick = runAndDismiss(onDuplicateClick),
+            )
+            BoardOverflowMenuItem(
+                label = stringResource(R.string.home_action_manage_tags),
+                icon = ChalkmateIcons.Tag,
+                onClick = runAndDismiss(onManageTagsClick),
             )
             BoardOverflowMenuItem(
                 label = stringResource(R.string.home_action_rename),

@@ -14,7 +14,28 @@ data class HomeBoardItem(
     val pageCount: Int,
     val editedToday: Boolean,
     val editedWhen: String,
+    val tags: List<String> = emptyList(),
 )
+
+/** Dialog state for assigning tags to a single board (`HT2`). */
+@Immutable
+data class ManageTagsDialogState(
+    val boardId: BoardId,
+    val boardTitle: String,
+    val selectedTags: Set<String>,
+    val availableTags: List<String>,
+    val draftTag: String = "",
+    val errorKind: ManageTagsErrorKind? = null,
+    val isSaving: Boolean = false,
+)
+
+/** Validation feedback shown inside the Manage tags dialog (`HT2`). */
+@Immutable
+enum class ManageTagsErrorKind {
+    BLANK_OR_INVALID,
+    MAX_TAGS_REACHED,
+    TOO_LONG,
+}
 
 /** Dialog state for renaming a board (`BH4`). */
 @Immutable
@@ -86,19 +107,27 @@ data class HomeUiState(
     val templatesSheetVisible: Boolean = false,
     val duplicateFeedback: HomeDuplicateFeedback? = null,
     val thumbnailsByBoardId: Map<BoardId, ByteArray> = emptyMap(),
+    val availableTags: List<String> = emptyList(),
+    val activeTagFilter: String? = null,
+    val manageTagsDialog: ManageTagsDialogState? = null,
 ) {
     /** `true` when the user entered non-blank search text (`HS1`). */
     val hasSearchQuery: Boolean
         get() = searchQuery.isNotBlank()
 
-    /** Filtered and sorted boards rendered by the list or grid (`HS1`). */
+    /** `true` when either a search query or a tag filter is active (`HS1`, `HT2`). */
+    val hasActiveFilter: Boolean
+        get() = hasSearchQuery || !activeTagFilter.isNullOrBlank()
+
+    /** Filtered and sorted boards rendered by the list or grid (`HS1`, `HT2`). */
     val visibleItems: List<HomeBoardItem>
         get() {
             val trimmed = searchQuery.trim()
-            val filtered = if (trimmed.isEmpty()) {
-                items
-            } else {
-                items.filter { it.title.contains(trimmed, ignoreCase = true) }
+            val tagKey = activeTagFilter?.trim()?.lowercase().orEmpty()
+            val filtered = items.filter { item ->
+                val matchesSearch = trimmed.isEmpty() || item.title.contains(trimmed, ignoreCase = true)
+                val matchesTag = tagKey.isEmpty() || item.tags.any { it.trim().lowercase() == tagKey }
+                matchesSearch && matchesTag
             }
             return when (sortOrder) {
                 BoardSortOrder.RECENTLY_EDITED -> filtered
@@ -116,7 +145,7 @@ data class HomeUiState(
             }
         }
 
-    /** `true` when boards exist but none match the active search query (`HS1`). */
+    /** `true` when boards exist but none match the active search query or tag filter (`HS1`, `HT2`). */
     val isEmptySearch: Boolean
-        get() = isLoaded && items.isNotEmpty() && hasSearchQuery && visibleItems.isEmpty()
+        get() = isLoaded && items.isNotEmpty() && hasActiveFilter && visibleItems.isEmpty()
 }

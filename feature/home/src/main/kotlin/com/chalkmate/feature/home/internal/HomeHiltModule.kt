@@ -6,6 +6,7 @@ import com.chalkmate.core.domain.api.BoardReader
 import com.chalkmate.core.domain.api.BoardSummaryReader
 import com.chalkmate.core.domain.api.BoardThumbnailProvider
 import com.chalkmate.core.domain.api.BoardTitleFormatter
+import com.chalkmate.core.domain.api.CopyBoardTagsUseCase
 import com.chalkmate.core.domain.api.CreateBoardFromTemplateUseCase
 import com.chalkmate.core.domain.api.CreateBoardUseCase
 import com.chalkmate.core.domain.api.DeleteBoardUseCase
@@ -17,6 +18,7 @@ import com.chalkmate.core.domain.api.ObserveBoardSummariesUseCase
 import com.chalkmate.core.domain.api.OpLogWriter
 import com.chalkmate.core.domain.api.RenameBoardUseCase
 import com.chalkmate.core.domain.api.SessionSettingsRepository
+import com.chalkmate.core.domain.api.SetBoardTagsUseCase
 import com.chalkmate.core.domain.api.TeacherIdProvider
 import com.chalkmate.core.model.BoardId
 import com.chalkmate.core.model.ElementId
@@ -52,6 +54,8 @@ internal class HomeViewModelDependencies(
     val createBoardFromTemplate: CreateBoardFromTemplateUseCase? = null,
     val duplicateBoard: DuplicateBoardUseCase? = null,
     val thumbnailProvider: BoardThumbnailProvider? = null,
+    val setBoardTags: SetBoardTagsUseCase? = null,
+    val copyBoardTags: CopyBoardTagsUseCase? = null,
 )
 
 @Module
@@ -102,6 +106,7 @@ internal abstract class HomeHiltModule {
             val ids = optionalIdGenerator.orElseGet { DefaultHomeIdGenerator }
             val titleFormatter = optionalTitleFormatter.orElseGet { DefaultBoardTitleFormatter() }
             val clock = optionalClock.orElse(Clock.System)
+            val settingsRepo = optionalSessionSettingsRepository.orElse(null)
             return HomeViewModelDependencies(
                 observeBoardSummaries = ObserveBoardSummariesUseCase(boardSummaryReader),
                 createBoard = CreateBoardUseCase(opLogWriter, titleFormatter, ids, clock),
@@ -110,13 +115,15 @@ internal abstract class HomeHiltModule {
                 boardTitleFormatter = titleFormatter,
                 clock = clock,
                 dispatchers = dispatchers,
-                sessionSettingsRepository = optionalSessionSettingsRepository.orElse(null),
+                sessionSettingsRepository = settingsRepo,
                 importBoardBackup = optionalBackupImporter.orElse(null)?.let(::ImportBoardBackupUseCase),
                 createBoardFromTemplate = CreateBoardFromTemplateUseCase(opLogWriter, ids, clock),
                 duplicateBoard = optionalBoardReader.orElse(null)?.let { reader ->
                     DuplicateBoardUseCase(reader, opLogWriter, ids, clock)
                 },
                 thumbnailProvider = optionalThumbnailProvider.orElse(null),
+                setBoardTags = settingsRepo?.let(::SetBoardTagsUseCase),
+                copyBoardTags = settingsRepo?.let(::CopyBoardTagsUseCase),
             )
         }
     }
