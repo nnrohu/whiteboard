@@ -20,6 +20,7 @@ always list what was considered and why it lost.
 | [0012](0012-set-page-title-and-canvas-ops-1-4.md) | `set_page_title` and `canvas-ops` 1.4 | Accepted |
 | [0013](0013-reorder-pages-and-canvas-ops-1-5.md) | `reorder_pages` and `canvas-ops` 1.5 | Accepted |
 | [0014](0014-reorder-elements-and-canvas-ops-1-6.md) | `reorder_elements` and `canvas-ops` 1.6 | Accepted |
+| [0015](0015-mlkit-digital-ink-and-network-allowlist.md) | ML Kit Digital Ink and release network permission allow-list | Accepted |
 
 ## Process
 

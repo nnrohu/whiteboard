@@ -64,7 +64,7 @@ jobs:
         run: |
           set -euo pipefail
           ./gradlew \
-            :app:checkReleaseNoInternetPermission \
+            :app:checkReleaseAllowedPermissions \
             :app:checkReleaseNoBenchmarkSeedProvider \
             :app:assembleRelease \
             :app:bundleRelease \

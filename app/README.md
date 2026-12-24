@@ -29,7 +29,7 @@ Everything. See [docs/architecture.md](../docs/architecture.md#modules); anythin
 ## How to test
 - Unit tests (`AppModuleTest`, `AppStartViewModelTest`, `AttachedDrawExecutorTest`, `BoardInkSurfaceMappingTest`, `LocalImageNormalizerTest`, `AppBoardPdfExporterTest`): `./gradlew :app:testDebugUnitTest`
 - Clean-install smoke, security, PNG export, image normalization, configuration & process-death tests (`MainActivitySmokeTest`, `AppManifestSecurityTest`, `AppBoardImageExporterTest`, `LocalImageNormalizerInstrumentedTest`, `MainActivityUiConfigurationTest`, `MainActivityProcessDeathTest`, isolated per test by `AndroidX Test Orchestrator` with `clearPackageData = true`): `./gradlew :app:connectedDebugAndroidTest`
-- Release manifest offline check: `./gradlew :app:checkReleaseNoInternetPermission`
+- Release manifest permission allow-list check (`ADR 0015`): `./gradlew :app:checkReleaseAllowedPermissions`
 - Regenerate Baseline and Startup Profiles on a connected Android 13+ device or emulator: `./gradlew :app:generateBaselineProfile`
 - Seed fixtures in `benchmark` APK before launch:
   - 1,000-stroke board (`S1-21`): `./gradlew :app:installBenchmark && adb shell content call --uri content://com.advik.whiteboard.benchmark.seed --method seed`
