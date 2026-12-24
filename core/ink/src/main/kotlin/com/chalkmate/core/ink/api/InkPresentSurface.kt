@@ -56,8 +56,10 @@ import com.chalkmate.core.ink.internal.drawDryPageFrame
 import com.chalkmate.core.ink.internal.drawPageBackground
 import com.chalkmate.core.ink.internal.dryPageImageKey
 import com.chalkmate.core.ink.internal.notifyDryPageDrawn
+import com.chalkmate.core.ink.internal.rememberInterleavedRuns
 import com.chalkmate.core.ink.internal.rememberNonStrokeOverlay
 import com.chalkmate.core.ink.internal.resolveDryPageBitmapSize
+import com.chalkmate.core.ink.internal.tryDrawInterleavedSurface
 import com.chalkmate.core.model.BoardId
 import com.chalkmate.core.model.Element
 import com.chalkmate.core.model.Page
@@ -115,6 +117,7 @@ fun InkPresentSurface(
     val layerRevision = remember { mutableIntStateOf(0) }
     val strokes = remember(page.elements) { page.elements.filterIsInstance<Element.Stroke>() }
     val overlay = rememberNonStrokeOverlay(page.elements, palette, imageProvider)
+    val interleavedRuns = rememberInterleavedRuns(page.elements, strokes)
     val latestOnDryPageDrawn = rememberUpdatedState(onDryPageDrawn)
     val latestOnCanvasTap = rememberUpdatedState(onCanvasTap)
     val trailState = rememberLaserTrailState(page.id, laserEnabled)
@@ -143,26 +146,9 @@ fun InkPresentSurface(
         pageBackground = page.background,
     )
     PresentSurfaceLayout(
-        holder = holder,
-        drawNotifier = drawNotifier,
-        page = page,
-        strokes = strokes,
-        overlay = overlay,
-        palette = palette,
-        canvasSizeState = canvasSizeState,
-        pageToCanvasMatrix = pageToCanvasMatrix,
-        layerRevision = layerRevision,
-        strokesLoaded = strokesLoaded,
-        diskImageKey = diskImageKey,
-        trailState = trailState,
-        laserEnabled = laserEnabled,
-        laserColor = laserColor,
-        laserGlowColor = laserGlowColor,
-        laserCoreWidth = laserCoreWidth,
-        laserGlowWidth = laserGlowWidth,
-        latestOnDryPageDrawn = latestOnDryPageDrawn,
-        latestOnCanvasTap = latestOnCanvasTap,
-        modifier = modifier,
+        holder, drawNotifier, page, strokes, overlay, palette, canvasSizeState, pageToCanvasMatrix, layerRevision,
+        strokesLoaded, diskImageKey, trailState, laserEnabled, laserColor, laserGlowColor, laserCoreWidth,
+        laserGlowWidth, latestOnDryPageDrawn, latestOnCanvasTap, interleavedRuns, modifier,
     )
 }
 
@@ -234,6 +220,7 @@ private fun PresentSurfaceLayout(
     laserGlowWidth: Dp,
     latestOnDryPageDrawn: State<(PageId?) -> Unit>,
     latestOnCanvasTap: State<() -> Unit>,
+    interleavedRuns: List<com.chalkmate.core.ink.internal.ZOrderRun>?,
     modifier: Modifier = Modifier,
 ) {
     val canvasSize = canvasSizeState.value
@@ -245,26 +232,23 @@ private fun PresentSurfaceLayout(
                 val w = size.width.roundToInt()
                 val h = size.height.roundToInt()
                 val nativeCanvas = drawContext.canvas.nativeCanvas
-                if (layerRevision.intValue >= 0 && drawDryPageFrame(
-                        cache = holder.pageBitmapCache,
-                        renderer = holder.renderer,
-                        saveLayerPaint = holder.saveLayerPaint,
-                        pageId = page.id,
-                        widthPx = w,
-                        heightPx = h,
-                        palette = palette,
-                        visibleStrokes = strokes,
-                        canvasSize = canvasSize,
-                        pageToCanvasMatrix = pageToCanvasMatrix,
-                        strokesLoaded = strokesLoaded,
-                        diskImageKey = diskImageKey,
-                        nativeCanvas = nativeCanvas,
-                        pageBackground = page.background,
-                    ) { drawPageBackground(nativeCanvas, page.background, palette, w, h) }
+                if (tryDrawInterleavedSurface(
+                        drawContext.canvas, interleavedRuns, strokesLoaded, w, h, page.background, palette,
+                        Viewport.FIT, holder.strokeCache, holder.renderer, holder.saveLayerPaint, overlay.imageProvider,
+                    )
                 ) {
                     notifyDryPageDrawn(drawNotifier, holder.pageBitmapCache, page.id, latestOnDryPageDrawn)
+                } else {
+                    if (layerRevision.intValue >= 0 && drawDryPageFrame(
+                            holder.pageBitmapCache, holder.renderer, holder.saveLayerPaint, page.id, w, h, palette,
+                            strokes, canvasSize, pageToCanvasMatrix, strokesLoaded, diskImageKey, nativeCanvas,
+                            page.background,
+                        ) { drawPageBackground(nativeCanvas, page.background, palette, w, h) }
+                    ) {
+                        notifyDryPageDrawn(drawNotifier, holder.pageBitmapCache, page.id, latestOnDryPageDrawn)
+                    }
+                    if (strokesLoaded) overlay.drawIfReady(nativeCanvas, w, h, Viewport.FIT)
                 }
-                if (strokesLoaded) overlay.drawIfReady(nativeCanvas, w, h, Viewport.FIT)
                 if (laserEnabled) {
                     drawLaserTrail(
                         points = trailState.points.value,

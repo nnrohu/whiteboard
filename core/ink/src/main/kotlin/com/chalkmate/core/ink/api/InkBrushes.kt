@@ -85,6 +85,7 @@ object InkBrushes {
     fun createWetInkBrush(
         family: ModelBrushFamily,
         opaqueColorArgb: Int,
+        sizePageUnits: Float = nominalSize(family).toFloat(),
         epsilon: Float = DEFAULT_EPSILON_PAGE_UNITS,
     ): InkBrush {
         val effectiveArgb = if (family == ModelBrushFamily.HIGHLIGHTER) {
@@ -92,24 +93,28 @@ object InkBrushes {
         } else {
             opaqueColorArgb
         }
-        return createInkBrush(family = family, colorArgb = effectiveArgb, epsilon = epsilon)
+        return createInkBrush(
+            family = family,
+            colorArgb = effectiveArgb,
+            sizePageUnits = sizePageUnits,
+            epsilon = epsilon,
+        )
     }
 
     /**
-     * Maps an Ink [inkBrush] to a theme-agnostic model [ModelBrush] carrying [colorToken].
-     *
-     * Pen and highlighter brushes always normalize to their fixed nominal page-unit sizes (4 and 24).
+     * Maps an Ink [inkBrush] to a theme-agnostic model [ModelBrush] carrying [colorToken],
+     * preserving configured width presets within valid schema bounds.
      */
     fun toModelBrush(inkBrush: InkBrush, colorToken: ColorToken): ModelBrush = when (inkBrush.family) {
         penBrushFamily -> ModelBrush(
             family = ModelBrushFamily.PEN,
-            size = PEN_SIZE_PAGE_UNITS,
+            size = inkBrush.size.toDouble().coerceIn(MIN_MARKER_SIZE, ModelBrush.MAX_SIZE),
             color = colorToken,
         )
 
         highlighterBrushFamily, anySelfOverlapHighlighterFamily -> ModelBrush(
             family = ModelBrushFamily.HIGHLIGHTER,
-            size = HIGHLIGHTER_SIZE_PAGE_UNITS,
+            size = inkBrush.size.toDouble().coerceIn(MIN_MARKER_SIZE, ModelBrush.MAX_SIZE),
             color = colorToken,
         )
 

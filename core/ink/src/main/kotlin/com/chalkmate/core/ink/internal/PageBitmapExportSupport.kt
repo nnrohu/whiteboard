@@ -45,6 +45,21 @@ internal class PageExportRenderer(private val target: Bitmap) {
             widthPx = target.width,
             heightPx = target.height,
         )
+        if (hasInterleavedZOrder(page.elements)) {
+            drawInterleavedRuns(
+                composeCanvas = composeCanvas,
+                runs = buildZOrderRuns(page.elements),
+                palette = palette,
+                canvasWidth = target.width.toFloat(),
+                canvasHeight = target.height.toFloat(),
+                pageToCanvasMatrix = identityMatrix,
+                strokeCache = strokeCache,
+                renderer = renderer,
+                saveLayerPaint = saveLayerPaint,
+                imageProvider = imageProvider,
+            )
+            return
+        }
         val strokes = page.elements.filterIsInstance<Element.Stroke>()
         if (strokes.isNotEmpty()) {
             drawStrokeRange(
