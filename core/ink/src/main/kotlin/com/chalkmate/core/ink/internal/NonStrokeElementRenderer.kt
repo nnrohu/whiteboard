@@ -16,6 +16,7 @@ import com.chalkmate.core.ink.api.InkImageProvider
 import com.chalkmate.core.ink.api.InkSurfacePalette
 import com.chalkmate.core.model.BrushFamily
 import com.chalkmate.core.model.Element
+import com.chalkmate.core.model.ElementRotation
 import com.chalkmate.core.model.ElementTransform
 import com.chalkmate.core.model.EquationFormatter
 import com.chalkmate.core.model.ShapeKind
@@ -101,46 +102,68 @@ internal fun drawNonStrokeElements(
     try {
         nativeCanvas.concat(pageToCanvasMatrix)
         for (element in elements) {
-            when (element) {
-                is Element.Shape -> drawShapeElement(nativeCanvas, element, palette)
-
-                is Element.Text -> drawStaticTextBlock(
-                    canvas = nativeCanvas,
-                    content = element.text,
-                    x = element.bounds.x.toFloat(),
-                    y = element.bounds.y.toFloat(),
-                    widthPx = maxOf(element.bounds.w.toInt(), 1),
-                    colorArgb = palette.resolveStrokeArgb(element.style.color, BrushFamily.PEN),
-                    textSizePx = (element.style.size ?: ElementTransform.DEFAULT_TEXT_SIZE).toFloat(),
-                    typeface = when (element.style.font) {
-                        TextFont.HAND -> Typeface.create("cursive", Typeface.NORMAL)
-                        TextFont.PRINT -> Typeface.SANS_SERIF
-                    },
-                )
-
-                is Element.Equation -> {
-                    val formatted = EquationFormatter.format(element.latex)
-                    if (formatted.isNotEmpty()) {
-                        drawStaticTextBlock(
-                            canvas = nativeCanvas,
-                            content = formatted,
-                            x = element.bounds.x.toFloat(),
-                            y = element.bounds.y.toFloat(),
-                            widthPx = maxOf(element.bounds.w.toInt(), 1),
-                            colorArgb = palette.resolveStrokeArgb(element.style.color, BrushFamily.PEN),
-                            textSizePx = (element.style.size ?: DEFAULT_EQUATION_SIZE).toFloat(),
-                            typeface = Typeface.SERIF,
-                        )
-                    }
+            val rotation = element.rotation
+            if (ElementRotation.isZero(rotation)) {
+                drawSingleNonStrokeElement(nativeCanvas, element, palette, imageProvider)
+            } else {
+                val cx = (element.bounds.x + element.bounds.w / 2.0).toFloat()
+                val cy = (element.bounds.y + element.bounds.h / 2.0).toFloat()
+                val elemSave = nativeCanvas.save()
+                try {
+                    nativeCanvas.rotate(checkNotNull(rotation).toFloat(), cx, cy)
+                    drawSingleNonStrokeElement(nativeCanvas, element, palette, imageProvider)
+                } finally {
+                    nativeCanvas.restoreToCount(elemSave)
                 }
-
-                is Element.Image -> drawImageElement(nativeCanvas, element, palette, imageProvider)
-
-                is Element.Stroke -> Unit
             }
         }
     } finally {
         nativeCanvas.restoreToCount(saveCount)
+    }
+}
+
+private fun drawSingleNonStrokeElement(
+    nativeCanvas: Canvas,
+    element: Element,
+    palette: InkSurfacePalette,
+    imageProvider: InkImageProvider?,
+) {
+    when (element) {
+        is Element.Shape -> drawShapeElement(nativeCanvas, element, palette)
+
+        is Element.Text -> drawStaticTextBlock(
+            canvas = nativeCanvas,
+            content = element.text,
+            x = element.bounds.x.toFloat(),
+            y = element.bounds.y.toFloat(),
+            widthPx = maxOf(element.bounds.w.toInt(), 1),
+            colorArgb = palette.resolveStrokeArgb(element.style.color, BrushFamily.PEN),
+            textSizePx = (element.style.size ?: ElementTransform.DEFAULT_TEXT_SIZE).toFloat(),
+            typeface = when (element.style.font) {
+                TextFont.HAND -> Typeface.create("cursive", Typeface.NORMAL)
+                TextFont.PRINT -> Typeface.SANS_SERIF
+            },
+        )
+
+        is Element.Equation -> {
+            val formatted = EquationFormatter.format(element.latex)
+            if (formatted.isNotEmpty()) {
+                drawStaticTextBlock(
+                    canvas = nativeCanvas,
+                    content = formatted,
+                    x = element.bounds.x.toFloat(),
+                    y = element.bounds.y.toFloat(),
+                    widthPx = maxOf(element.bounds.w.toInt(), 1),
+                    colorArgb = palette.resolveStrokeArgb(element.style.color, BrushFamily.PEN),
+                    textSizePx = (element.style.size ?: DEFAULT_EQUATION_SIZE).toFloat(),
+                    typeface = Typeface.SERIF,
+                )
+            }
+        }
+
+        is Element.Image -> drawImageElement(nativeCanvas, element, palette, imageProvider)
+
+        is Element.Stroke -> Unit
     }
 }
 

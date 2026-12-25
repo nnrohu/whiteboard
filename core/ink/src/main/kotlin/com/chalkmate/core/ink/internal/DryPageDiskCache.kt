@@ -167,6 +167,8 @@ internal fun computeDryPageFingerprint(key: DryPageCacheKey, strokes: List<Eleme
         hasher.addInt(brush.family.ordinal)
         hasher.addString(brush.color.value)
         hasher.addLong(brush.size.toRawBits())
+        val rot = stroke.rotation
+        if (rot != null && rot != 0.0) hasher.addLong(rot.toRawBits())
         hasher.addInt(key.palette.resolveStrokeArgb(brush.color, brush.family))
         hasher.addInt(stroke.points.size)
         for (point in stroke.points) {

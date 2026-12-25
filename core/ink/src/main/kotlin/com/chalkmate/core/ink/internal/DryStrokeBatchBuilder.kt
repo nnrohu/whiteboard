@@ -184,6 +184,8 @@ private suspend fun rasterizeChunksSequential(
                 renderer = renderer,
                 saveLayerPaint = saveLayerPaint,
                 cullOffscreen = cullOffscreen,
+                bounds = strokes[strokeIndex].bounds,
+                rotationDegrees = strokes[strokeIndex].rotation,
             )
             strokeIndex++
         }
@@ -221,6 +223,8 @@ private suspend fun rasterizeSequential(
             renderer = renderer,
             saveLayerPaint = saveLayerPaint,
             cullOffscreen = cullOffscreen,
+            bounds = stroke.bounds,
+            rotationDegrees = stroke.rotation,
         )
     }
 }

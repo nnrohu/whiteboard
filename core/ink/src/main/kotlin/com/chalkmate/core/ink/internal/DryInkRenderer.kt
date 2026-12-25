@@ -14,10 +14,12 @@ import androidx.ink.rendering.android.canvas.CanvasStrokeRenderer
 import androidx.ink.strokes.MutableStrokeInputBatch
 import com.chalkmate.core.ink.api.InkStrokeMapper
 import com.chalkmate.core.ink.api.InkSurfacePalette
+import com.chalkmate.core.model.Bounds
 import com.chalkmate.core.model.BrushFamily
 import com.chalkmate.core.model.ColorToken
 import com.chalkmate.core.model.Element
 import com.chalkmate.core.model.ElementId
+import com.chalkmate.core.model.ElementRotation
 import com.chalkmate.core.model.PageId
 import kotlin.math.ceil
 import kotlin.math.floor
@@ -202,6 +204,24 @@ internal fun drawStrokeRange(
             pageToCanvasMatrix = pageToCanvasMatrix,
             renderer = renderer,
             saveLayerPaint = saveLayerPaint,
+            bounds = stroke.bounds,
+            rotationDegrees = stroke.rotation,
+        )
+    }
+}
+
+internal fun resolveElementMatrix(
+    pageToCanvasMatrix: AndroidMatrix,
+    bounds: Bounds?,
+    rotationDegrees: Double?,
+): AndroidMatrix = if (bounds == null || ElementRotation.isZero(rotationDegrees)) {
+    pageToCanvasMatrix
+} else {
+    AndroidMatrix(pageToCanvasMatrix).apply {
+        preRotate(
+            checkNotNull(rotationDegrees).toFloat(),
+            (bounds.x + bounds.w / 2.0).toFloat(),
+            (bounds.y + bounds.h / 2.0).toFloat(),
         )
     }
 }
@@ -218,9 +238,12 @@ internal fun drawSingleDryStroke(
     renderer: CanvasStrokeRenderer,
     saveLayerPaint: Paint,
     cullOffscreen: Boolean = false,
+    bounds: Bounds? = null,
+    rotationDegrees: Double? = null,
 ) {
+    val drawMatrix = resolveElementMatrix(pageToCanvasMatrix, bounds, rotationDegrees)
     val mappedBounds = if (family == BrushFamily.HIGHLIGHTER || cullOffscreen) {
-        computeStrokeBoundsPx(inkStroke, canvasWidth, canvasHeight, pageToCanvasMatrix)
+        computeStrokeBoundsPx(inkStroke, canvasWidth, canvasHeight, drawMatrix)
     } else {
         null
     }
@@ -231,7 +254,7 @@ internal fun drawSingleDryStroke(
             inkStroke = inkStroke,
             isDarkTheme = isDarkTheme,
             strokeBounds = checkNotNull(mappedBounds),
-            pageToCanvasMatrix = pageToCanvasMatrix,
+            pageToCanvasMatrix = drawMatrix,
             renderer = renderer,
             saveLayerPaint = saveLayerPaint,
         )
@@ -239,7 +262,7 @@ internal fun drawSingleDryStroke(
         drawDryStrokeDirect(
             nativeCanvas = canvas.nativeCanvas,
             inkStroke = inkStroke,
-            pageToCanvasMatrix = pageToCanvasMatrix,
+            pageToCanvasMatrix = drawMatrix,
             renderer = renderer,
         )
     }
