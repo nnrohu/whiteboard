@@ -92,3 +92,63 @@ jobs:
             **/build/reports/
             **/build/test-results/
           retention-days: 14
+
+  backend:
+    name: Backend
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+
+      - name: Detect backend or contract changes
+        id: changes
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BEFORE_SHA: ${{ github.event.before }}
+          HEAD_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          run_backend=true
+          changed=""
+
+          if [[ "$EVENT_NAME" == "pull_request" ]]; then
+            if git rev-parse --verify HEAD^1 >/dev/null 2>&1; then
+              changed=$(git diff --name-only HEAD^1 HEAD)
+            fi
+          elif [[ "$EVENT_NAME" == "push" && -n "$BEFORE_SHA" && "$BEFORE_SHA" != "0000000000000000000000000000000000000000" ]]; then
+            if git fetch --no-tags --depth=1 origin "$BEFORE_SHA" >/dev/null 2>&1; then
+              changed=$(git diff --name-only "$BEFORE_SHA" "$HEAD_SHA")
+            fi
+          fi
+
+          if [[ -n "$changed" ]]; then
+            hit=$(printf '%s\n' "$changed" | grep -E '(^backend/|^contracts/|^\.github/workflows/ci\.yml$)' || true)
+            if [[ -z "$hit" ]]; then
+              run_backend=false
+              echo "No backend/ or contracts/ changes; skipping Python checks." >> "$GITHUB_STEP_SUMMARY"
+            fi
+          fi
+
+          echo "run_backend=$run_backend" >> "$GITHUB_OUTPUT"
+
+      - uses: astral-sh/setup-uv@v10.4.2
+        if: steps.changes.outputs.run_backend == 'true'
+        with:
+          python-version: '3.12'
+          enable-cache: true
+          cache-dependency-glob: backend/agent-gateway/uv.lock
+
+      - name: Sync backend dependencies
+        if: steps.changes.outputs.run_backend == 'true'
+        working-directory: backend/agent-gateway
+        run: uv sync --frozen
+
+      - name: Ruff, mypy, pytest
+        if: steps.changes.outputs.run_backend == 'true'
+        working-directory: backend/agent-gateway
+        run: |
+          uv run ruff check .
+          uv run mypy
+          uv run pytest
