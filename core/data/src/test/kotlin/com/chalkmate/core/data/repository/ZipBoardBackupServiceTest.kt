@@ -4,6 +4,9 @@ import com.chalkmate.core.domain.api.IdGenerator
 import com.chalkmate.core.domain.api.LocalImageAssetStore
 import com.chalkmate.core.domain.api.OpLogReader
 import com.chalkmate.core.domain.api.OpLogWriter
+import com.chalkmate.core.domain.api.SessionSettingsRepository
+import com.chalkmate.core.domain.api.tagsFor
+import com.chalkmate.core.domain.api.withBoardTags
 import com.chalkmate.core.model.AssetId
 import com.chalkmate.core.model.Author
 import com.chalkmate.core.model.BoardId
@@ -21,6 +24,7 @@ import com.chalkmate.core.model.UndoRedoHistory
 import com.chalkmate.core.model.UserId
 import com.chalkmate.core.testing.api.FakeDispatcherProvider
 import com.chalkmate.core.testing.api.FakeIdGenerator
+import com.chalkmate.core.testing.api.FakeSessionSettingsRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.TestCoroutineScheduler
@@ -237,6 +241,66 @@ class ZipBoardBackupServiceTest {
         assertTrue(h.repo.boards.isEmpty())
     }
 
+    @Test
+    fun `untagged export stays v1, tagged export emits v2 and restores tags onto remapped boardId`() = runTest {
+        val settings = FakeSessionSettingsRepository()
+        val h = newHarness(testScheduler, sessionSettingsRepository = settings)
+        val untaggedId = BoardId("b_min")
+        h.repo.appendAll(validMinimalOps(h.ids))
+        val v1File = File(tempDir, "untagged.chalkmate")
+        assertTrue(h.service.exportToFile(untaggedId, v1File).getOrThrow() > 0L)
+        assertEquals(BACKUP_MANIFEST_JSON, readManifestText(v1File))
+
+        val taggedId = BoardId("b_tagged")
+        val taggedOps = validMinimalOps(h.ids).map {
+            (it as CanvasOp.CreatePage).copy(boardId = taggedId)
+        }
+        h.repo.appendAll(taggedOps)
+        settings.updateSettings { it.withBoardTags(taggedId, setOf("Algebra", "Grade 8")) }
+        val v2File = File(tempDir, "tagged.chalkmate")
+        assertTrue(h.service.exportToFile(taggedId, v2File).getOrThrow() > 0L)
+        assertEquals(
+            """{"format":"chalkmate-board","version":2,"tags":["Algebra","Grade 8"]}""",
+            readManifestText(v2File),
+        )
+
+        val imported = h.service.importFromStream(v2File.inputStream()).getOrThrow()
+        assertNotEquals(taggedId, imported.boardId)
+        assertEquals(setOf("Algebra", "Grade 8"), settings.getSettings().tagsFor(imported.boardId))
+        assertEquals(setOf("Algebra", "Grade 8"), settings.getSettings().tagsFor(taggedId))
+    }
+
+    @Test
+    fun `import rejects malformed v2 manifests, unknown keys, excess tags, and oversized tags`() = runTest {
+        val h = newHarness(testScheduler, sessionSettingsRepository = FakeSessionSettingsRepository())
+        val goodOpsLine = validMinimalOps(h.ids).joinToString("\n", transform = CanvasOpJson::encodeOp)
+        val badManifests = listOf(
+            """{"format":"chalkmate-board","version":1,"tags":["Math"]}""",
+            """{"format":"chalkmate-board","version":2,"tags":[]}""",
+            """{"format":"chalkmate-board","version":2,"tags":["Math"],"extra":true}""",
+            """{"format":"chalkmate-board","version":2,"tags":["a","b","c","d","e","f"]}""",
+            """{"format":"chalkmate-board","version":2,"tags":["${"x".repeat(25)}"]}""",
+            """{"format":"chalkmate-board","version":3}""",
+            """{"format":"chalkmate-board","version":2,"tags":["   "]}""",
+            """not-json""",
+        )
+        badManifests.forEach { json ->
+            val archive = zipOf(
+                "manifest.json" to json.toByteArray(Charsets.UTF_8),
+                "ops.jsonl" to goodOpsLine.toByteArray(Charsets.UTF_8),
+            )
+            assertTrue(
+                h.service.importFromStream(ByteArrayInputStream(archive)).isFailure,
+                "Expected rejection for manifest: $json",
+            )
+        }
+        assertTrue(h.repo.boards.isEmpty())
+    }
+
+    private fun readManifestText(file: File): String = java.util.zip.ZipFile(file).use { zip ->
+        zip.getInputStream(zip.getEntry(BACKUP_MANIFEST_ENTRY)).readBytes().toString(Charsets.UTF_8)
+    }
+
     private fun validMinimalOps(ids: IdGenerator): List<CanvasOp> = listOf(
         CanvasOp.CreatePage(
             ids.nextOpId(),
@@ -264,11 +328,20 @@ class ZipBoardBackupServiceTest {
         scheduler: TestCoroutineScheduler,
         limits: BackupLimits = BackupLimits(),
         failWrite: Boolean = false,
+        sessionSettingsRepository: SessionSettingsRepository? = null,
     ): Harness {
         val ids = FakeIdGenerator()
         val repo = InMemoryOpLogRepo(failWrite)
         val assets = InMemoryAssetStore()
-        val service = ZipBoardBackupService(repo, repo, assets, ids, FakeDispatcherProvider(scheduler), limits)
+        val service = ZipBoardBackupService(
+            repo,
+            repo,
+            assets,
+            ids,
+            FakeDispatcherProvider(scheduler),
+            limits,
+            sessionSettingsRepository,
+        )
         return Harness(ids, repo, assets, service)
     }
 

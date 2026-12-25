@@ -1,6 +1,8 @@
 package com.chalkmate.core.data.repository
 
 import com.chalkmate.core.domain.api.IdGenerator
+import com.chalkmate.core.domain.api.MAX_TAGS_PER_BOARD
+import com.chalkmate.core.domain.api.normalizeBoardTags
 import com.chalkmate.core.model.AssetId
 import com.chalkmate.core.model.BoardId
 import com.chalkmate.core.model.CanvasOp
@@ -10,6 +12,10 @@ import com.chalkmate.core.model.ElementId
 import com.chalkmate.core.model.GroupId
 import com.chalkmate.core.model.OpId
 import com.chalkmate.core.model.PageId
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.Json
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
 
@@ -19,6 +25,7 @@ internal const val BACKUP_ASSETS_PREFIX: String = "assets/"
 internal const val BACKUP_PNG_EXTENSION: String = ".png"
 internal const val BACKUP_FORMAT_NAME: String = "chalkmate-board"
 internal const val BACKUP_FORMAT_VERSION: Int = 1
+internal const val BACKUP_FORMAT_VERSION_V2: Int = 2
 internal const val BACKUP_MANIFEST_JSON: String = """{"format":"chalkmate-board","version":1}"""
 internal const val BACKUP_MAX_ENTRIES: Int = 200
 internal const val BACKUP_MAX_TOTAL_BYTES: Long = 50L * 1024L * 1024L
@@ -28,8 +35,16 @@ internal const val BACKUP_MAX_OPS_COUNT: Int = 50_000
 private const val READ_BUFFER_BYTES: Int = 8192
 
 private val BACKUP_ASSET_ID_PATTERN = Regex("^a_[A-Za-z0-9]{1,40}$")
-private val MANIFEST_PATTERN = Regex(
-    """^\s*\{\s*"format"\s*:\s*"chalkmate-board"\s*,\s*"version"\s*:\s*1\s*}\s*$""",
+private val MANIFEST_JSON = Json {
+    ignoreUnknownKeys = false
+    encodeDefaults = false
+}
+
+@Serializable
+internal data class BackupManifest(
+    @SerialName("format") val format: String,
+    @SerialName("version") val version: Int,
+    @SerialName("tags") val tags: List<String> = emptyList(),
 )
 private val BACKUP_PNG_SIGNATURE = byteArrayOf(
     0x89.toByte(),
@@ -59,9 +74,44 @@ internal fun parseBackupAssetIdOrNull(entryName: String): AssetId? {
 internal fun hasBackupPngSignature(bytes: ByteArray): Boolean = bytes.size > BACKUP_PNG_SIGNATURE.size &&
     BACKUP_PNG_SIGNATURE.indices.all { i -> bytes[i] == BACKUP_PNG_SIGNATURE[i] }
 
-internal fun requireValidBackupManifest(rawBytes: ByteArray) {
+internal fun encodeBackupManifest(tags: Set<String>): String {
+    val normalized = normalizeBoardTags(tags)
+    val manifest = if (normalized.isEmpty()) {
+        BackupManifest(format = BACKUP_FORMAT_NAME, version = BACKUP_FORMAT_VERSION)
+    } else {
+        BackupManifest(
+            format = BACKUP_FORMAT_NAME,
+            version = BACKUP_FORMAT_VERSION_V2,
+            tags = normalized.toList(),
+        )
+    }
+    return MANIFEST_JSON.encodeToString(BackupManifest.serializer(), manifest)
+}
+
+internal fun parseAndValidateBackupManifest(rawBytes: ByteArray): Set<String> {
     val text = rawBytes.toString(Charsets.UTF_8)
-    require(MANIFEST_PATTERN.matches(text)) { "Unsupported or malformed backup manifest.json" }
+    val manifest = try {
+        MANIFEST_JSON.decodeFromString(BackupManifest.serializer(), text)
+    } catch (e: SerializationException) {
+        throw IllegalArgumentException("Unsupported or malformed backup manifest.json", e)
+    }
+    require(manifest.format == BACKUP_FORMAT_NAME) { "Unsupported backup format: ${manifest.format}" }
+    return when (manifest.version) {
+        BACKUP_FORMAT_VERSION -> {
+            require(manifest.tags.isEmpty()) { "v1 backup manifest cannot contain tags" }
+            emptySet()
+        }
+
+        BACKUP_FORMAT_VERSION_V2 -> {
+            require(manifest.tags.isNotEmpty()) { "v2 backup manifest requires non-empty tags" }
+            require(manifest.tags.size <= MAX_TAGS_PER_BOARD) {
+                "Backup manifest exceeds maximum of $MAX_TAGS_PER_BOARD tags"
+            }
+            normalizeBoardTags(manifest.tags)
+        }
+
+        else -> throw IllegalArgumentException("Unsupported backup manifest version: ${manifest.version}")
+    }
 }
 
 internal fun readBoundedEntry(

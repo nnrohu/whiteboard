@@ -7,6 +7,9 @@ import com.chalkmate.core.domain.api.ImportedBoardResult
 import com.chalkmate.core.domain.api.LocalImageAssetStore
 import com.chalkmate.core.domain.api.OpLogReader
 import com.chalkmate.core.domain.api.OpLogWriter
+import com.chalkmate.core.domain.api.SessionSettingsRepository
+import com.chalkmate.core.domain.api.tagsFor
+import com.chalkmate.core.domain.api.withBoardTags
 import com.chalkmate.core.model.AssetId
 import com.chalkmate.core.model.BoardId
 import com.chalkmate.core.model.CanvasOp
@@ -33,6 +36,7 @@ internal class ZipBoardBackupService(
     private val idGenerator: IdGenerator,
     private val dispatchers: DispatcherProvider,
     private val limits: BackupLimits = BackupLimits(),
+    private val sessionSettingsRepository: SessionSettingsRepository? = null,
 ) : BoardBackupArchive {
     override suspend fun exportToFile(boardId: BoardId, outputFile: File): Result<Long> = withContext(dispatchers.io) {
         try {
@@ -40,7 +44,8 @@ internal class ZipBoardBackupService(
             require(ops.isNotEmpty()) { "Board ${boardId.value} does not exist" }
             val board = UndoRedoHistory.rebuild(boardId, ops).board
             require(board.pages.isNotEmpty()) { "Board ${boardId.value} has no pages to export" }
-            val sizeBytes = writeArchiveAtomically(outputFile, ops, collectBackupAssetIds(ops))
+            val tags = sessionSettingsRepository?.getSettings()?.tagsFor(boardId).orEmpty()
+            val sizeBytes = writeArchiveAtomically(outputFile, ops, collectBackupAssetIds(ops), tags)
             Result.success(sizeBytes)
         } catch (e: IllegalArgumentException) {
             Result.failure(e)
@@ -66,13 +71,18 @@ internal class ZipBoardBackupService(
             }
         }
 
-    private suspend fun writeArchiveAtomically(outputFile: File, ops: List<CanvasOp>, assetIds: Set<AssetId>): Long {
+    private suspend fun writeArchiveAtomically(
+        outputFile: File,
+        ops: List<CanvasOp>,
+        assetIds: Set<AssetId>,
+        tags: Set<String>,
+    ): Long {
         ensureParentDirectory(outputFile)
         val tempFile = File(outputFile.parentFile ?: outputFile.absoluteFile.parentFile, "${outputFile.name}.tmp")
         try {
             FileOutputStream(tempFile).use { fileOut ->
                 ZipOutputStream(BufferedOutputStream(fileOut)).use { zip ->
-                    zip.writeTextEntry(BACKUP_MANIFEST_ENTRY, BACKUP_MANIFEST_JSON)
+                    zip.writeTextEntry(BACKUP_MANIFEST_ENTRY, encodeBackupManifest(tags))
                     zip.writeTextEntry(
                         BACKUP_OPS_ENTRY,
                         ops.joinToString(separator = "\n", transform = CanvasOpJson::encodeOp),
@@ -142,11 +152,11 @@ internal class ZipBoardBackupService(
 
         val manifest = requireNotNull(manifestBytes) { "Backup is missing $BACKUP_MANIFEST_ENTRY" }
         val opsRaw = requireNotNull(opsBytes) { "Backup is missing $BACKUP_OPS_ENTRY" }
-        requireValidBackupManifest(manifest)
+        val tags = parseAndValidateBackupManifest(manifest)
         val sourceOps = decodeBackupOps(opsRaw, limits.maxOpsCount)
         val sourceSnapshot = UndoRedoHistory.rebuild(sourceOps.first().boardId, sourceOps)
         require(sourceSnapshot.board.pages.isNotEmpty()) { "Backup board contains no live pages" }
-        return ParsedBackup(sourceOps = sourceOps, assets = assets)
+        return ParsedBackup(sourceOps = sourceOps, assets = assets, tags = tags)
     }
 
     private suspend fun commitImportedBoard(parsed: ParsedBackup): ImportedBoardResult {
@@ -163,6 +173,9 @@ internal class ZipBoardBackupService(
             }
             opLogWriter.appendAll(remappedOps)
             committed = true
+            if (parsed.tags.isNotEmpty() && sessionSettingsRepository != null) {
+                sessionSettingsRepository.updateSettings { it.withBoardTags(remapper.boardId, parsed.tags) }
+            }
         } finally {
             if (!committed) {
                 writtenAssets.forEach { assetStore.deleteAsset(it) }
@@ -196,7 +209,11 @@ internal data class BackupLimits(
     val maxOpsCount: Int = BACKUP_MAX_OPS_COUNT,
 )
 
-private class ParsedBackup(val sourceOps: List<CanvasOp>, val assets: Map<AssetId, ByteArray>)
+private class ParsedBackup(
+    val sourceOps: List<CanvasOp>,
+    val assets: Map<AssetId, ByteArray>,
+    val tags: Set<String> = emptySet(),
+)
 
 private fun ensureParentDirectory(outputFile: File) {
     val parent = outputFile.parentFile ?: return
