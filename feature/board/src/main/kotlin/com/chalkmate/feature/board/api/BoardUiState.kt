@@ -121,6 +121,7 @@ data class BoardUiState(
     val isCheckingHandwritingModel: Boolean = false,
     val handwritingFeedback: HandwritingFeedback? = null,
     val rotationFeedback: RotationFeedback? = null,
+    val aiAuthoredElementIds: Set<ElementId> = emptySet(),
 ) {
     init {
         require(lastInkingTool != DrawingTool.ERASER) {
@@ -147,6 +148,14 @@ data class BoardUiState(
     /** All elements on [currentPage] in stacking order (`EL1`–`EL3`). */
     val currentElements: List<Element>
         get() = currentPage?.elements.orEmpty()
+
+    /** Elements on [currentPage] attributed to `Author.Ai` via the op log (`ADR 0018`). */
+    val currentPageAiElements: List<Element>
+        get() = if (aiAuthoredElementIds.isEmpty()) {
+            emptyList()
+        } else {
+            currentElements.filter { it.id in aiAuthoredElementIds }
+        }
 
     /** Fill colour token when shape fill is enabled (`EL1`). */
     val activeShapeFillColor: ColorToken?
