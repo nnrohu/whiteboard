@@ -27,6 +27,7 @@ import com.chalkmate.core.domain.api.OpenOrCreateBoardUseCase
 import com.chalkmate.core.domain.api.PageDeleter
 import com.chalkmate.core.domain.api.PageOpReader
 import com.chalkmate.core.domain.api.PageRevisionReader
+import com.chalkmate.core.domain.api.PageThumbnailProvider
 import com.chalkmate.core.domain.api.PasteElementsUseCase
 import com.chalkmate.core.domain.api.PdfPageImporter
 import com.chalkmate.core.domain.api.PdfPageStreamImporter
@@ -104,6 +105,7 @@ internal class BoardViewModelDependencies(
     val snapSelectionToShape: SnapSelectionToShapeUseCase? = null,
     val recognizeStrokesToText: RecognizeStrokesToTextUseCase? = null,
     val rotateSelection: RotateSelectionUseCase? = null,
+    val pageThumbnailProvider: PageThumbnailProvider? = null,
 )
 
 @Module
@@ -136,6 +138,9 @@ internal abstract class BoardHiltModule {
     @BindsOptionalOf
     abstract fun bindOptionalStrokeRecognizer(): StrokeRecognizer
 
+    @BindsOptionalOf
+    abstract fun bindOptionalPageThumbnailProvider(): PageThumbnailProvider
+
     companion object {
         @Suppress("LongParameterList") // Hilt factory method assembling domain use cases from bound interfaces.
         @Provides
@@ -155,6 +160,7 @@ internal abstract class BoardHiltModule {
             optionalElementClipboard: Optional<ElementClipboard>,
             optionalHandwritingModelManager: Optional<HandwritingModelManager>,
             optionalStrokeRecognizer: Optional<StrokeRecognizer>,
+            optionalPageThumbnailProvider: Optional<PageThumbnailProvider>,
         ): BoardViewModelDependencies {
             val dispatchers = optionalDispatchers.orElse(DefaultBoardDispatchers)
             val ids = optionalIdGenerator.orElseGet { DefaultBoardIdGenerator }
@@ -200,6 +206,7 @@ internal abstract class BoardHiltModule {
                 snapSelectionToShape = SnapSelectionToShapeUseCase(boardReader, opLogWriter, teacherIdProvider, ids),
                 recognizeStrokesToText = extras.recognizeStrokesToText,
                 rotateSelection = RotateSelectionUseCase(boardReader, opLogWriter, teacherIdProvider, ids),
+                pageThumbnailProvider = optionalPageThumbnailProvider.orElse(null),
             )
         }
     }

@@ -38,6 +38,12 @@ class BoardScreenInsertRotateScreenshotTest {
     @Test
     fun `lasso rotate controls dark`() = captureRotate("board_lasso_rotate_dark", true)
 
+    @Test
+    fun `compact arrange menu open light`() = captureArrangeMenu("board_arrange_menu_light", false)
+
+    @Test
+    fun `compact arrange menu open dark`() = captureArrangeMenu("board_arrange_menu_dark", true)
+
     private fun captureInsertMenu(name: String, darkTheme: Boolean) {
         composeTestRule.setContent {
             ChalkmateTheme(darkTheme = darkTheme) {
@@ -69,6 +75,28 @@ class BoardScreenInsertRotateScreenshotTest {
                 BoardScreen(uiState = state) { slotState -> TestStrokeCanvasStandIn(slotState) }
             }
         }
+        composeTestRule.waitForIdle()
+        captureScreenRoboImage(file = File(roborazziSystemPropertyOutputDirectory(), "$name.png"))
+    }
+
+    private fun captureArrangeMenu(name: String, darkTheme: Boolean) {
+        val base = BoardScreenTestFixtures.sampleUiState(isLassoActive = true)
+        val rotated = base.currentStrokes.first().copy(rotation = 30.0)
+        val page = base.currentPage!!.copy(elements = listOf(rotated) + base.currentPage.elements.drop(1))
+        val state = base.copy(
+            pages = base.pages.map { if (it.id == page.id) page else it },
+            currentPage = page,
+            selectedElementIds = listOf(rotated.id),
+        )
+        composeTestRule.setContent {
+            ChalkmateTheme(darkTheme = darkTheme) {
+                BoardScreen(uiState = state) { slotState -> TestStrokeCanvasStandIn(slotState) }
+            }
+        }
+        val res = composeTestRule.activity.resources
+        composeTestRule.onNodeWithContentDescription(res.getString(R.string.board_lasso_arrange))
+            .performScrollTo()
+            .performClick()
         composeTestRule.waitForIdle()
         captureScreenRoboImage(file = File(roborazziSystemPropertyOutputDirectory(), "$name.png"))
     }

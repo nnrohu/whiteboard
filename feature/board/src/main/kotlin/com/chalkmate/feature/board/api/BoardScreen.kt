@@ -149,9 +149,10 @@ fun BoardRoute(
     pageContent: @Composable (BoardPageSlotState) -> Unit,
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val pageThumbnails by viewModel.pageThumbnails.collectAsStateWithLifecycle()
     BoardScreen(
-        uiState = uiState,
-        modifier = modifier,
+        uiState = uiState, modifier = modifier,
+        pageThumbnails = pageThumbnails, onLoadPageThumbnails = viewModel::onLoadPageThumbnails,
         onStrokesFinished = viewModel::onStrokesFinished,
         onEraseHits = viewModel::onEraseHits,
         onSelectTool = viewModel::onSelectTool, onSelectLasso = viewModel::onSelectLasso,
@@ -284,6 +285,8 @@ fun BoardScreen(
     onFitPage: () -> Unit = {},
     onZoomIn: () -> Unit = {},
     onMovePage: (PanDirection) -> Unit = {},
+    pageThumbnails: Map<PageId, ByteArray> = emptyMap(),
+    onLoadPageThumbnails: () -> Unit = {},
     pageContent: @Composable (BoardPageSlotState) -> Unit,
 ) {
     val onDryPageDrawn = rememberBoardReadyReporter(uiState = uiState)
@@ -319,7 +322,9 @@ fun BoardScreen(
             onSnapToShape, onShapeSnapFeedbackShown,
             onRotateLeft, onRotateRight, onRotate90, onResetRotation, onRotationFeedbackShown,
             onConvertToText, onHandwritingFeedbackShown,
+            onLoadPageThumbnails,
         ),
+        pageThumbnails = pageThumbnails,
         modifier = modifier,
         pageContent = pageContent,
     )
@@ -390,6 +395,7 @@ private data class BoardScreenActions(
     val onRotationFeedbackShown: () -> Unit,
     val onConvertToText: () -> Unit,
     val onHandwritingFeedbackShown: () -> Unit,
+    val onLoadPageThumbnails: () -> Unit,
 )
 
 @Composable
@@ -397,6 +403,7 @@ private fun BoardScreenFrame(
     uiState: BoardUiState,
     slotState: BoardPageSlotState,
     actions: BoardScreenActions,
+    pageThumbnails: Map<PageId, ByteArray>,
     modifier: Modifier,
     pageContent: @Composable (BoardPageSlotState) -> Unit,
 ) {
@@ -430,6 +437,7 @@ private fun BoardScreenFrame(
             pageEdgeColor = colors.board.pageEdge,
             pageDescription = pageDescription,
             actions = actions,
+            pageThumbnails = pageThumbnails,
             pageContent = pageContent,
         )
     }
@@ -445,6 +453,7 @@ private fun BoardScreenContent(
     pageEdgeColor: Color,
     pageDescription: String,
     actions: BoardScreenActions,
+    pageThumbnails: Map<PageId, ByteArray>,
     pageContent: @Composable (BoardPageSlotState) -> Unit,
 ) {
     val showAllBoardsInToolbar = layoutConfig.toolbarPlacement == ToolbarPlacement.START_COLUMN
@@ -463,6 +472,8 @@ private fun BoardScreenContent(
                 onPresentClick = actions.onPresentClick, onShareClick = actions.onShareClick,
                 onSettingsClick = actions.onSettingsClick, showZoomControls = !showAllBoardsInToolbar,
                 onZoomOut = actions.onZoomOut, onFitPage = actions.onFitPage, onZoomIn = actions.onZoomIn,
+                pageThumbnails = pageThumbnails,
+                onLoadPageThumbnails = actions.onLoadPageThumbnails,
             )
         },
         toolbar = {
@@ -489,6 +500,7 @@ private fun BoardScreenContent(
                 slotState = slotState,
                 pageEdgeColor = pageEdgeColor,
                 pageDescription = pageDescription,
+                compactArrangeMenu = layoutConfig.compactArrangeMenu,
                 actions = actions,
                 pageContent = pageContent,
             )
@@ -634,12 +646,14 @@ private fun BoardScreenLayout(
     }
 }
 
+@Suppress("LongParameterList")
 @Composable
 private fun BoardPageSurfaceFrame(
     uiState: BoardUiState,
     slotState: BoardPageSlotState,
     pageEdgeColor: Color,
     pageDescription: String,
+    compactArrangeMenu: Boolean,
     actions: BoardScreenActions,
     pageContent: @Composable (BoardPageSlotState) -> Unit,
 ) {
@@ -661,7 +675,7 @@ private fun BoardPageSurfaceFrame(
         if (uiState.isCorrupt) {
             BoardCorruptErrorContent(modifier = Modifier.align(Alignment.Center))
         } else {
-            BoardPageSurfaceBody(uiState, slotState, actions, pageContent)
+            BoardPageSurfaceBody(uiState, slotState, compactArrangeMenu, actions, pageContent)
         }
         BoardAnnouncementsOverlay(
             deletedPageNumber = uiState.deletedPageNumber,
@@ -695,6 +709,7 @@ private fun BoardPageSurfaceFrame(
 private fun androidx.compose.foundation.layout.BoxScope.BoardPageSurfaceBody(
     uiState: BoardUiState,
     slotState: BoardPageSlotState,
+    compactArrangeMenu: Boolean,
     actions: BoardScreenActions,
     pageContent: @Composable (BoardPageSlotState) -> Unit,
 ) {
@@ -740,6 +755,7 @@ private fun androidx.compose.foundation.layout.BoxScope.BoardPageSurfaceBody(
             onRotateRight = actions.onRotateRight,
             onRotate90 = actions.onRotate90,
             onResetRotation = actions.onResetRotation,
+            compactArrangeMenu = compactArrangeMenu,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .padding(ChalkmateDimensions.AnnouncementMargin),

@@ -72,6 +72,8 @@ internal fun BoardPageBar(
     onZoomOut: () -> Unit = {},
     onFitPage: () -> Unit = {},
     onZoomIn: () -> Unit = {},
+    pageThumbnails: Map<PageId, ByteArray> = emptyMap(),
+    onLoadPageThumbnails: () -> Unit = {},
 ) {
     var showBackgroundMenu by remember { mutableStateOf(false) }
     var showPageListSheet by remember { mutableStateOf(false) }
@@ -128,6 +130,8 @@ internal fun BoardPageBar(
         onDismissClearPage = { showClearPageDialog = false },
         onEditTitle = { pageId -> editingTitlePageId = pageId },
         onDismissEditTitle = { editingTitlePageId = null },
+        pageThumbnails = pageThumbnails,
+        onLoadPageThumbnails = onLoadPageThumbnails,
     )
 }
 
@@ -149,6 +153,8 @@ private fun PageBarOverlays(
     onDismissClearPage: () -> Unit,
     onEditTitle: (PageId) -> Unit,
     onDismissEditTitle: () -> Unit,
+    pageThumbnails: Map<PageId, ByteArray>,
+    onLoadPageThumbnails: () -> Unit,
 ) {
     if (showPageListSheet && uiState.canJumpToPage) {
         PageJumpBottomSheet(
@@ -164,6 +170,8 @@ private fun PageBarOverlays(
             onDuplicatePage = onDuplicatePage,
             canClearPage = uiState.canClearPage,
             onRequestClearPage = onRequestClearPage,
+            pageThumbnails = pageThumbnails,
+            onSheetOpened = onLoadPageThumbnails,
             onDismiss = onDismissPageList,
         )
     }
