@@ -132,19 +132,14 @@ class BoardScreenInsertRotateUiTest {
 
     @Config(qualifiers = "w360dp-h800dp-port-xhdpi")
     @Test
-    fun `rotation controls appear for single selection enforce 48dp targets reset enablement and a11y`() {
+    fun `compact lasso bar collapses z-order and rotation into Arrange menu with 48dp targets and a11y`() {
         composeTestRule.enableAccessibilityChecks()
-        var leftClicks = 0
-        var rightClicks = 0
-        var qtrClicks = 0
-        var resetClicks = 0
         var darkTheme by mutableStateOf(false)
+        val counts = mutableMapOf("front" to 0, "back" to 0, "left" to 0, "right" to 0, "qtr" to 0, "reset" to 0)
         val base = BoardScreenTestFixtures.sampleUiState(isLassoActive = true)
         val unrotatedStroke = base.currentStrokes.first()
         val rotatedStroke = unrotatedStroke.copy(rotation = 30.0)
-        val rotatedPage = base.currentPage!!.copy(
-            elements = listOf(rotatedStroke) + base.currentPage.elements.drop(1),
-        )
+        val rotatedPage = base.currentPage!!.copy(elements = listOf(rotatedStroke) + base.currentPage.elements.drop(1))
         var state by mutableStateOf(base.copy(selectedElementIds = listOf(unrotatedStroke.id)))
         val res = composeTestRule.activity.resources
 
@@ -152,17 +147,23 @@ class BoardScreenInsertRotateUiTest {
             ChalkmateTheme(darkTheme = darkTheme) {
                 BoardScreen(
                     uiState = state,
-                    onRotateLeft = { leftClicks++ },
-                    onRotateRight = { rightClicks++ },
-                    onRotate90 = { qtrClicks++ },
-                    onResetRotation = { resetClicks++ },
+                    onBringSelectionToFront = { counts["front"] = counts.getValue("front") + 1 },
+                    onSendSelectionToBack = { counts["back"] = counts.getValue("back") + 1 },
+                    onRotateLeft = { counts["left"] = counts.getValue("left") + 1 },
+                    onRotateRight = { counts["right"] = counts.getValue("right") + 1 },
+                    onRotate90 = { counts["qtr"] = counts.getValue("qtr") + 1 },
+                    onResetRotation = { counts["reset"] = counts.getValue("reset") + 1 },
                 ) { slotState -> TestStrokeCanvasStandIn(slotState) }
             }
         }
 
-        val resetBtn = assertRotateButtonsAndTargets(res)
-        leftBtnClicks(res)
-        assertEquals(listOf(1, 1, 1), listOf(leftClicks, rightClicks, qtrClicks))
+        assertCompactArrangeCollapsedAndReachable(res)
+        clickArrangeAction(res, R.string.board_lasso_bring_to_front)
+        clickArrangeAction(res, R.string.board_lasso_send_to_back)
+        clickArrangeAction(res, R.string.board_lasso_rotate_left)
+        clickArrangeAction(res, R.string.board_lasso_rotate_right)
+        clickArrangeAction(res, R.string.board_lasso_rotate_90)
+        assertEquals(mapOf("front" to 1, "back" to 1, "left" to 1, "right" to 1, "qtr" to 1, "reset" to 0), counts)
 
         state = base.copy(
             pages = base.pages.map { if (it.id == rotatedPage.id) rotatedPage else it },
@@ -176,41 +177,74 @@ class BoardScreenInsertRotateUiTest {
             composeTestRule.onAllNodes(isRoot()).tryPerformAccessibilityChecks()
         }
         composeTestRule.onNodeWithText(res.getString(R.string.board_rotate_announcement, 30)).assertIsDisplayed()
-        resetBtn.performScrollTo().assertIsEnabled().performClick()
-        assertEquals(1, resetClicks)
+        clickArrangeAction(res, R.string.board_lasso_rotate_reset)
+        assertEquals(1, counts.getValue("reset"))
+
         state = base.copy(selectedElementIds = base.currentStrokes.take(2).map { it.id })
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithContentDescription(res.getString(R.string.board_lasso_rotate_left))
-            .assertDoesNotExist()
+        composeTestRule.onNodeWithContentDescription(res.getString(R.string.board_lasso_arrange))
+            .performScrollTo().performClick()
+        composeTestRule.onNodeWithText(res.getString(R.string.board_lasso_bring_to_front)).assertIsDisplayed()
+        composeTestRule.onNodeWithText(res.getString(R.string.board_lasso_rotate_left)).assertDoesNotExist()
     }
 
-    private fun assertRotateButtonsAndTargets(
-        res: android.content.res.Resources,
-    ): androidx.compose.ui.test.SemanticsNodeInteraction {
-        listOf(
-            R.string.board_lasso_rotate_left to "Rotate left",
-            R.string.board_lasso_rotate_right to "Rotate right",
-            R.string.board_lasso_rotate_90 to "Rotate 90",
-        ).forEach { (descRes, label) ->
-            assertMinTarget(
-                composeTestRule.onNodeWithContentDescription(res.getString(descRes))
-                    .performScrollTo().assertIsDisplayed().assertIsEnabled().getBoundsInRoot(),
-                label,
-            )
+    @Config(qualifiers = "w1280dp-h800dp-land-xhdpi")
+    @Test
+    fun `tablet lasso bar keeps flat z-order and rotation buttons without Arrange menu`() {
+        val base = BoardScreenTestFixtures.sampleUiState(isLassoActive = true)
+        val state = base.copy(selectedElementIds = listOf(base.currentStrokes.first().id))
+        val res = composeTestRule.activity.resources
+        composeTestRule.setContent {
+            ChalkmateTheme(darkTheme = false) {
+                BoardScreen(uiState = state) { slotState -> TestStrokeCanvasStandIn(slotState) }
+            }
         }
-        val resetBtn = composeTestRule.onNodeWithContentDescription(res.getString(R.string.board_lasso_rotate_reset))
-            .performScrollTo().assertIsDisplayed().assertIsNotEnabled()
-        assertMinTarget(resetBtn.getBoundsInRoot(), "Reset rotation")
-        return resetBtn
+        composeTestRule.onNodeWithContentDescription(res.getString(R.string.board_lasso_arrange)).assertDoesNotExist()
+        listOf(
+            R.string.board_lasso_bring_to_front,
+            R.string.board_lasso_send_to_back,
+            R.string.board_lasso_rotate_left,
+            R.string.board_lasso_rotate_right,
+            R.string.board_lasso_rotate_90,
+            R.string.board_lasso_rotate_reset,
+        ).forEach { descRes ->
+            composeTestRule.onNodeWithContentDescription(res.getString(descRes)).assertIsDisplayed()
+        }
     }
 
-    private fun leftBtnClicks(res: android.content.res.Resources) {
-        composeTestRule.onNodeWithContentDescription(res.getString(R.string.board_lasso_rotate_left))
+    private fun assertCompactArrangeCollapsedAndReachable(res: android.content.res.Resources) {
+        listOf(
+            R.string.board_lasso_bring_to_front,
+            R.string.board_lasso_send_to_back,
+            R.string.board_lasso_rotate_left,
+            R.string.board_lasso_rotate_right,
+            R.string.board_lasso_rotate_90,
+            R.string.board_lasso_rotate_reset,
+        ).forEach { descRes ->
+            composeTestRule.onNodeWithContentDescription(res.getString(descRes)).assertDoesNotExist()
+        }
+        val arrangeBtn = composeTestRule.onNodeWithContentDescription(res.getString(R.string.board_lasso_arrange))
+            .performScrollTo().assertIsDisplayed().assertIsEnabled()
+        assertMinTarget(arrangeBtn.getBoundsInRoot(), "Arrange")
+        composeTestRule.onNodeWithContentDescription(res.getString(R.string.board_lasso_delete))
+            .performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithContentDescription(res.getString(R.string.board_lasso_clear))
+            .performScrollTo().assertIsDisplayed()
+        arrangeBtn.performClick()
+        assertMinTarget(
+            composeTestRule.onNodeWithText(res.getString(R.string.board_lasso_rotate_reset))
+                .assertIsDisplayed().assertIsNotEnabled().getBoundsInRoot(),
+            "Reset rotation row",
+        )
+        composeTestRule.onNodeWithText(res.getString(R.string.board_lasso_bring_to_front)).assertIsDisplayed()
+        composeTestRule.onNodeWithText(res.getString(R.string.board_lasso_send_to_back)).assertIsDisplayed()
+        arrangeBtn.performClick()
+    }
+
+    private fun clickArrangeAction(res: android.content.res.Resources, labelRes: Int) {
+        composeTestRule.onNodeWithContentDescription(res.getString(R.string.board_lasso_arrange))
             .performScrollTo().performClick()
-        composeTestRule.onNodeWithContentDescription(res.getString(R.string.board_lasso_rotate_right))
-            .performScrollTo().performClick()
-        composeTestRule.onNodeWithContentDescription(res.getString(R.string.board_lasso_rotate_90))
-            .performScrollTo().performClick()
+        composeTestRule.onNodeWithText(res.getString(labelRes)).assertIsDisplayed().assertIsEnabled().performClick()
     }
 
     private fun assertMinTarget(bounds: androidx.compose.ui.unit.DpRect, label: String) {

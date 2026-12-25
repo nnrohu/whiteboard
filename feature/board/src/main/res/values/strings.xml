@@ -27,6 +27,7 @@
     <string name="board_action_paste">Paste copied items</string>
 
     <string name="board_lasso_edit">Edit selection</string>
+    <string name="board_lasso_arrange">Arrange</string>
     <string name="board_lasso_rotate_left">Rotate left 15 degrees</string>
     <string name="board_lasso_rotate_right">Rotate right 15 degrees</string>
     <string name="board_lasso_rotate_90">Rotate 90 degrees</string>

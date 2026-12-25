@@ -61,6 +61,7 @@ internal fun LassoSelectionBar(
     onRotateRight: () -> Unit = {},
     onRotate90: () -> Unit = {},
     onResetRotation: () -> Unit = {},
+    compactArrangeMenu: Boolean = false,
 ) {
     Surface(
         modifier = modifier,
@@ -75,6 +76,7 @@ internal fun LassoSelectionBar(
             showConvertToText, onConvertToText,
             showZOrder, onBringToFront, onSendToBack, onCopy, onDuplicate, onDelete, onClear,
             showRotate, canResetRotation, onRotateLeft, onRotateRight, onRotate90, onResetRotation,
+            compactArrangeMenu,
         )
     }
 }
@@ -103,6 +105,7 @@ private fun LassoSelectionRow(
     onRotateRight: () -> Unit,
     onRotate90: () -> Unit,
     onResetRotation: () -> Unit,
+    compactArrangeMenu: Boolean,
 ) {
     val onSurface = MaterialTheme.colorScheme.onSurface
     val tint = if (enabled) onSurface else onSurface.copy(alpha = DISABLED_ACTION_ALPHA)
@@ -135,19 +138,12 @@ private fun LassoSelectionRow(
             showConvertToText,
             onConvertToText,
         )
-        if (showZOrder) LassoZOrderButtons(enabled, tint, onBringToFront, onSendToBack)
+        if (showZOrder && !compactArrangeMenu) LassoZOrderButtons(enabled, tint, onBringToFront, onSendToBack)
         LassoCopyAndDuplicateButtons(enabled, tint, onCopy, onDuplicate)
-        if (showRotate) {
-            LassoRotationButtons(
-                enabled,
-                canResetRotation,
-                tint,
-                onRotateLeft,
-                onRotateRight,
-                onRotate90,
-                onResetRotation,
-            )
-        }
+        LassoArrangeOrRotationControls(
+            compactArrangeMenu, enabled, tint, showZOrder, onBringToFront, onSendToBack,
+            showRotate, canResetRotation, onRotateLeft, onRotateRight, onRotate90, onResetRotation,
+        )
         LassoActionButton(
             icon = ChalkmateIcons.DeletePage,
             contentDescription = stringResource(R.string.board_lasso_delete),
@@ -156,6 +152,35 @@ private fun LassoSelectionRow(
             onClick = onDelete,
         )
         LassoActionButton(ChalkmateIcons.Close, stringResource(R.string.board_lasso_clear), true, onSurface, onClear)
+    }
+}
+
+@Suppress("LongParameterList")
+@Composable
+private fun LassoArrangeOrRotationControls(
+    compactArrangeMenu: Boolean,
+    enabled: Boolean,
+    tint: Color,
+    showZOrder: Boolean,
+    onBringToFront: () -> Unit,
+    onSendToBack: () -> Unit,
+    showRotate: Boolean,
+    canResetRotation: Boolean,
+    onRotateLeft: () -> Unit,
+    onRotateRight: () -> Unit,
+    onRotate90: () -> Unit,
+    onResetRotation: () -> Unit,
+) {
+    if (compactArrangeMenu && (showZOrder || showRotate)) {
+        LassoArrangeMenuButton(
+            enabled = enabled, tint = tint, showZOrder = showZOrder,
+            onBringToFront = onBringToFront, onSendToBack = onSendToBack,
+            showRotate = showRotate, canResetRotation = canResetRotation,
+            onRotateLeft = onRotateLeft, onRotateRight = onRotateRight,
+            onRotate90 = onRotate90, onResetRotation = onResetRotation,
+        )
+    } else if (showRotate) {
+        LassoRotationButtons(enabled, canResetRotation, tint, onRotateLeft, onRotateRight, onRotate90, onResetRotation)
     }
 }
 

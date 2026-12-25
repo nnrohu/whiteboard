@@ -112,6 +112,7 @@ class BoardScreenBackgroundAndJumpUiTest {
         var isReady by mutableStateOf(true)
         var isCorrupt by mutableStateOf(false)
         val jumped = mutableListOf<PageId>()
+        var loadThumbnailsCalls = 0
         val state = BoardScreenTestFixtures.multiBackgroundUiState(currentPageIndex = 1)
         val page3Id = state.pages[2].id
         composeTestRule.setContent {
@@ -119,6 +120,7 @@ class BoardScreenBackgroundAndJumpUiTest {
                 BoardScreen(
                     uiState = state.copy(isReady = isReady, isCorrupt = isCorrupt),
                     onJumpToPage = { jumped += it },
+                    onLoadPageThumbnails = { loadThumbnailsCalls++ },
                 ) { slotState -> TestStrokeCanvasStandIn(slotState) }
             }
         }
@@ -131,6 +133,7 @@ class BoardScreenBackgroundAndJumpUiTest {
 
         counter.performClick()
         composeTestRule.waitForIdle()
+        assertEquals(1, loadThumbnailsCalls)
         composeTestRule.onNodeWithText(res.getString(R.string.board_page_list_title)).assertIsDisplayed()
 
         val page1Row = composeTestRule.onNodeWithText(res.getString(R.string.board_page_list_item_title, 1, "Warm-up"))

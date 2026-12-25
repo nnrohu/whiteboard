@@ -24,6 +24,7 @@ internal data class BoardLayoutConfiguration(
     val pageBarPlacement: PageBarPlacement,
     val inlinePalette: Boolean,
     val compactInsertMenu: Boolean = false,
+    val compactArrangeMenu: Boolean = false,
 )
 
 internal object BoardLayoutSpec {
@@ -116,6 +117,7 @@ internal object BoardLayoutSpec {
             pageBarPlacement = pageBarPlacement,
             inlinePalette = inlinePalette,
             compactInsertMenu = maxWidth < CompactWidthBreakpoint,
+            compactArrangeMenu = maxWidth < CompactWidthBreakpoint,
         )
     }
 

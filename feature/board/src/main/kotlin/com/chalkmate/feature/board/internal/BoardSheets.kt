@@ -27,6 +27,7 @@ import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -176,8 +177,8 @@ private fun PageBackgroundMenuRow(background: PageBackground, selected: Boolean,
 }
 
 /**
- * Lightweight modal sheet listing board pages in order with metadata only (no off-screen
- * thumbnails per `classroom-essentials` Q4).
+ * Modal sheet listing board pages in order with cache-only 16:9 mini-thumbnails and calm
+ * paper-background placeholders for unvisited pages (`PG1`, `S15-05`).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Suppress("LongParameterList")
@@ -195,8 +196,13 @@ internal fun PageJumpBottomSheet(
     onDuplicatePage: () -> Unit = {},
     canClearPage: Boolean = false,
     onRequestClearPage: () -> Unit = {},
+    pageThumbnails: Map<PageId, ByteArray> = emptyMap(),
+    onSheetOpened: () -> Unit = {},
     onDismiss: () -> Unit,
 ) {
+    LaunchedEffect(pages.map { it.id }) {
+        onSheetOpened()
+    }
     val sheetState = rememberBottomSheetState(
         initialValue = SheetValue.Hidden,
         enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
@@ -208,6 +214,7 @@ internal fun PageJumpBottomSheet(
         PageJumpSheetContent(
             pages = pages,
             currentPageId = currentPageId,
+            pageThumbnails = pageThumbnails,
             onSelectPage = { pageId ->
                 onSelectPage(pageId)
                 onDismiss()
@@ -239,6 +246,7 @@ internal fun PageJumpBottomSheet(
 private fun PageJumpSheetContent(
     pages: List<Page>,
     currentPageId: PageId?,
+    pageThumbnails: Map<PageId, ByteArray>,
     onSelectPage: (PageId) -> Unit,
     onEditTitle: (PageId) -> Unit,
     canReorderPages: Boolean,
@@ -276,6 +284,7 @@ private fun PageJumpSheetContent(
                     pageNumber = index + 1,
                     page = page,
                     isCurrent = page.id == currentPageId,
+                    thumbnailPng = pageThumbnails[page.id],
                     showReorderControls = pages.size >= 2,
                     canMoveUp = canReorderPages && index > 0,
                     canMoveDown = canReorderPages && index < pages.lastIndex,
@@ -295,6 +304,7 @@ private fun PageJumpSheetRow(
     pageNumber: Int,
     page: Page,
     isCurrent: Boolean,
+    thumbnailPng: ByteArray?,
     showReorderControls: Boolean,
     canMoveUp: Boolean,
     canMoveDown: Boolean,
@@ -314,7 +324,7 @@ private fun PageJumpSheetRow(
     } else {
         MaterialTheme.colorScheme.onSurfaceVariant
     }
-    val itemSpacing = dimensionResource(R.dimen.board_page_list_item_spacing)
+    val itemSpacing = dimensionResource(R.dimen.board_page_row_item_spacing)
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -326,6 +336,7 @@ private fun PageJumpSheetRow(
             pageNumber = pageNumber,
             page = page,
             isCurrent = isCurrent,
+            thumbnailPng = thumbnailPng,
             primaryColor = primaryColor,
             secondaryColor = secondaryColor,
             itemSpacing = itemSpacing,
@@ -350,11 +361,13 @@ private fun PageJumpSheetRow(
     }
 }
 
+@Suppress("LongParameterList")
 @Composable
 private fun PageJumpRowSelectableBody(
     pageNumber: Int,
     page: Page,
     isCurrent: Boolean,
+    thumbnailPng: ByteArray?,
     primaryColor: Color,
     secondaryColor: Color,
     itemSpacing: androidx.compose.ui.unit.Dp,
@@ -366,7 +379,7 @@ private fun PageJumpRowSelectableBody(
             .sizeIn(minHeight = ChalkmateDimensions.TouchTargetMin)
             .selectable(selected = isCurrent, role = Role.RadioButton, onClick = onClick)
             .padding(
-                start = ChalkmateDimensions.SheetHorizontalPadding,
+                start = ChalkmateDimensions.ListItemHorizontalPadding,
                 top = ChalkmateDimensions.ListItemVerticalPadding,
                 bottom = ChalkmateDimensions.ListItemVerticalPadding,
                 end = ChalkmateDimensions.BarItemSpacing,
@@ -374,11 +387,9 @@ private fun PageJumpRowSelectableBody(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(itemSpacing),
     ) {
-        Icon(
-            imageVector = pageBackgroundIcon(page.background),
-            contentDescription = null,
-            tint = secondaryColor,
-            modifier = Modifier.size(ChalkmateDimensions.IconSize),
+        PageJumpThumbnailPreview(
+            pngBytes = thumbnailPng,
+            background = page.background,
         )
         Column(modifier = Modifier.weight(1f)) {
             Text(

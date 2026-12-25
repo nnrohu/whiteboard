@@ -27,6 +27,7 @@ import com.chalkmate.core.domain.api.PageDeleter
 import com.chalkmate.core.domain.api.PageOpReader
 import com.chalkmate.core.domain.api.PageRevision
 import com.chalkmate.core.domain.api.PageRevisionReader
+import com.chalkmate.core.domain.api.PageThumbnailProvider
 import com.chalkmate.core.domain.api.PasteElementsUseCase
 import com.chalkmate.core.domain.api.RecognizeStrokesToTextUseCase
 import com.chalkmate.core.domain.api.RedoUseCase
@@ -79,6 +80,7 @@ import com.chalkmate.feature.board.internal.resolvePageIdForBoard
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -90,6 +92,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 /**
@@ -135,6 +138,7 @@ class BoardViewModel(
     private val addEquation: AddEquationUseCase? = null,
     private val updateEquation: UpdateEquationUseCase? = null,
     private val rotateSelection: RotateSelectionUseCase? = null,
+    private val pageThumbnailProvider: PageThumbnailProvider? = null,
 ) : ViewModel(CoroutineScope(SupervisorJob() + dispatchers.main)) {
 
     @Inject
@@ -178,9 +182,16 @@ class BoardViewModel(
         addEquation = dependencies.addEquation,
         updateEquation = dependencies.updateEquation,
         rotateSelection = dependencies.rotateSelection,
+        pageThumbnailProvider = dependencies.pageThumbnailProvider,
     )
 
+    private val ioDispatcher = dispatchers.io
     private val computeDispatcher = dispatchers.default
+    private var thumbnailLoadJob: Job? = null
+    private val _pageThumbnails = MutableStateFlow<Map<PageId, ByteArray>>(emptyMap())
+
+    /** Transient cache-only PNG previews loaded on demand when the `"Pages"` sheet opens (`PG1`). */
+    val pageThumbnails: StateFlow<Map<PageId, ByteArray>> = _pageThumbnails.asStateFlow()
     private val commandMutex = Mutex()
     private val settingsWriteMutex = Mutex()
     private val historySnapshots = MutableStateFlow<UndoRedoHistory.Snapshot?>(null)
@@ -905,6 +916,36 @@ class BoardViewModel(
         publishUiState(historySnapshots.value)
     }
 
+    /** Loads cached per-page PNG thumbnails on `io` when the `"Pages"` sheet opens (`PG1`). */
+    @Suppress("TooGenericExceptionCaught") // Cache lookup failures must degrade to paper placeholders.
+    fun onLoadPageThumbnails() {
+        val provider = pageThumbnailProvider
+        val boardId = currentBoardId
+        if (provider == null || boardId == null) return
+        val pageIds = _uiState.value.pages.map { it.id }
+        thumbnailLoadJob?.cancel()
+        if (pageIds.isEmpty()) {
+            _pageThumbnails.value = emptyMap()
+        } else {
+            thumbnailLoadJob = viewModelScope.launch {
+                val loaded = LinkedHashMap<PageId, ByteArray>(pageIds.size)
+                for (pageId in pageIds) {
+                    val bytes = try {
+                        withContext(ioDispatcher) { provider.getThumbnailPng(boardId, pageId) }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        null
+                    }
+                    if (bytes != null) loaded[pageId] = bytes
+                }
+                if (currentBoardId == boardId) {
+                    _pageThumbnails.value = loaded
+                }
+            }
+        }
+    }
+
     /** Updates the view-only [Viewport] in saved state without writing any op or setting (ADR 0010). */
     fun onViewportChange(viewport: Viewport) {
         updateViewport(viewport.clamped())
@@ -1181,6 +1222,8 @@ class BoardViewModel(
             currentSettings = currentSettings.copy(lastBoardId = boardId)
         }
         isCorruptFlow.value = true
+        thumbnailLoadJob?.cancel()
+        _pageThumbnails.value = emptyMap()
         lasso.exit()
         elements.exitTools()
         equation.dismissDialog()
