@@ -4,6 +4,7 @@ import android.content.Context
 import com.chalkmate.app.AppBoardThumbnailProvider
 import com.chalkmate.app.AppInkImageProvider
 import com.chalkmate.app.AppPageThumbnailProvider
+import com.chalkmate.app.AppPreviewCacheManager
 import com.chalkmate.app.pdf.AppBoardBackupExporter
 import com.chalkmate.app.pdf.AppBoardBackupImporter
 import com.chalkmate.app.pdf.AppBoardImageExporter
@@ -30,6 +31,7 @@ import com.chalkmate.core.domain.api.OpLogWriter
 import com.chalkmate.core.domain.api.PageThumbnailProvider
 import com.chalkmate.core.domain.api.PdfPageImporter
 import com.chalkmate.core.domain.api.PdfPageStreamImporter
+import com.chalkmate.core.domain.api.PreviewCacheManager
 import com.chalkmate.core.domain.api.ResolveStartDestinationUseCase
 import com.chalkmate.core.domain.api.SessionSettingsRepository
 import com.chalkmate.core.model.BoardId
@@ -146,6 +148,22 @@ internal object AppModule {
     @Provides
     @Singleton
     fun providePageThumbnailProvider(provider: AppPageThumbnailProvider): PageThumbnailProvider = provider
+
+    @Provides
+    @Singleton
+    fun providePreviewCacheManager(
+        @ApplicationContext context: Context,
+        dispatcherProvider: DispatcherProvider,
+        boardThumbnailProvider: AppBoardThumbnailProvider,
+        pageThumbnailProvider: AppPageThumbnailProvider,
+    ): PreviewCacheManager = AppPreviewCacheManager(
+        cacheDir = context.cacheDir,
+        dispatchers = dispatcherProvider,
+        onClearMemoryCaches = {
+            boardThumbnailProvider.clear()
+            pageThumbnailProvider.clear()
+        },
+    )
 
     @Provides
     @Singleton

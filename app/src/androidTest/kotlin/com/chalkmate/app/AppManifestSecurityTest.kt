@@ -1,6 +1,7 @@
 package com.chalkmate.app
 
 import android.Manifest
+import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.content.res.XmlResourceParser
 import android.os.Build
@@ -72,5 +73,10 @@ class AppManifestSecurityTest {
             }
         }
         assertEquals(listOf(Triple<String, String?, String?>("cache-path", "exports", "exports/")), entries)
+        assertEquals(
+            0,
+            context.applicationInfo.flags and ApplicationInfo.FLAG_ALLOW_BACKUP,
+            "Cloud Auto Backup must stay disabled so lesson data leaves device only via .chalkmate export (T10)",
+        )
     }
 }
