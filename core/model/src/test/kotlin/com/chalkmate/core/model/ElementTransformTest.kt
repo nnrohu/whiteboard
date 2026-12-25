@@ -109,7 +109,7 @@ class ElementTransformTest {
     }
 
     @Test
-    fun `resizeChanges rescales stroke points and text size cleanly`() {
+    fun `resizeChanges rescales stroke points, text size, and equation size cleanly`() {
         val from = Bounds(100.0, 100.0, 200.0, 100.0)
         val to = Bounds(100.0, 100.0, 400.0, 200.0)
 
@@ -119,6 +119,23 @@ class ElementTransformTest {
 
         val textChanges = ElementTransform.resizeChanges(text, from, to)
         assertEquals(72.0, (textChanges.style as TextStyle).size)
+
+        val equation = Element.Equation(
+            id = ElementId("e_eq"),
+            bounds = Bounds(120.0, 120.0, 160.0, 60.0),
+            latex = "x^2 + y^2",
+            style = TextStyle(TextFont.PRINT, ColorToken("ink.blue"), size = 48.0),
+        )
+        val eqChanges = ElementTransform.resizeChanges(equation, from, to)
+        assertEquals(96.0, (eqChanges.style as TextStyle).size)
+
+        val eqPolygon = listOf(
+            StrokePoint(100.0, 100.0, t = 0L),
+            StrokePoint(300.0, 100.0, t = 1L),
+            StrokePoint(300.0, 200.0, t = 2L),
+            StrokePoint(100.0, 200.0, t = 3L),
+        )
+        assertEquals(listOf(equation.id), LassoHitTest.selectElements(listOf(equation), eqPolygon))
 
         val imageTo = Bounds(100.0, 100.0, 600.0, 300.0)
         val imageChanges = ElementTransform.resizeChanges(image, image.bounds, imageTo)

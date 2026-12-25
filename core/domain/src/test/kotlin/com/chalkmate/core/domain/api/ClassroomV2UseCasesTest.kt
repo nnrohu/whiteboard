@@ -125,6 +125,40 @@ class ClassroomV2UseCasesTest {
     }
 
     @Test
+    fun `ImportPdfPagesUseCase streams pages sequentially and rolls back stored assets on mid-stream error`() =
+        runTest {
+            val repo = InMemoryDomainRepo()
+            val assets = InMemoryAssetStore()
+            val ids = TestIdGen()
+            val boardId = ids.nextBoardId()
+            val pageId = ids.nextPageId()
+            repo.append(createBasePage(ids, boardId, pageId))
+
+            val events = mutableListOf<String>()
+            val failingStream = PdfPageStreamImporter { _, _, onPage ->
+                events += "emit-0"
+                onPage(0, byteArrayOf(10)).getOrThrow()
+                events += "emit-1"
+                onPage(1, byteArrayOf(20)).getOrThrow()
+                Result.failure(IOException("render page 3 failed"))
+            }
+            val failResult = ImportPdfPagesUseCase(
+                boardReader = repo,
+                opLogWriter = repo,
+                assetStore = assets,
+                pdfPageStreamImporter = failingStream,
+                teacherIdProvider = teacherIds(ids.teacherId),
+                idGenerator = ids,
+                clock = FixedClock,
+            )(boardId, pageId, "content://docs/stream-fail.pdf")
+
+            assertTrue(failResult.isFailure)
+            assertEquals(listOf("emit-0", "emit-1"), events)
+            assertTrue(assets.stored.isEmpty(), "Mid-stream failure must delete already stored PNG assets")
+            assertEquals(1, repo.opsFor(boardId).size)
+        }
+
+    @Test
     fun `PasteElementsUseCase offsets on same page, preserves coords cross-page, and shares AssetId`() = runTest {
         val repo = InMemoryDomainRepo()
         val ids = TestIdGen()

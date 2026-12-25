@@ -24,6 +24,9 @@ const val DEFAULT_SHAPE_STROKE_WIDTH: Double = 4.0
 /** Default font size (page units) for inserted text elements (`teaching-elements-and-page-order`, Q5). */
 const val DEFAULT_TEXT_FONT_SIZE: Double = 36.0
 
+/** Default font size (page units) for inserted equation elements (`EQ1`). */
+const val DEFAULT_EQUATION_SIZE: Double = 48.0
+
 /**
  * Pure-Kotlin storage contract for normalized app-private PNG assets referenced by [Element.Image]
  * (`EL3`, `EL4`, `S1`). Implementations enforce strict [AssetId] validation and atomic writes.
@@ -165,6 +168,91 @@ class UpdateTextUseCase(
                 changes = ElementChanges(
                     bounds = nextBounds.takeIf { it != existing.bounds },
                     text = text,
+                    style = style,
+                ),
+                createdAt = clock.now(),
+            )
+            opLogWriter.append(op)
+            op
+        }
+    }
+}
+
+/** Appends a single teacher-authored [Element.Equation] (`canvas-ops` `1.0`, `EQ1`). */
+class AddEquationUseCase(
+    private val boardReader: BoardReader,
+    private val opLogWriter: OpLogWriter,
+    private val teacherIdProvider: TeacherIdProvider,
+    private val idGenerator: IdGenerator,
+    private val clock: Clock = Clock.System,
+) {
+    /** Validates [rawLatex] (`1..5000` trimmed chars) and appends an [Element.Equation] on [pageId]. */
+    @Suppress("LongParameterList")
+    suspend operator fun invoke(
+        boardId: BoardId,
+        pageId: PageId,
+        bounds: Bounds,
+        rawLatex: String,
+        color: ColorToken,
+        size: Double = DEFAULT_EQUATION_SIZE,
+    ): CanvasOp.AddElement {
+        val latex = requireValidEquationLatex(rawLatex)
+        requireExistingBoardPage(boardReader, boardId, pageId)
+        val element = Element.Equation(
+            id = idGenerator.nextElementId(),
+            bounds = bounds,
+            latex = latex,
+            style = TextStyle(font = TextFont.PRINT, color = color, size = size),
+        )
+        val op = CanvasOp.AddElement(
+            opId = idGenerator.nextOpId(),
+            boardId = boardId,
+            pageId = pageId,
+            author = Author.Teacher(teacherIdProvider.getOrCreateTeacherId()),
+            element = element,
+            createdAt = clock.now(),
+        )
+        opLogWriter.append(op)
+        return op
+    }
+}
+
+/** Updates an existing [Element.Equation]'s LaTeX and style via `update_element` (`EQ1`). */
+class UpdateEquationUseCase(
+    private val boardReader: BoardReader,
+    private val opLogWriter: OpLogWriter,
+    private val teacherIdProvider: TeacherIdProvider,
+    private val idGenerator: IdGenerator,
+    private val clock: Clock = Clock.System,
+) {
+    /** Validates [rawLatex] and [style] and appends `update_element`, returning `null` if unchanged. */
+    @Suppress("LongParameterList")
+    suspend operator fun invoke(
+        boardId: BoardId,
+        pageId: PageId,
+        elementId: ElementId,
+        rawLatex: String,
+        style: TextStyle,
+        bounds: Bounds? = null,
+    ): CanvasOp.UpdateElement? {
+        val latex = requireValidEquationLatex(rawLatex)
+        val page = requireExistingBoardPage(boardReader, boardId, pageId)
+        val existing = requireNotNull(page.elements.find { it.id == elementId } as? Element.Equation) {
+            "Equation element ${elementId.value} does not exist on page ${pageId.value}"
+        }
+        val nextBounds = bounds ?: existing.bounds
+        return if (existing.latex == latex && existing.style == style && existing.bounds == nextBounds) {
+            null
+        } else {
+            val op = CanvasOp.UpdateElement(
+                opId = idGenerator.nextOpId(),
+                boardId = boardId,
+                pageId = pageId,
+                author = Author.Teacher(teacherIdProvider.getOrCreateTeacherId()),
+                elementId = elementId,
+                changes = ElementChanges(
+                    bounds = nextBounds.takeIf { it != existing.bounds },
+                    latex = latex,
                     style = style,
                 ),
                 createdAt = clock.now(),
@@ -391,9 +479,8 @@ internal fun Element.isEditableElement(): Boolean = when (this) {
     is Element.Shape,
     is Element.Text,
     is Element.Image,
+    is Element.Equation,
     -> true
-
-    is Element.Equation -> false
 }
 
 private suspend fun requireExistingBoardPage(boardReader: BoardReader, boardId: BoardId, pageId: PageId): Page {
@@ -409,6 +496,14 @@ private fun requireValidElementText(rawText: String): String {
     val trimmed = rawText.trim()
     require(trimmed.length in 1..Element.Text.MAX_LENGTH) {
         "Text length must be in 1..${Element.Text.MAX_LENGTH}, got ${trimmed.length}"
+    }
+    return trimmed
+}
+
+private fun requireValidEquationLatex(rawLatex: String): String {
+    val trimmed = rawLatex.trim()
+    require(trimmed.length in 1..Element.Equation.MAX_LENGTH) {
+        "Equation latex length must be in 1..${Element.Equation.MAX_LENGTH}, got ${trimmed.length}"
     }
     return trimmed
 }

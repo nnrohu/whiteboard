@@ -135,21 +135,27 @@ object ElementTransform {
                 },
             )
 
-            is Element.Text -> {
-                val baseSize = element.style.size ?: DEFAULT_TEXT_SIZE
-                val scale = ((sx + sy) / 2.0).coerceAtLeast(0.0)
-                val nextSize = (baseSize * scale).coerceIn(MIN_TEXT_SIZE, TextStyle.MAX_SIZE)
-                ElementChanges(
-                    bounds = clampedBounds,
-                    style = element.style.copy(size = nextSize),
-                )
-            }
+            is Element.Text -> ElementChanges(
+                bounds = clampedBounds,
+                style = scaleTextStyle(element.style, sx, sy),
+            )
+
+            is Element.Equation -> ElementChanges(
+                bounds = clampedBounds,
+                style = scaleTextStyle(element.style, sx, sy),
+            )
 
             is Element.Shape,
             is Element.Image,
-            is Element.Equation,
             -> ElementChanges(bounds = clampedBounds)
         }
+    }
+
+    private fun scaleTextStyle(style: TextStyle, sx: Double, sy: Double): TextStyle {
+        val baseSize = style.size ?: DEFAULT_TEXT_SIZE
+        val scale = ((sx + sy) / 2.0).coerceAtLeast(0.0)
+        val nextSize = (baseSize * scale).coerceIn(MIN_TEXT_SIZE, TextStyle.MAX_SIZE)
+        return style.copy(size = nextSize)
     }
 
     private data class ResizeAnchor(val x: Double, val y: Double, val movesLeft: Boolean, val movesUp: Boolean)

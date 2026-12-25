@@ -62,6 +62,18 @@ data class ImportPdfSummary(
     val truncated: Boolean,
 )
 
+/** Summary returned after streaming rendered PDF pages into [LocalImageAssetStore] (`PI2`). */
+data class PdfPageStreamSummary(val importedPageCount: Int, val totalSourcePages: Int, val truncated: Boolean = false) {
+    init {
+        require(importedPageCount in 1..MAX_IMPORT_PDF_PAGES) {
+            "importedPageCount ($importedPageCount) must be in 1..$MAX_IMPORT_PDF_PAGES"
+        }
+        require(totalSourcePages >= importedPageCount) {
+            "totalSourcePages ($totalSourcePages) must be >= importedPageCount ($importedPageCount)"
+        }
+    }
+}
+
 /** Renders pages from a local document URI (`content://`) into PNG byte arrays (`PI1`). */
 fun interface PdfPageImporter {
     /** Renders up to [maxPages] pages from [uri] into aspect-preserving PNGs (`<= 1600 x 900`). */
@@ -69,22 +81,89 @@ fun interface PdfPageImporter {
 }
 
 /**
+ * Streams rendered PDF pages one at a time so callers persist and release each PNG before the next
+ * page is rendered (`PI2`, PR `#226` A9 note).
+ */
+fun interface PdfPageStreamImporter {
+    /**
+     * Renders up to [maxPages] pages from [uri], calling [onPage] sequentially for each 0-based
+     * page index, aborting immediately if [onPage] fails.
+     */
+    suspend fun renderPdfPagesStream(
+        uri: String,
+        maxPages: Int,
+        onPage: suspend (pageIndex: Int, pngBytes: ByteArray) -> Result<Unit>,
+    ): Result<PdfPageStreamSummary>
+}
+
+private class BufferedPdfPageStreamAdapter(private val delegate: PdfPageImporter) : PdfPageStreamImporter {
+    override suspend fun renderPdfPagesStream(
+        uri: String,
+        maxPages: Int,
+        onPage: suspend (pageIndex: Int, pngBytes: ByteArray) -> Result<Unit>,
+    ): Result<PdfPageStreamSummary> {
+        val renderedResult = delegate.renderPdfPages(uri, maxPages)
+        val rendered = renderedResult.getOrNull()
+        var failure = renderedResult.exceptionOrNull()
+        if (rendered != null) {
+            for ((index, pngBytes) in rendered.pagePngs.withIndex()) {
+                val pageError = onPage(index, pngBytes).exceptionOrNull()
+                if (pageError != null) {
+                    failure = pageError
+                    break
+                }
+            }
+        }
+        return if (failure != null || rendered == null) {
+            Result.failure(requireNotNull(failure))
+        } else {
+            Result.success(
+                PdfPageStreamSummary(
+                    importedPageCount = rendered.pagePngs.size,
+                    totalSourcePages = rendered.totalSourcePages,
+                    truncated = rendered.truncated,
+                ),
+            )
+        }
+    }
+}
+
+/**
  * Imports up to [MAX_IMPORT_PDF_PAGES] PDF pages as `1600 x 900` light-paper image pages in one
- * atomic undoable batch (`PI1`, zero contract bump). Deletes every newly stored [AssetId] if
- * storage or op-log commit fails.
+ * atomic undoable batch (`PI1`, `PI2`, zero contract bump). Streams pages one at a time and deletes
+ * every newly stored [AssetId] if streaming, storage, or op-log commit fails.
  */
 class ImportPdfPagesUseCase(
     private val boardReader: BoardReader,
     private val opLogWriter: OpLogWriter,
     private val assetStore: LocalImageAssetStore,
-    private val pdfPageImporter: PdfPageImporter,
+    private val pdfPageStreamImporter: PdfPageStreamImporter,
     private val teacherIdProvider: TeacherIdProvider,
     private val idGenerator: IdGenerator,
     private val clock: Clock = Clock.System,
 ) {
+    /** Compatibility constructor adapting a buffered [PdfPageImporter] to streaming execution. */
+    constructor(
+        boardReader: BoardReader,
+        opLogWriter: OpLogWriter,
+        assetStore: LocalImageAssetStore,
+        pdfPageImporter: PdfPageImporter,
+        teacherIdProvider: TeacherIdProvider,
+        idGenerator: IdGenerator,
+        clock: Clock = Clock.System,
+    ) : this(
+        boardReader = boardReader,
+        opLogWriter = opLogWriter,
+        assetStore = assetStore,
+        pdfPageStreamImporter = BufferedPdfPageStreamAdapter(pdfPageImporter),
+        teacherIdProvider = teacherIdProvider,
+        idGenerator = idGenerator,
+        clock = clock,
+    )
+
     /**
-     * Renders [uri], stores each page PNG in [assetStore], and appends `create_page` +
-     * `add_element` (`image`) ops directly after [afterPageId] (or at the end when `null`).
+     * Streams [uri], stores each page PNG in [assetStore] as it arrives, and appends `create_page`
+     * + `add_element` (`image`) ops directly after [afterPageId] (or at the end when `null`).
      */
     @Suppress("TooGenericExceptionCaught")
     suspend operator fun invoke(boardId: BoardId, afterPageId: PageId?, uri: String): Result<ImportPdfSummary> {
@@ -93,74 +172,65 @@ class ImportPdfPagesUseCase(
             Result.failure(requireNotNull(boardResult.exceptionOrNull()))
         } else {
             val board = boardResult.getOrThrow()
-            val renderResult = try {
-                pdfPageImporter.renderPdfPages(uri, MAX_IMPORT_PDF_PAGES)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Result.failure(e)
-            }
-            val rendered = renderResult.getOrNull()
-            if (rendered == null) {
-                Result.failure(requireNotNull(renderResult.exceptionOrNull()))
-            } else {
-                persistAndAppendPdfPages(boardId, resolveInsertIndex(board, afterPageId), rendered)
-            }
+            streamAndAppendPdfPages(boardId, resolveInsertIndex(board, afterPageId), uri)
         }
     }
 
     @Suppress("TooGenericExceptionCaught")
-    private suspend fun persistAndAppendPdfPages(
+    private suspend fun streamAndAppendPdfPages(
         boardId: BoardId,
         insertIndex: Int,
-        rendered: ImportedPdfResult,
+        uri: String,
     ): Result<ImportPdfSummary> {
         val storedAssets = mutableListOf<AssetId>()
+        val ops = mutableListOf<CanvasOp>()
         val author = Author.Teacher(teacherIdProvider.getOrCreateTeacherId())
         val createdAt = clock.now()
+        var firstPageId: PageId? = null
         return try {
-            val ops = mutableListOf<CanvasOp>()
-            var firstPageId: PageId? = null
-            rendered.pagePngs.forEachIndexed { offset, pngBytes ->
+            val summary = pdfPageStreamImporter.renderPdfPagesStream(uri, MAX_IMPORT_PDF_PAGES) { offset, pngBytes ->
                 val assetId = idGenerator.nextAssetId()
-                assetStore.putPng(assetId, pngBytes).getOrThrow()
-                storedAssets += assetId
-                val pageId = idGenerator.nextPageId()
-                // ADR 0008 (G8): each group belongs strictly to one pageId, committed atomically via appendAll.
-                val pageGroupId = idGenerator.nextGroupId()
-                if (firstPageId == null) firstPageId = pageId
-                ops +=
-                    createPdfPageOp(
-                        idGenerator.nextOpId(),
-                        boardId,
-                        pageId,
-                        author,
-                        insertIndex + offset,
-                        pageGroupId,
-                        createdAt,
-                    )
-                ops += createPdfImageOp(
-                    idGenerator.nextOpId(),
-                    boardId,
-                    pageId,
-                    author,
-                    Element.Image(
-                        id = idGenerator.nextElementId(),
-                        bounds = Bounds(0.0, 0.0, Page.WIDTH, Page.HEIGHT),
-                        assetId = assetId,
-                        alt = "Imported PDF page ${offset + 1}",
-                    ),
-                    pageGroupId,
-                    createdAt,
-                )
-            }
+                assetStore.putPng(assetId, pngBytes).also { result ->
+                    if (result.isSuccess) {
+                        storedAssets += assetId
+                        val pageId = idGenerator.nextPageId()
+                        // ADR 0008 (G8): each group belongs strictly to one pageId, committed atomically via appendAll.
+                        val pageGroupId = idGenerator.nextGroupId()
+                        if (firstPageId == null) firstPageId = pageId
+                        ops += createPdfPageOp(
+                            idGenerator.nextOpId(),
+                            boardId,
+                            pageId,
+                            author,
+                            insertIndex + offset,
+                            pageGroupId,
+                            createdAt,
+                        )
+                        ops += createPdfImageOp(
+                            idGenerator.nextOpId(),
+                            boardId,
+                            pageId,
+                            author,
+                            Element.Image(
+                                id = idGenerator.nextElementId(),
+                                bounds = Bounds(0.0, 0.0, Page.WIDTH, Page.HEIGHT),
+                                assetId = assetId,
+                                alt = "Imported PDF page ${offset + 1}",
+                            ),
+                            pageGroupId,
+                            createdAt,
+                        )
+                    }
+                }
+            }.getOrThrow()
+            require(ops.isNotEmpty() && firstPageId != null) { "PDF importer produced zero pages" }
             opLogWriter.appendAll(ops)
             Result.success(
                 ImportPdfSummary(
                     firstImportedPageId = requireNotNull(firstPageId),
-                    importedPageCount = rendered.pagePngs.size,
-                    totalSourcePages = rendered.totalSourcePages,
-                    truncated = rendered.truncated,
+                    importedPageCount = summary.importedPageCount,
+                    totalSourcePages = summary.totalSourcePages,
+                    truncated = summary.truncated,
                 ),
             )
         } catch (e: CancellationException) {

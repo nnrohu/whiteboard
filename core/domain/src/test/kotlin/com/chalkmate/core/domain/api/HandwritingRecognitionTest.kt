@@ -145,11 +145,23 @@ class HandwritingRecognitionTest {
         }
     }
 
+    @Test
+    fun `checked exception during isModelDownloaded degrades to ModelNotDownloaded`() = runTest {
+        val env = TestEnv(
+            downloaded = emptySet(),
+            isDownloadedBlock = { throw java.io.IOException("simulated MlKitException") },
+        )
+        val result = env.useCase(env.boardId, env.pageId, setOf(env.stroke1.id)).getOrThrow()
+        assertEquals(RecognizeStrokesResult.ModelNotDownloaded(HandwritingLanguage.ENGLISH), result)
+        assertEquals(3, env.repo.getBoard(env.boardId)!!.pages.first().elements.size)
+    }
+
     private class TestEnv(
         downloaded: Set<HandwritingLanguage>,
         language: HandwritingLanguage = HandwritingLanguage.ENGLISH,
         recognizeResult: Result<String?> = Result.success("Hello"),
         recognizeBlock: (suspend (List<Element.Stroke>, HandwritingLanguage) -> Result<String?>)? = null,
+        isDownloadedBlock: (suspend (HandwritingLanguage) -> Boolean)? = null,
     ) {
         val ids = TestIds()
         val teacherId = ids.nextUserId()
@@ -172,7 +184,8 @@ class HandwritingRecognitionTest {
                 },
             ).asStateFlow()
 
-            override suspend fun isModelDownloaded(language: HandwritingLanguage): Boolean = language in downloaded
+            override suspend fun isModelDownloaded(language: HandwritingLanguage): Boolean =
+                isDownloadedBlock?.invoke(language) ?: (language in downloaded)
             override suspend fun downloadModel(language: HandwritingLanguage): Result<Unit> = Result.success(Unit)
             override suspend fun deleteModel(language: HandwritingLanguage): Result<Unit> = Result.success(Unit)
         }
