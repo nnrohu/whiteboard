@@ -31,6 +31,7 @@ Types other modules may use live in `com.chalkmate.core.testing.api`. Everything
 | `FakePdfPageImporter`, `FakePdfPageStreamImporter`, `FakeElementClipboard` | In-memory PDF page importer fakes (buffered and sequential streaming with partial failure injection, call tracking, truncation/failure overrides, hold/release gate) and call-tracking `ElementClipboard` fake (`S10-03`, `S13-02`, `PI1`, `PI2`, `CP1`) |
 | `FakeInkShapeRecognizer`, `ClassroomV3Fixtures` | Call-tracking `InkShapeRecognizer` fake and deterministic Sprint 11 rectangle/ellipse/scribble strokes plus Unicode/overflow `boardTags` fixtures (`S11-03`, `IS1`, `HT2`) |
 | `FakeStrokeRecognizer`, `FakeHandwritingModelManager`, `HandwritingFixtures` | Call-tracking `StrokeRecognizer` and `HandwritingModelManager` fakes plus deterministic English/Hindi stroke fixtures for Sprint 12 tests (`S12-04`, `HR1`, `HR2`) |
+| `FakeBoardPdfOptionsExporter` | Call-tracking `BoardPdfOptionsExporter` fake recording `(Board, PdfExportOptions)` with failure injection and delay (`S14-02`, `PDF4`) |
 
 ## Allowed dependencies
 `core:domain`. See [docs/architecture.md](../../docs/architecture.md#modules); anything else fails the build.

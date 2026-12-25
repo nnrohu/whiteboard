@@ -16,7 +16,7 @@ The whole module is public API (exempt from the `api` package rule). Package: `c
 | `Element`, `Stroke`, `ElementChanges`, `ElementStyle`, `TextStyle`, `ShapeStyle`, `EquationFormatter` | Sealed `Element` hierarchy (`stroke`, `text`, `shape`, `equation`, `image`), `Stroke` alias, styles, partial updates, and pure-Kotlin classroom LaTeX formatter (`EQ1`) |
 | `StrokeSplitter` | Splits strokes over 10,000 points into schema-valid parts with shared boundaries, rebased `t = 0`, and per-part bounds |
 | `LassoHitTest` | Pure-Kotlin closed-polygon hit-testing (`selectStrokes` for strokes only; `selectElements` for strokes, shapes, text, images and equations) |
-| `StrokeTransform`, `ElementTransform`, `ResizeCorner`, `PageDelta` | Selection union bounds, page-clamped translation deltas, mixed-element move/duplicate, edge-aware duplicate offset (`+24, +24`), and corner resize scaling (aspect-locked for images, min `24 x 24`, clamped to `[0, 1600] x [0, 900]`) |
+| `StrokeTransform`, `ElementTransform`, `ElementRotation`, `ResizeCorner`, `PageDelta` | Selection union bounds, page-clamped translation deltas, mixed-element move/duplicate, edge-aware duplicate offset (`+24, +24`), corner resize scaling (aspect-locked for images, min `24 x 24`, clamped to `[0, 1600] x [0, 900]`), and rotation angle/point/corner helpers (`RT1`) |
 | `Bounds`, `StrokePoint`, `Brush`, `BrushFamily`, `TextFont`, `ShapeKind` | Page-unit geometry, sampled points, brush and typography definitions |
 | `Author`, `SystemReason` | Operation author (`teacher`, `ai`, `system`) matching `canvas-ops` 1.0–1.6 |
 | `PenWidthPreset`, `HighlighterWidthPreset` | Approved page-unit stroke width presets for pen (`2.5`, `4.5`, `9.0`) and highlighter (`16.0`, `28.0`, `44.0`) |

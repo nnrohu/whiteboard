@@ -21,7 +21,9 @@ object LassoHitTest {
         if (polygon.size < MIN_POLYGON_POINTS || elements.isEmpty()) return emptyList()
         return buildList {
             for (element in elements) {
-                if (element is Element.Stroke && strokeMatchesPolygon(element, polygon)) {
+                if (element is Element.Stroke &&
+                    strokeMatchesPolygon(element, toLocalPolygon(polygon, element.bounds, element.rotation))
+                ) {
                     add(element.id)
                 }
             }
@@ -38,17 +40,31 @@ object LassoHitTest {
         if (polygon.size < MIN_POLYGON_POINTS || elements.isEmpty()) return emptyList()
         return buildList {
             for (element in elements) {
+                val localPolygon = toLocalPolygon(polygon, element.bounds, element.rotation)
                 val hit = when (element) {
-                    is Element.Stroke -> strokeMatchesPolygon(element, polygon)
+                    is Element.Stroke -> strokeMatchesPolygon(element, localPolygon)
 
                     is Element.Shape,
                     is Element.Text,
                     is Element.Image,
                     is Element.Equation,
-                    -> boundsMatchesPolygon(element.bounds, polygon)
+                    -> boundsMatchesPolygon(element.bounds, localPolygon)
                 }
                 if (hit) add(element.id)
             }
+        }
+    }
+
+    private fun toLocalPolygon(
+        polygon: List<StrokePoint>,
+        bounds: Bounds,
+        rotationDegrees: Double?,
+    ): List<StrokePoint> = if (ElementRotation.isZero(rotationDegrees)) {
+        polygon
+    } else {
+        polygon.map { pt ->
+            val (lx, ly) = ElementRotation.inverseRotatePoint(pt.x, pt.y, bounds, rotationDegrees)
+            pt.copy(x = lx, y = ly)
         }
     }
 
