@@ -2,6 +2,7 @@ package com.chalkmate.core.network.internal
 
 import com.chalkmate.core.network.api.GatewayClient
 import com.chalkmate.core.network.api.GatewayConfig
+import com.chalkmate.core.network.api.GatewayConfigProvider
 import com.chalkmate.core.network.api.GatewayErrorKind
 import com.chalkmate.core.network.api.GatewaySseEvent
 import com.chalkmate.core.network.api.GatewayStreamItem
@@ -49,10 +50,22 @@ private data class BetaTokenResponseDto(val token: String)
  * `backend/agent-gateway` (ADR 0003, ADR 0004, ADR 0017).
  */
 internal class KtorGatewayClient(
-    private val config: GatewayConfig,
+    private val configProvider: GatewayConfigProvider,
     private val tokenStore: GatewayTokenStore,
     engine: HttpClientEngine,
 ) : GatewayClient {
+    internal constructor(
+        config: GatewayConfig,
+        tokenStore: GatewayTokenStore,
+        engine: HttpClientEngine,
+    ) : this(
+        configProvider = object : GatewayConfigProvider {
+            override fun current(): GatewayConfig = config
+        },
+        tokenStore = tokenStore,
+        engine = engine,
+    )
+
     private val httpClient = HttpClient(engine) {
         install(ContentNegotiation) {
             json(Json { ignoreUnknownKeys = true })
@@ -65,10 +78,11 @@ internal class KtorGatewayClient(
     }
 
     override val isConfigured: Boolean
-        get() = config.isConfigured
+        get() = configProvider.current().isConfigured
 
     override fun streamAgentRun(requestJson: String): Flow<GatewayStreamItem> = flow {
-        val baseUrl = resolveBaseUrlOrEmitFailure { emit(it) } ?: return@flow
+        val config = configProvider.awaitCurrent()
+        val baseUrl = resolveBaseUrlOrEmitFailure(config) { emit(it) } ?: return@flow
         val token = resolveTokenOrEmitFailure(baseUrl) { emit(it) } ?: return@flow
         try {
             val unauthorized = executeRunStream(baseUrl, token, requestJson) { emit(it) }
@@ -91,23 +105,25 @@ internal class KtorGatewayClient(
         }
     }
 
-    private suspend fun resolveBaseUrlOrEmitFailure(emitFailure: suspend (GatewayStreamItem.Failure) -> Unit): String? =
-        if (!config.isConfigured) {
-            emitFailure(GatewayStreamItem.Failure(GatewayErrorKind.UNCONFIGURED, "Gateway is not configured."))
+    private suspend fun resolveBaseUrlOrEmitFailure(
+        config: GatewayConfig,
+        emitFailure: suspend (GatewayStreamItem.Failure) -> Unit,
+    ): String? = if (!config.isConfigured) {
+        emitFailure(GatewayStreamItem.Failure(GatewayErrorKind.UNCONFIGURED, "Gateway is not configured."))
+        null
+    } else {
+        try {
+            config.validatedBaseUrl()
+        } catch (exc: IllegalArgumentException) {
+            emitFailure(
+                GatewayStreamItem.Failure(
+                    GatewayErrorKind.UNCONFIGURED,
+                    exc.message ?: "Invalid gateway configuration.",
+                ),
+            )
             null
-        } else {
-            try {
-                config.validatedBaseUrl()
-            } catch (exc: IllegalArgumentException) {
-                emitFailure(
-                    GatewayStreamItem.Failure(
-                        GatewayErrorKind.UNCONFIGURED,
-                        exc.message ?: "Invalid gateway configuration.",
-                    ),
-                )
-                null
-            }
         }
+    }
 
     private suspend fun resolveTokenOrEmitFailure(
         baseUrl: String,
