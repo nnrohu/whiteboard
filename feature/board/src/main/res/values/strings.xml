@@ -6,6 +6,7 @@
     <string name="board_tool_lasso">Lasso</string>
     <string name="board_tool_shapes">Shapes</string>
     <string name="board_tool_text">Text</string>
+    <string name="board_action_insert_equation">Equation</string>
     <string name="board_action_insert_image">Insert image</string>
     <string name="board_tool_stylus_only">Stylus only</string>
 
@@ -121,6 +122,24 @@
     <string name="board_text_color_label">Colour</string>
     <string name="board_text_counter">%1$d / %2$d</string>
     <string name="board_text_error_length" tools:ignore="PluralsCandidate">Enter 1 to %1$d characters.</string>
+
+    <string name="board_equation_dialog_add_title">Add equation</string>
+    <string name="board_equation_dialog_edit_title">Edit equation</string>
+    <string name="board_equation_field_label">LaTeX</string>
+    <string name="board_equation_preview_label">Preview</string>
+    <string name="board_equation_preview_empty">Preview appears here</string>
+    <string name="board_equation_chips_label">Quick insert</string>
+    <string name="board_equation_error_length" tools:ignore="PluralsCandidate">Enter 1 to %1$d characters.</string>
+    <string name="board_equation_chip_frac">Insert fraction</string>
+    <string name="board_equation_chip_sqrt">Insert square root</string>
+    <string name="board_equation_chip_square">Insert squared</string>
+    <string name="board_equation_chip_subscript">Insert subscript i</string>
+    <string name="board_equation_chip_pi">Insert pi</string>
+    <string name="board_equation_chip_times">Insert multiplication sign</string>
+    <string name="board_equation_chip_pm">Insert plus-minus</string>
+    <string name="board_equation_chip_leq">Insert less than or equal</string>
+    <string name="board_equation_chip_geq">Insert greater than or equal</string>
+    <string name="board_equation_chip_theta">Insert theta</string>
 
     <string name="board_image_alt_dialog_add_title">Describe image</string>
     <string name="board_image_alt_dialog_edit_title">Edit image description</string>

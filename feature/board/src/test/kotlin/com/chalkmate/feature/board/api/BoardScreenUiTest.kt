@@ -318,6 +318,12 @@ class BoardScreenUiTest {
             res.getString(R.string.board_tool_stylus_only),
             res.getString(R.string.board_action_undo),
             res.getString(R.string.board_action_redo),
+        ).forEach { desc ->
+            val bounds = composeTestRule.onNodeWithContentDescription(desc).performScrollTo().getBoundsInRoot()
+            assertTrue((bounds.right - bounds.left).value >= MIN_TOUCH_TARGET_DP, "Expected >= 48dp width for $desc")
+            assertTrue((bounds.bottom - bounds.top).value >= MIN_TOUCH_TARGET_DP, "Expected >= 48dp height for $desc")
+        }
+        listOf(
             res.getString(R.string.board_page_previous),
             res.getString(R.string.board_page_next),
             res.getString(R.string.board_page_add_description, 2),

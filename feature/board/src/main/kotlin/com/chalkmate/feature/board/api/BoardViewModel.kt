@@ -3,6 +3,7 @@ package com.chalkmate.feature.board.api
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.chalkmate.core.domain.api.AddEquationUseCase
 import com.chalkmate.core.domain.api.AddPageUseCase
 import com.chalkmate.core.domain.api.AddShapeUseCase
 import com.chalkmate.core.domain.api.AddStrokeUseCase
@@ -38,6 +39,7 @@ import com.chalkmate.core.domain.api.SetPageBackgroundUseCase
 import com.chalkmate.core.domain.api.SetPageTitleUseCase
 import com.chalkmate.core.domain.api.SnapSelectionToShapeUseCase
 import com.chalkmate.core.domain.api.UndoUseCase
+import com.chalkmate.core.domain.api.UpdateEquationUseCase
 import com.chalkmate.core.domain.api.UpdateImageAltUseCase
 import com.chalkmate.core.domain.api.UpdateTextUseCase
 import com.chalkmate.core.domain.api.withHighlighterWidthPreset
@@ -60,6 +62,7 @@ import com.chalkmate.core.model.UndoRedoHistory
 import com.chalkmate.core.model.Viewport
 import com.chalkmate.feature.board.internal.BoardClassroomV2Controller
 import com.chalkmate.feature.board.internal.BoardElementsController
+import com.chalkmate.feature.board.internal.BoardEquationController
 import com.chalkmate.feature.board.internal.BoardHandwritingController
 import com.chalkmate.feature.board.internal.BoardLassoController
 import com.chalkmate.feature.board.internal.BoardSavedState
@@ -127,6 +130,8 @@ class BoardViewModel(
     private val pasteElements: PasteElementsUseCase? = null,
     private val snapSelectionToShape: SnapSelectionToShapeUseCase? = null,
     private val recognizeStrokesToText: RecognizeStrokesToTextUseCase? = null,
+    private val addEquation: AddEquationUseCase? = null,
+    private val updateEquation: UpdateEquationUseCase? = null,
 ) : ViewModel(CoroutineScope(SupervisorJob() + dispatchers.main)) {
 
     @Inject
@@ -167,6 +172,8 @@ class BoardViewModel(
         pasteElements = dependencies.pasteElements,
         snapSelectionToShape = dependencies.snapSelectionToShape,
         recognizeStrokesToText = dependencies.recognizeStrokesToText,
+        addEquation = dependencies.addEquation,
+        updateEquation = dependencies.updateEquation,
     )
 
     private val computeDispatcher = dispatchers.default
@@ -192,6 +199,7 @@ class BoardViewModel(
     private val shapeSnap = BoardShapeSnapController()
     private val handwriting = BoardHandwritingController()
     private val elements = BoardElementsController()
+    private val equation = BoardEquationController()
     private val classroomV2 = BoardClassroomV2Controller()
     private var hintBoardId: BoardId? = null
     private var currentSettings: SessionSettings = BoardSavedState.readInitialSettings(savedStateHandle)
@@ -440,6 +448,30 @@ class BoardViewModel(
         publishUiState(historySnapshots.value)
     }
 
+    /** Opens the offline Equation create dialog centered on the visible viewport (`EQ1`). */
+    fun onInsertEquationClick() {
+        if (!initialized || isCorruptFlow.value) return
+        elements.clearTransientDialogs()
+        equation.openCreator(currentViewport)
+        publishUiState(historySnapshots.value)
+    }
+
+    /** Saves the active create/edit equation dialog via `add_element` or `update_element` (`EQ1`). */
+    fun onSaveEquation(rawLatex: String, color: ColorToken, size: Double) {
+        val pageId = selectedPageId ?: return
+        runReadyGroupCommand { boardId, previous ->
+            equation.saveEquation(addEquation, updateEquation, boardId, pageId, rawLatex, color, size, previous) {
+                waitForNextSnapshot(previous)
+            }
+        }
+    }
+
+    /** Closes the equation create/edit dialog without committing an op (`EQ1`). */
+    fun onDismissEquationDialog() {
+        equation.dismissDialog()
+        publishUiState(historySnapshots.value)
+    }
+
     /** Stages normalized PNG bytes returned by Photo Picker and opens the required `alt` dialog (`EL3`). */
     fun onImagePicked(pngBytes: ByteArray, pixelWidth: Int, pixelHeight: Int) {
         if (!initialized || isCorruptFlow.value) return
@@ -470,10 +502,22 @@ class BoardViewModel(
         publishUiState(historySnapshots.value)
     }
 
-    /** Opens the matching editor dialog when a single `Text` or `Image` element is selected (`EL2`, `EL3`). */
+    /** Opens the matching editor dialog when a single `Text`, `Equation`, or `Image` element is selected. */
     fun onEditSelectedElement() {
         if (!initialized || isCorruptFlow.value) return
-        if (elements.openSelectedElementEditor(historySnapshots.value, selectedPageId, lasso.selectedElementIds)) {
+        val singleId = lasso.selectedElementIds.singleOrNull()
+        val single = singleId?.let { id ->
+            historySnapshots.value?.board?.pages?.firstOrNull { it.id == selectedPageId }
+                ?.elements?.firstOrNull { it.id == id }
+        }
+        if (single is Element.Equation) {
+            elements.clearTransientDialogs()
+            equation.openEditor(single.id)
+            publishUiState(historySnapshots.value)
+        } else if (
+            elements.openSelectedElementEditor(historySnapshots.value, selectedPageId, lasso.selectedElementIds)
+        ) {
+            equation.dismissDialog()
             publishUiState(historySnapshots.value)
         }
     }
@@ -1016,6 +1060,7 @@ class BoardViewModel(
         val activePageId = selectedPageId?.takeIf { id -> snapshot.board.pages.any { it.id == id } }
         lasso.clearIfAnyMissing(snapshot, activePageId)
         elements.pruneMissingEditingTargets(snapshot, activePageId)
+        equation.pruneMissingTarget(snapshot, activePageId)
         currentPageRevision =
             activePageId?.let { readPageRevisionSafely(pageRevisionReader, snapshot.board.id, it)?.lastSeq }
         publishUiState(snapshot)
@@ -1036,6 +1081,7 @@ class BoardViewModel(
         if (pageChanged) {
             lasso.clearSelection()
             elements.clearTransientDialogs()
+            equation.dismissDialog()
             currentViewport = currentViewport.forPageSwitch()
             BoardSavedState.writeViewport(savedStateHandle, currentViewport)
         }
@@ -1076,6 +1122,7 @@ class BoardViewModel(
         isCorruptFlow.value = true
         lasso.exit()
         elements.exitTools()
+        equation.dismissDialog()
         pendingPageId = null
         pageFirstPreview = null
         currentPageRevision = null
@@ -1105,6 +1152,8 @@ class BoardViewModel(
             isTextToolActive = elements.isTextToolActive,
             pendingTextInsertBounds = elements.pendingTextInsertBounds,
             editingTextElementId = elements.editingTextElementId,
+            pendingEquationInsertBounds = equation.pendingInsertBounds,
+            editingEquationElementId = equation.editingElementId,
             editingImageAltElementId = elements.editingImageAltElementId,
             hasPendingImageInsert = elements.hasPendingImageInsert,
             isImportingPdf = classroomV2.isImportingPdf,

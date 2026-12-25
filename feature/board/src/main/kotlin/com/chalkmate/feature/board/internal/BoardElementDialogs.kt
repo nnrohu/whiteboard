@@ -40,6 +40,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import com.chalkmate.core.designsystem.ChalkmateDimensions
 import com.chalkmate.core.designsystem.ChalkmateTheme
+import com.chalkmate.core.domain.api.DEFAULT_EQUATION_SIZE
 import com.chalkmate.core.domain.api.DEFAULT_TEXT_FONT_SIZE
 import com.chalkmate.core.model.ColorToken
 import com.chalkmate.core.model.Element
@@ -57,6 +58,8 @@ internal fun BoardElementDialogHost(
     uiState: BoardUiState,
     onSaveText: (String, TextFont, ColorToken, Double) -> Unit,
     onDismissTextDialog: () -> Unit,
+    onSaveEquation: (String, ColorToken, Double) -> Unit,
+    onDismissEquationDialog: () -> Unit,
     onConfirmImageAlt: (String) -> Unit,
     onDismissImageAltDialog: () -> Unit,
 ) {
@@ -75,6 +78,15 @@ internal fun BoardElementDialogHost(
             onDismiss = onDismissTextDialog,
         )
     }
+    val editingEquation = uiState.editingEquationElement
+    val insertEquationBounds = uiState.pendingEquationInsertBounds
+    EquationDialogHostSlot(
+        editingEquation = editingEquation,
+        insertBounds = insertEquationBounds,
+        defaultColor = uiState.penColor,
+        onSave = onSaveEquation,
+        onDismiss = onDismissEquationDialog,
+    )
     val editingImage = uiState.editingImageElement
     if (editingImage != null || uiState.hasPendingImageInsert) {
         ImageAltDialog(
@@ -83,6 +95,27 @@ internal fun BoardElementDialogHost(
             dialogKey = editingImage?.id ?: "pending_image_alt",
             onSave = onConfirmImageAlt,
             onDismiss = onDismissImageAltDialog,
+        )
+    }
+}
+
+@Composable
+private fun EquationDialogHostSlot(
+    editingEquation: Element.Equation?,
+    insertBounds: com.chalkmate.core.model.Bounds?,
+    defaultColor: ColorToken,
+    onSave: (String, ColorToken, Double) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    if (editingEquation != null || insertBounds != null) {
+        EquationElementDialog(
+            initialLatex = editingEquation?.latex.orEmpty(),
+            initialColor = editingEquation?.style?.color ?: defaultColor,
+            initialSize = editingEquation?.style?.size ?: DEFAULT_EQUATION_SIZE,
+            isEditing = editingEquation != null,
+            dialogKey = editingEquation?.id ?: insertBounds ?: Unit,
+            onSave = onSave,
+            onDismiss = onDismiss,
         )
     }
 }
@@ -225,10 +258,11 @@ private fun TextFontSelectorRow(
 }
 
 @Composable
-private fun TextSizeSelectorRow(
+internal fun TextSizeSelectorRow(
     selectedSize: Double,
     itemSpacing: androidx.compose.ui.unit.Dp,
     onSelectSize: (Double) -> Unit,
+    sizeOptions: List<Double> = TEXT_SIZE_OPTIONS,
 ) {
     val targetMin = ChalkmateDimensions.TouchTargetMin
     Column(verticalArrangement = Arrangement.spacedBy(ChalkmateDimensions.BarItemSpacing)) {
@@ -242,7 +276,7 @@ private fun TextSizeSelectorRow(
                 .selectableGroup(),
             horizontalArrangement = Arrangement.spacedBy(itemSpacing),
         ) {
-            TEXT_SIZE_OPTIONS.forEach { option ->
+            sizeOptions.forEach { option ->
                 val intOption = option.toInt()
                 val description = stringResource(R.string.board_text_size_option_description, intOption)
                 FilterChip(
@@ -259,7 +293,7 @@ private fun TextSizeSelectorRow(
 }
 
 @Composable
-private fun TextColorSelectorRow(selectedColor: ColorToken, onSelectColor: (ColorToken) -> Unit) {
+internal fun TextColorSelectorRow(selectedColor: ColorToken, onSelectColor: (ColorToken) -> Unit) {
     val colors = ChalkmateTheme.colors
     val targetMin = ChalkmateDimensions.TouchTargetMin
     val ringDiameter = dimensionResource(R.dimen.board_swatch_ring_diameter)
@@ -413,7 +447,7 @@ private fun ImageAltDialogBody(
 }
 
 @Composable
-private fun TextDialogSupportingText(length: Int, maxLength: Int, errorText: String?) {
+internal fun TextDialogSupportingText(length: Int, maxLength: Int, errorText: String?) {
     Column(verticalArrangement = Arrangement.spacedBy(ChalkmateDimensions.BarItemSpacing)) {
         if (errorText != null) {
             Text(text = errorText)
@@ -423,7 +457,7 @@ private fun TextDialogSupportingText(length: Int, maxLength: Int, errorText: Str
 }
 
 @Composable
-private fun ElementDialogButton(label: String, enabled: Boolean, onClick: () -> Unit) {
+internal fun ElementDialogButton(label: String, enabled: Boolean, onClick: () -> Unit) {
     val targetMin = ChalkmateDimensions.TouchTargetMin
     TextButton(
         onClick = onClick,

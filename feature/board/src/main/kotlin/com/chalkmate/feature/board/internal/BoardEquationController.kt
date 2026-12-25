@@ -1,0 +1,87 @@
+package com.chalkmate.feature.board.internal
+
+import com.chalkmate.core.domain.api.AddEquationUseCase
+import com.chalkmate.core.domain.api.UpdateEquationUseCase
+import com.chalkmate.core.model.BoardId
+import com.chalkmate.core.model.Bounds
+import com.chalkmate.core.model.ColorToken
+import com.chalkmate.core.model.ElementId
+import com.chalkmate.core.model.Page
+import com.chalkmate.core.model.PageId
+import com.chalkmate.core.model.TextFont
+import com.chalkmate.core.model.TextStyle
+import com.chalkmate.core.model.UndoRedoHistory
+import com.chalkmate.core.model.Viewport
+
+private const val DEFAULT_EQUATION_BOX_WIDTH = 520.0
+private const val DEFAULT_EQUATION_BOX_HEIGHT = 140.0
+private const val HALF_DIVISOR = 2.0
+
+/** Ephemeral dialog state and command runner for offline `Element.Equation` blocks (`EQ1`). */
+internal class BoardEquationController {
+    var pendingInsertBounds: Bounds? = null
+        private set
+
+    var editingElementId: ElementId? = null
+        private set
+
+    fun openCreator(viewport: Viewport) {
+        editingElementId = null
+        pendingInsertBounds = computeEquationInsertBounds(viewport)
+    }
+
+    fun openEditor(elementId: ElementId) {
+        pendingInsertBounds = null
+        editingElementId = elementId
+    }
+
+    fun dismissDialog() {
+        pendingInsertBounds = null
+        editingElementId = null
+    }
+
+    fun pruneMissingTarget(snapshot: UndoRedoHistory.Snapshot, pageId: PageId?) {
+        val id = editingElementId ?: return
+        val exists = snapshot.board.pages.firstOrNull { it.id == pageId }?.elements?.any { it.id == id } == true
+        if (!exists) editingElementId = null
+    }
+
+    @Suppress("LongParameterList")
+    suspend fun saveEquation(
+        addEquation: AddEquationUseCase?,
+        updateEquation: UpdateEquationUseCase?,
+        boardId: BoardId,
+        pageId: PageId,
+        rawLatex: String,
+        color: ColorToken,
+        size: Double,
+        snapshot: UndoRedoHistory.Snapshot?,
+        awaitNext: suspend () -> Unit,
+    ) {
+        val editingId = editingElementId
+        val insertBounds = pendingInsertBounds
+        if (snapshot?.board?.pages?.none { it.id == pageId } == true) return
+        if (editingId != null && updateEquation != null) {
+            val updated = updateEquation(boardId, pageId, editingId, rawLatex, TextStyle(TextFont.PRINT, color, size))
+            dismissDialog()
+            if (updated != null) awaitNext()
+        } else if (insertBounds != null && addEquation != null) {
+            addEquation(boardId, pageId, insertBounds, rawLatex, color, size)
+            dismissDialog()
+            awaitNext()
+        }
+    }
+}
+
+internal fun computeEquationInsertBounds(viewport: Viewport): Bounds {
+    val safeZoom = viewport.zoom.coerceAtLeast(1.0)
+    val visibleW = Page.WIDTH / safeZoom
+    val visibleH = Page.HEIGHT / safeZoom
+    val centerX = viewport.originX + visibleW / HALF_DIVISOR
+    val centerY = viewport.originY + visibleH / HALF_DIVISOR
+    val left = (centerX - DEFAULT_EQUATION_BOX_WIDTH / HALF_DIVISOR)
+        .coerceIn(0.0, Page.WIDTH - DEFAULT_EQUATION_BOX_WIDTH)
+    val top = (centerY - DEFAULT_EQUATION_BOX_HEIGHT / HALF_DIVISOR)
+        .coerceIn(0.0, Page.HEIGHT - DEFAULT_EQUATION_BOX_HEIGHT)
+    return Bounds(x = left, y = top, w = DEFAULT_EQUATION_BOX_WIDTH, h = DEFAULT_EQUATION_BOX_HEIGHT)
+}
