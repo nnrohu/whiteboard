@@ -8,7 +8,7 @@
 
 A local-first Android whiteboard for classroom teachers, built with Kotlin, Jetpack Compose, Jetpack Ink, and Clean Architecture — designed around a single auditable `CanvasOp` operation log that will also govern a future AI teaching assistant.
 
-> **Status:** Signed offline beta releases live on [GitHub Releases](https://github.com/nnrohu/whiteboard/releases) (latest shipped: **`v0.7.0`**, `versionCode = 6`; `applicationId = com.advik.whiteboard`). Cloud/AI Autopilot (`core:network`, `core:ai`, `feature:autopilot`, `backend/`) is planned and not yet shipped.
+> **Status:** Signed offline beta releases live on [GitHub Releases](https://github.com/nnrohu/whiteboard/releases) (latest shipped: **`v0.8.0`**, `versionCode = 7`; `applicationId = com.advik.whiteboard`). Cloud/AI Autopilot (`core:network`, `core:ai`, `feature:autopilot`, `backend/`) is planned and not yet shipped.
 
 ## Features
 
@@ -16,11 +16,11 @@ A local-first Android whiteboard for classroom teachers, built with Kotlin, Jetp
 | --- | --- | --- |
 | Offline drawing & ink | Implemented | Jetpack Ink pen, highlighter, eraser, thickness presets, stylus-only mode, light/dark themes, undo/redo, compact `"Insert"` menu on phones (`< 600 dp`) |
 | Teaching elements & editing | Implemented | Shapes (5 kinds + Filled), Text (Hand/Print + Devanagari), offline LaTeX Equations with live serif preview, Photo Picker EXIF-stripped images with required `alt`, lasso move/resize/rotate (`-15°`/`+15°`/`90°`/`Reset`)/z-order/copy/paste/duplicate/delete (compact `"Arrange"` menu on phones `< 600 dp`), Ink-to-Shape snap |
-| Pages, Present & Share | Implemented | Plain/ruled/grid/dots backgrounds, titles, add/delete/duplicate/clear/reorder/jump with cached `16:9` mini-thumbnails, PDF import (20-page streaming cap), Present mode (laser, spotlight, curtain, timer), Notes PDF export (`All pages` / `Current page`, title header, page numbers), single-page PNG, `.chalkmate` `v1`/`v2` backup export/import |
-| Multi-board Home & Settings | Implemented | 16:9 thumbnails, starter Templates, search, sort, board tags, duplicate/rename/delete, theme/default-paper/stylus/width settings, About & privacy |
+| Pages, Present & Share | Implemented | Plain/ruled/grid/dots backgrounds, titles, add/delete/duplicate/clear/reorder/jump with shared cached `16:9` mini-thumbnails, PDF import (20-page streaming cap), Present mode (laser, spotlight, curtain, timer, `"Pages"` thumbnails, clicker keys), Notes PDF export (`All pages` / `Current page`, title header, page numbers), single-page PNG, `.chalkmate` `v1`/`v2` backup export/import |
+| Multi-board Home & Settings | Implemented | 16:9 thumbnails, starter Templates, search, sort, board tags, duplicate/rename/delete, theme/default-paper/stylus/width settings, dry-page preview cache clear, app version label, About & privacy |
 | On-device handwriting (`core:recognition`) | Implemented | Opt-in English & Hindi ML Kit Digital Ink `19.0.0` (pack downloaded only on explicit teacher tap; inference runs offline on-device) |
 | Single write path & fast open | Implemented | Append-only `CanvasOp` op log in Room (`canvas-ops` `1.6`), dry-page PNG cache, saved-image-first open, Baseline Profile & Macrobenchmarks |
-| Security & permissions | Verified | Exact 6 allow-listed release permissions ([ADR 0015](docs/adr/0015-mlkit-digital-ink-and-network-allowlist.md), [ADR 0016](docs/adr/0016-mlkit-workmanager-transitive-permissions.md)), zero storage/camera/mic/location permissions, zero accounts, zero board uploads; see [threat-model.md](docs/security/threat-model.md) |
+| Security & permissions | Verified | Exact 6 allow-listed release permissions ([ADR 0015](docs/adr/0015-mlkit-digital-ink-and-network-allowlist.md), [ADR 0016](docs/adr/0016-mlkit-workmanager-transitive-permissions.md)), `android:allowBackup="false"` with explicit XML exclude rules, zero storage/camera/mic/location permissions, zero accounts, zero board uploads; see [threat-model.md](docs/security/threat-model.md) |
 | AI lesson assistant (`core:ai`, `backend/`) | Planned | Future backend gateway + validated tool calls mapped to `CanvasOp`s (no API keys in APK) |
 
 ## Prerequisites

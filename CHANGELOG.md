@@ -6,6 +6,23 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-25
+
+### Added
+- Shared off-main-thread `CachedThumbnailPreview` and `LocalThumbnailDecodeDispatcher` in `core:ui`, unifying `16:9` bordered dry-page previews across Home, Board `"Pages"`, and Present `"Pages"` with zero op-log decode (`PG2`).
+- Present keyboard and slide-clicker navigation (`PR4`): `ArrowRight`/`PageDown`/`Space`/`Enter` step next, `ArrowLeft`/`PageUp` step previous, `L` toggles the laser pointer, and `Escape` dismisses the `"Pages"` sheet when open or exits Present mode (without hijacking `Space`/`Enter` on focused HUD buttons).
+- `Settings` `"Storage"` card displaying dry-page preview cache size (`0 B`, `KB`, `MB`) and a `>= 48 dp` `"Clear preview cache"` button (`ST4`, clearing only `cacheDir/dry_pages/` + in-memory thumbnail LRUs with polite `"Preview cache cleared"` announcement and zero board loss), plus `"Version 0.8.0 (7)"` inside `"About and privacy"` (`buildConfig = false`).
+- Play Store asset inventory in `docs/release/play-store-assets.md` (`DOC2`).
+
+### Fixed
+- `PresentPageListSheet` now intercepts `Key.Escape` inside its `ModalBottomSheet` dialog window so `Escape` dismisses the open `"Pages"` sheet cleanly on API 24–36.
+- `DryPageBitmapCache` now persists already-rendered `activeBitmap`s asynchronously on `ReuseCached` when `targetImageKey` arrives after `appendSync` or a `pageRevision == null` frame, so first strokes immediately populate `cacheDir/dry_pages/` without waiting for a restart.
+
+### Changed
+- Disabled Android Auto Backup (`android:allowBackup="false"`) with explicit `<exclude>` rules in `data_extraction_rules.xml` and `backup_rules.xml`, enforced by `AppManifestSecurityTest`, so boards leave the device only via explicit `.chalkmate` export (`DOC2`).
+- Synced `docs/security/threat-model.md` (incl. `T10` backup hardening) and `docs/release/teacher-beta-checklist.md` to `v0.8.0` (`DOC2`).
+- Profiled cold startups improved across the board on `SM-M526B`: `HomeFiftyBoardsProfile` **`356.6 ms`** (`-12.6 ms`), `EmptyBoardProfile` **`499.0 ms`** (`-66.7 ms`), `SeededBoardProfile` **`508.2 ms`** (`-74.1 ms`), `NoPageCacheProfile` **`1,079.7 ms`** (`-99.4 ms`), `TimeToInteractive` **`1,092.7 ms`** (`-62.9 ms`).
+
 ## [0.7.0] - 2026-12-25
 
 ### Added
