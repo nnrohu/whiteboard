@@ -64,6 +64,16 @@ private val rotateResetIcon: ImageVector by lazy {
     )
 }
 
+private val autopilotIcon: ImageVector by lazy {
+    classroomStrokedIcon(
+        name = "ChalkmateAutopilot",
+        paths = listOf(
+            "M12,3L14.2,9.8L21,12L14.2,14.2L12,21L9.8,14.2L3,12L9.8,9.8Z",
+            "M19,3L19.8,5.2L22,6L19.8,6.8L19,9L18.2,6.8L16,6L18.2,5.2Z",
+        ),
+    )
+}
+
 /** Compact toolbar `"Insert"` icon (`TB2`, `S14-01`). */
 val ChalkmateIcons.Insert: ImageVector
     get() = insertIcon
@@ -83,6 +93,10 @@ val ChalkmateIcons.RotateReset: ImageVector
 /** Compact selection bar `"Arrange"` layers icon (`LS7`, `S15-01`). */
 val ChalkmateIcons.Arrange: ImageVector
     get() = arrangeIcon
+
+/** Autopilot draft-and-review sparkle icon (`S17-07`, ADR 0017). */
+val ChalkmateIcons.Autopilot: ImageVector
+    get() = autopilotIcon
 
 private fun classroomStrokedIcon(name: String, paths: List<String>): ImageVector = ImageVector.Builder(
     name = name,

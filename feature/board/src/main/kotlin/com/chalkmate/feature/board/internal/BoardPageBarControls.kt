@@ -18,6 +18,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
+import com.chalkmate.core.designsystem.Autopilot
 import com.chalkmate.core.designsystem.ChalkmateDimensions
 import com.chalkmate.core.designsystem.ChalkmateIcons
 import com.chalkmate.feature.board.R
@@ -61,7 +62,18 @@ internal fun PastePageBarButton(enabled: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-internal fun PageBarUtilityButtons(onPresentClick: () -> Unit, onShareClick: () -> Unit, onSettingsClick: () -> Unit) {
+internal fun PageBarUtilityButtons(
+    onAutopilotClick: () -> Unit = {},
+    onPresentClick: () -> Unit,
+    onShareClick: () -> Unit,
+    onSettingsClick: () -> Unit,
+) {
+    PageBarIconButton(
+        icon = ChalkmateIcons.Autopilot,
+        contentDescription = stringResource(R.string.board_action_autopilot),
+        enabled = true,
+        onClick = onAutopilotClick,
+    )
     PageBarIconButton(
         icon = ChalkmateIcons.Present,
         contentDescription = stringResource(R.string.board_action_present),
