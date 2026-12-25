@@ -7,6 +7,7 @@ import com.chalkmate.core.domain.api.DispatcherProvider
 import com.chalkmate.core.domain.api.IdGenerator
 import com.chalkmate.core.domain.api.OpLogReader
 import com.chalkmate.core.domain.api.OpLogWriter
+import com.chalkmate.core.domain.api.SessionSettingsRepository
 import com.chalkmate.core.model.AssetId
 import com.chalkmate.core.model.BoardId
 import com.chalkmate.core.model.ElementId
@@ -35,12 +36,14 @@ internal object BackupModule {
         opLogWriter: OpLogWriter,
         assetStore: FileLocalImageAssetStore,
         optionalDispatchers: Optional<DispatcherProvider>,
+        optionalSessionSettingsRepository: Optional<SessionSettingsRepository>,
     ): BoardBackupArchive = ZipBoardBackupService(
         opLogReader = opLogReader,
         opLogWriter = opLogWriter,
         assetStore = assetStore,
         idGenerator = BackupUlidIdGenerator,
         dispatchers = optionalDispatchers.orElse(BackupDefaultDispatchers),
+        sessionSettingsRepository = optionalSessionSettingsRepository.orElse(null),
     )
 }
 

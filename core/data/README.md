@@ -19,7 +19,7 @@ No public types yet; Hilt (`SingletonComponent`) binds:
 
 | Type | What it does |
 | --- | --- |
-| `BoardBackupArchive` | Hardened JDK `java.util.zip` `.chalkmate` backup export/import contract (`ZipBoardBackupService`, bound by `BackupModule`) enforcing entry allowlist, zip-slip guard, `<= 200` entries, `<= 50 MB` uncompressed, `<= 16 MB`/PNG, PNG signature, `<= 50,000` ops, full `UndoRedoHistory` replay before commit, rollback on failure, and fresh ID remapping (`BK1`, `BK2`, `S1`) |
+| `BoardBackupArchive` | Hardened JDK `java.util.zip` `.chalkmate` backup export/import contract (`ZipBoardBackupService`, bound by `BackupModule`) using strict `kotlinx.serialization` `BackupManifest` (`v1` for untagged boards, `v2` with normalized `BoardTags` when tagged, `ignoreUnknownKeys = false`), enforcing entry allowlist, zip-slip guard, `<= 200` entries, `<= 50 MB` uncompressed, `<= 16 MB`/PNG, PNG signature, `<= 50,000` ops, full `UndoRedoHistory` replay before commit, rollback on failure, and fresh ID remapping (`BK1`, `BK2`, `TB1`, `S1`) |
 
 ## Allowed dependencies
 `core:domain`, `core:model`, `core:network`. See [docs/architecture.md](../../docs/architecture.md#modules); anything else fails the build.

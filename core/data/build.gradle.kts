@@ -2,6 +2,7 @@ plugins {
     alias(libs.plugins.chalkmate.android.library)
     alias(libs.plugins.chalkmate.hilt)
     alias(libs.plugins.chalkmate.android.room)
+    alias(libs.plugins.chalkmate.kotlin.serialization)
 }
 
 android {
