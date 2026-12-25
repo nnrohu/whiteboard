@@ -4,6 +4,7 @@ import androidx.compose.runtime.Immutable
 import com.chalkmate.core.domain.api.ExportedBackup
 import com.chalkmate.core.domain.api.ExportedImage
 import com.chalkmate.core.domain.api.ExportedPdf
+import com.chalkmate.core.domain.api.PdfExportScope
 import com.chalkmate.core.model.BoardId
 import com.chalkmate.core.model.PageBackground
 import com.chalkmate.core.model.PageId
@@ -50,11 +51,19 @@ data class ShareUiState(
     val pages: List<SharePageOption> = emptyList(),
     val selectedPageId: PageId? = null,
     val isExporting: Boolean = false,
+    val pdfScope: PdfExportScope = PdfExportScope.ALL_PAGES,
+    val pdfIncludeTitleHeader: Boolean = true,
+    val pdfIncludePageNumbers: Boolean = true,
+    val canSelectCurrentPagePdf: Boolean = false,
     val errorKind: ShareErrorKind? = null,
     val pendingShare: ExportedPdf? = null,
     val pendingShareImage: ExportedImage? = null,
     val pendingShareBackup: ExportedBackup? = null,
 ) {
+    /** Number of pages that will be written under the active PDF scope (`PDF4`). */
+    val effectivePdfPageCount: Int
+        get() = if (pdfScope == PdfExportScope.CURRENT_PAGE && canSelectCurrentPagePdf) 1 else pageCount
+
     /** Currently selected page option when [pages] contains [selectedPageId]. */
     val selectedPage: SharePageOption?
         get() = pages.firstOrNull { it.pageId == selectedPageId }

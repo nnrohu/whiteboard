@@ -15,6 +15,11 @@
     <string name="share_board_summary_label_png">Page image (PNG)</string>
     <string name="share_board_summary_label_backup">Board backup (.chalkmate)</string>
     <string name="share_paper_summary">A4 landscape · light paper</string>
+    <string name="share_pdf_options_title">PDF options</string>
+    <string name="share_pdf_scope_all">All pages</string>
+    <string name="share_pdf_scope_current">Current page</string>
+    <string name="share_pdf_include_title">Board title header</string>
+    <string name="share_pdf_include_page_numbers">Page numbers</string>
     <string name="share_png_summary">1600 × 900 · PNG · light paper</string>
     <string name="share_backup_summary">ZIP archive · full history &amp; images</string>
     <string name="share_offline_note">Created offline on this device. Light paper is used for printing.</string>

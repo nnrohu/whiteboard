@@ -3,12 +3,14 @@ package com.chalkmate.feature.share.internal
 import com.chalkmate.core.domain.api.BoardBackupExporter
 import com.chalkmate.core.domain.api.BoardImageExporter
 import com.chalkmate.core.domain.api.BoardPdfExporter
+import com.chalkmate.core.domain.api.BoardPdfOptionsExporter
 import com.chalkmate.core.domain.api.BoardReader
 import com.chalkmate.core.domain.api.BoardSummaryReader
 import com.chalkmate.core.domain.api.BoardTitleFormatter
 import com.chalkmate.core.domain.api.DispatcherProvider
 import com.chalkmate.core.domain.api.ExportBoardBackupUseCase
 import com.chalkmate.core.domain.api.ExportBoardPdfUseCase
+import com.chalkmate.core.domain.api.ExportBoardPdfWithOptionsUseCase
 import com.chalkmate.core.domain.api.ExportPageImageUseCase
 import com.chalkmate.core.domain.api.ExportedBackup
 import com.chalkmate.core.domain.api.ExportedImage
@@ -40,6 +42,7 @@ internal class ShareViewModelDependencies(
     val boardTitleFormatter: BoardTitleFormatter,
     val dispatchers: DispatcherProvider,
     val exportBoardBackup: ExportBoardBackupUseCase? = null,
+    val exportBoardPdfWithOptions: ExportBoardPdfWithOptionsUseCase? = null,
 )
 
 @Module
@@ -55,6 +58,9 @@ internal abstract class ShareHiltModule {
     abstract fun bindOptionalBoardPdfExporter(): BoardPdfExporter
 
     @BindsOptionalOf
+    abstract fun bindOptionalBoardPdfOptionsExporter(): BoardPdfOptionsExporter
+
+    @BindsOptionalOf
     abstract fun bindOptionalBoardImageExporter(): BoardImageExporter
 
     @BindsOptionalOf
@@ -67,6 +73,7 @@ internal abstract class ShareHiltModule {
             boardReader: BoardReader,
             boardSummaryReader: BoardSummaryReader,
             optionalPdfExporter: Optional<BoardPdfExporter>,
+            optionalPdfOptionsExporter: Optional<BoardPdfOptionsExporter>,
             optionalImageExporter: Optional<BoardImageExporter>,
             optionalBackupExporter: Optional<BoardBackupExporter>,
             optionalDispatchers: Optional<DispatcherProvider>,
@@ -77,6 +84,9 @@ internal abstract class ShareHiltModule {
             val pdfExporter = optionalPdfExporter.orElse(UnboundBoardPdfExporter)
             val imageExporter = optionalImageExporter.orElse(UnboundBoardImageExporter)
             val backupExporter = optionalBackupExporter.orElse(UnboundBoardBackupExporter)
+            val pdfWithOptions = optionalPdfOptionsExporter.orElse(null)?.let {
+                ExportBoardPdfWithOptionsUseCase(boardReader, it)
+            }
             return ShareViewModelDependencies(
                 boardSummaryReader = boardSummaryReader,
                 boardReader = boardReader,
@@ -85,6 +95,7 @@ internal abstract class ShareHiltModule {
                 boardTitleFormatter = titleFormatter,
                 dispatchers = dispatchers,
                 exportBoardBackup = ExportBoardBackupUseCase(boardReader, backupExporter),
+                exportBoardPdfWithOptions = pdfWithOptions,
             )
         }
     }
