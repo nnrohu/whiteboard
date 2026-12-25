@@ -36,14 +36,14 @@ internal object BackupModule {
         opLogWriter: OpLogWriter,
         assetStore: FileLocalImageAssetStore,
         optionalDispatchers: Optional<DispatcherProvider>,
-        optionalSessionSettingsRepository: Optional<SessionSettingsRepository>,
+        sessionSettingsRepository: SessionSettingsRepository,
     ): BoardBackupArchive = ZipBoardBackupService(
         opLogReader = opLogReader,
         opLogWriter = opLogWriter,
         assetStore = assetStore,
         idGenerator = BackupUlidIdGenerator,
         dispatchers = optionalDispatchers.orElse(BackupDefaultDispatchers),
-        sessionSettingsRepository = optionalSessionSettingsRepository.orElse(null),
+        sessionSettingsRepository = sessionSettingsRepository,
     )
 }
 
