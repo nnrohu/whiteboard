@@ -118,14 +118,13 @@ internal fun drawInkSurfaceContent(
     if (lassoEnabled) with(scope) { drawLassoOverlay(lassoBundle, lassoStyle, drawVp) }
 }
 
-/** Returns `true` when any stroke appears after a shape, text, or image in [elements]. */
+/** Returns `true` when any stroke appears after a shape, text, equation, or image in [elements]. */
 internal fun hasInterleavedZOrder(elements: List<Element>): Boolean {
     var seenNonStroke = false
     for (element in elements) {
         when (element) {
-            is Element.Shape, is Element.Text, is Element.Image -> seenNonStroke = true
+            is Element.Shape, is Element.Text, is Element.Equation, is Element.Image -> seenNonStroke = true
             is Element.Stroke -> if (seenNonStroke) return true
-            is Element.Equation -> Unit
         }
     }
     return false
@@ -185,12 +184,10 @@ internal fun buildZOrderRuns(elements: List<Element>): List<ZOrderRun> {
                 pendingStrokes.add(element)
             }
 
-            is Element.Shape, is Element.Text, is Element.Image -> {
+            is Element.Shape, is Element.Text, is Element.Equation, is Element.Image -> {
                 flushStrokes()
                 pendingNonStrokes.add(element)
             }
-
-            is Element.Equation -> Unit
         }
     }
     flushStrokes()

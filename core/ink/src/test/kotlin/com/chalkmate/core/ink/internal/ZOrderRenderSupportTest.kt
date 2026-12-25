@@ -46,12 +46,23 @@ class ZOrderRenderSupportTest {
         val s1 = stroke("e_s1")
         val s2 = stroke("e_s2")
         val sh1 = shape("e_sh1")
+        val eq1 = Element.Equation(
+            id = ElementId("e_eq1"),
+            bounds = Bounds(0.0, 0.0, 120.0, 48.0),
+            latex = """\frac{1}{2}""",
+            style = com.chalkmate.core.model.TextStyle(
+                com.chalkmate.core.model.TextFont.PRINT,
+                ColorToken("ink.blue"),
+                size = 48.0,
+            ),
+        )
         val s3 = stroke("e_s3")
-        val runs = buildZOrderRuns(listOf(s1, s2, sh1, s3))
+        val runs = buildZOrderRuns(listOf(s1, s2, sh1, eq1, s3))
         assertEquals(3, runs.size)
         assertEquals(listOf(s1.id, s2.id), assertIs<ZOrderRun.Strokes>(runs[0]).strokes.map(Element::id))
-        assertEquals(listOf(sh1.id), assertIs<ZOrderRun.NonStrokes>(runs[1]).elements.map(Element::id))
+        assertEquals(listOf(sh1.id, eq1.id), assertIs<ZOrderRun.NonStrokes>(runs[1]).elements.map(Element::id))
         assertEquals(listOf(s3.id), assertIs<ZOrderRun.Strokes>(runs[2]).strokes.map(Element::id))
+        assertTrue(hasInterleavedZOrder(listOf(eq1, s3)))
     }
 
     @Test

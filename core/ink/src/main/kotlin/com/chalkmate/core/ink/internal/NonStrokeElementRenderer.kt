@@ -17,6 +17,7 @@ import com.chalkmate.core.ink.api.InkSurfacePalette
 import com.chalkmate.core.model.BrushFamily
 import com.chalkmate.core.model.Element
 import com.chalkmate.core.model.ElementTransform
+import com.chalkmate.core.model.EquationFormatter
 import com.chalkmate.core.model.ShapeKind
 import com.chalkmate.core.model.TextFont
 import kotlin.math.atan2
@@ -25,6 +26,7 @@ import kotlin.math.hypot
 import kotlin.math.sin
 
 private const val DEFAULT_SHAPE_STROKE_WIDTH: Float = 4f
+private const val DEFAULT_EQUATION_SIZE: Double = 48.0
 private const val SHAPE_FILL_ALPHA: Int = 56 // ~22% translucent tint using resolved theme token
 private const val PLACEHOLDER_BORDER_WIDTH: Float = 2f
 private const val PLACEHOLDER_ICON_FRACTION: Float = 0.42f
@@ -55,7 +57,7 @@ internal fun computeArrowHeadWings(x1: Float, y1: Float, x2: Float, y2: Float, s
 }
 
 internal fun filterNonStrokeElements(elements: List<Element>): List<Element> = elements.filter { element ->
-    element is Element.Shape || element is Element.Text || element is Element.Image
+    element is Element.Shape || element is Element.Text || element is Element.Image || element is Element.Equation
 }
 
 internal data class NonStrokeOverlay(
@@ -83,8 +85,9 @@ internal fun rememberNonStrokeOverlay(
 }
 
 /**
- * Renders non-stroke elements (`Shape`, `Text`, `Image`) directly in page coordinates transformed
- * by [pageToCanvasMatrix] so Board, Present, PDF, and PNG produce identical output (`EL1`–`EL3`).
+ * Renders non-stroke elements (`Shape`, `Text`, `Equation`, `Image`) directly in page coordinates
+ * transformed by [pageToCanvasMatrix] so Board, Present, PDF, and PNG produce identical output
+ * (`EL1`–`EL3`, `EQ1`).
  */
 internal fun drawNonStrokeElements(
     nativeCanvas: Canvas,
@@ -100,9 +103,40 @@ internal fun drawNonStrokeElements(
         for (element in elements) {
             when (element) {
                 is Element.Shape -> drawShapeElement(nativeCanvas, element, palette)
-                is Element.Text -> drawTextElement(nativeCanvas, element, palette)
+
+                is Element.Text -> drawStaticTextBlock(
+                    canvas = nativeCanvas,
+                    content = element.text,
+                    x = element.bounds.x.toFloat(),
+                    y = element.bounds.y.toFloat(),
+                    widthPx = maxOf(element.bounds.w.toInt(), 1),
+                    colorArgb = palette.resolveStrokeArgb(element.style.color, BrushFamily.PEN),
+                    textSizePx = (element.style.size ?: ElementTransform.DEFAULT_TEXT_SIZE).toFloat(),
+                    typeface = when (element.style.font) {
+                        TextFont.HAND -> Typeface.create("cursive", Typeface.NORMAL)
+                        TextFont.PRINT -> Typeface.SANS_SERIF
+                    },
+                )
+
+                is Element.Equation -> {
+                    val formatted = EquationFormatter.format(element.latex)
+                    if (formatted.isNotEmpty()) {
+                        drawStaticTextBlock(
+                            canvas = nativeCanvas,
+                            content = formatted,
+                            x = element.bounds.x.toFloat(),
+                            y = element.bounds.y.toFloat(),
+                            widthPx = maxOf(element.bounds.w.toInt(), 1),
+                            colorArgb = palette.resolveStrokeArgb(element.style.color, BrushFamily.PEN),
+                            textSizePx = (element.style.size ?: DEFAULT_EQUATION_SIZE).toFloat(),
+                            typeface = Typeface.SERIF,
+                        )
+                    }
+                }
+
                 is Element.Image -> drawImageElement(nativeCanvas, element, palette, imageProvider)
-                is Element.Stroke, is Element.Equation -> Unit
+
+                is Element.Stroke -> Unit
             }
         }
     } finally {
@@ -183,25 +217,31 @@ private fun drawTriangleShape(canvas: Canvas, rect: RectF, fillPaint: Paint?, st
     canvas.drawPath(path, strokePaint)
 }
 
-private fun drawTextElement(canvas: Canvas, element: Element.Text, palette: InkSurfacePalette) {
-    val layoutWidth = maxOf(element.bounds.w.toInt(), 1)
+@Suppress("LongParameterList")
+private fun drawStaticTextBlock(
+    canvas: Canvas,
+    content: String,
+    x: Float,
+    y: Float,
+    widthPx: Int,
+    colorArgb: Int,
+    textSizePx: Float,
+    typeface: Typeface,
+) {
     val textPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = palette.resolveStrokeArgb(element.style.color, BrushFamily.PEN)
-        textSize = (element.style.size ?: ElementTransform.DEFAULT_TEXT_SIZE).toFloat()
-        typeface = when (element.style.font) {
-            TextFont.HAND -> Typeface.create("cursive", Typeface.NORMAL)
-            TextFont.PRINT -> Typeface.SANS_SERIF
-        }
+        color = colorArgb
+        textSize = textSizePx
+        this.typeface = typeface
     }
     val layout = StaticLayout.Builder
-        .obtain(element.text, 0, element.text.length, textPaint, layoutWidth)
+        .obtain(content, 0, content.length, textPaint, widthPx)
         .setAlignment(Layout.Alignment.ALIGN_NORMAL)
         .setIncludePad(false)
         .build()
 
     val saveCount = canvas.save()
     try {
-        canvas.translate(element.bounds.x.toFloat(), element.bounds.y.toFloat())
+        canvas.translate(x, y)
         layout.draw(canvas)
     } finally {
         canvas.restoreToCount(saveCount)

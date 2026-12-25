@@ -83,6 +83,12 @@ class ElementRenderersTest {
                 "नमस्ते कक्षा",
                 TextStyle(TextFont.PRINT, ColorToken("ink.default"), size = 48.0),
             ),
+            Element.Equation(
+                ElementId("e_eq"),
+                Bounds(60.0, 620.0, 900.0, 120.0),
+                """x = \frac{-b \pm \sqrt{b^2 - 4ac}}{2a}""",
+                TextStyle(TextFont.PRINT, ColorToken("ink.blue"), size = 48.0),
+            ),
             Element.Image(
                 ElementId("e_imgOk"),
                 Bounds(80.0, 400.0, 200.0, 150.0),
@@ -106,6 +112,17 @@ class ElementRenderersTest {
             assertNotEquals(android.graphics.Color.WHITE, decoded.getPixel(180, 475))
             assertNotEquals(android.graphics.Color.WHITE, decoded.getPixel(460, 475))
             assertNotEquals(android.graphics.Color.WHITE, decoded.getPixel(470, 105))
+            var hasEquationInk = false
+            for (y in 620 until 720) {
+                for (x in 60 until 700) {
+                    if (decoded.getPixel(x, y) != android.graphics.Color.WHITE) {
+                        hasEquationInk = true
+                        break
+                    }
+                }
+                if (hasEquationInk) break
+            }
+            assertTrue("Expected rendered equation pixels inside (60..700, 620..720)", hasEquationInk)
             decoded.recycle()
 
             val pdfResult = InkPdfExporter.exportBoardToPdf(
