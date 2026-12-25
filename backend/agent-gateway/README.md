@@ -30,6 +30,11 @@ cd backend/agent-gateway
 docker compose up --build
 ```
 
+## Persistence & logging (`S18-04`)
+
+- Set `GATEWAY_STATE_DB` (default `:memory:` for unit tests; `/data/gateway_state.db` in `compose.yaml` on the `gateway-state` volume) to persist per-device sliding-window rate limits and the `$1.00/UTC day` spend cap across container restarts using SQLite WAL mode.
+- The gateway emits single-line structured JSON events (`beta_token_issued`, `beta_token_rate_limited`, `beta_token_rejected`, `agent_run_rejected`, `agent_run_completed`, `agent_run_failed`, `tool_call_dropped`) with hashed device fingerprints (`device_id_hash`) and timings. Prompts, board snapshots, JWTs, and API keys are never logged.
+
 ## Checks
 
 ```bash

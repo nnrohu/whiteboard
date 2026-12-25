@@ -233,3 +233,92 @@ def test_helpers_and_gemini_provider_requires_key() -> None:
 
     with pytest.raises(ValueError, match="GEMINI_API_KEY"):
         build_provider(_test_settings(llm_provider="gemini", gemini_api_key=""))
+
+
+async def test_sqlite_limits_and_cost_cap_persist_across_restart(tmp_path: Path) -> None:
+    db_file = str(tmp_path / "gateway_state.db")
+
+    class HalfDollarProvider:
+        async def generate(self, request: AgentRunRequest, run_id: str) -> ProviderResult:
+            return ProviderResult(
+                tool_calls=[
+                    {
+                        "schemaVersion": "1.0",
+                        "toolCallId": "tc_persist1",
+                        "tool": "create_page",
+                        "args": {"background": "plain"},
+                    }
+                ],
+                summary="Done",
+                estimated_cost_usd=1.00,
+            )
+
+    app1 = create_app(
+        settings=_test_settings(state_db_path=db_file, rate_limit_per_minute=2, daily_cost_cap_usd=1.00),
+        provider=HalfDollarProvider(),
+    )
+    async with AsyncClient(transport=ASGITransport(app=app1), base_url="http://test") as client:
+        tok_resp = await client.post("/v1/auth/beta-token", json={"deviceId": "dev_restart01"})
+        assert tok_resp.status_code == 200
+        tok = tok_resp.json()["token"]
+        first = await client.post(
+            "/v1/agent/run",
+            headers={"Authorization": f"Bearer {tok}"},
+            json=_sample_run_payload(),
+        )
+        assert first.status_code == 200
+        tok_resp_2 = await client.post("/v1/auth/beta-token", json={"deviceId": "dev_restart01"})
+        assert tok_resp_2.status_code == 200
+    app1.state.gateway_state_db.close()
+
+    # Recreate a brand-new app instance against the same SQLite file (simulates container restart).
+    app2 = create_app(
+        settings=_test_settings(state_db_path=db_file, rate_limit_per_minute=2, daily_cost_cap_usd=1.00),
+        provider=HalfDollarProvider(),
+    )
+    try:
+        async with AsyncClient(transport=ASGITransport(app=app2), base_url="http://test") as client:
+            limited = await client.post("/v1/auth/beta-token", json={"deviceId": "dev_restart01"})
+            assert limited.status_code == 429
+
+            over_budget = await client.post(
+                "/v1/agent/run",
+                headers={"Authorization": f"Bearer {tok}"},
+                json=_sample_run_payload(),
+            )
+            assert over_budget.status_code == 429
+            assert "budget" in over_budget.json()["detail"].lower()
+    finally:
+        app2.state.gateway_state_db.close()
+
+
+async def test_structured_json_logs_never_leak_prompt_snapshot_or_token(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    app = create_app(settings=_test_settings())
+    payload = _sample_run_payload()
+    payload["prompt"] = "SECRET_PROMPT_SENTINEL_XYZ"
+    payload["snapshot"]["title"] = "SECRET_SNAPSHOT_TITLE_XYZ"
+    with caplog.at_level("INFO", logger="chalkmate_gateway"):
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            tok_resp = await client.post("/v1/auth/beta-token", json={"deviceId": "dev_logtest01"})
+            tok = tok_resp.json()["token"]
+            run = await client.post(
+                "/v1/agent/run",
+                headers={"Authorization": f"Bearer {tok}"},
+                json=payload,
+            )
+            assert run.status_code == 200
+
+    records = [json.loads(rec.getMessage()) for rec in caplog.records]
+    events = {rec["event"]: rec for rec in records}
+    assert "beta_token_issued" in events
+    assert "agent_run_completed" in events
+    completed = events["agent_run_completed"]
+    assert "device_id_hash" in completed
+    assert "duration_ms" in completed
+    raw_logs = "\n".join(rec.getMessage() for rec in caplog.records)
+    assert "SECRET_PROMPT_SENTINEL_XYZ" not in raw_logs
+    assert "SECRET_SNAPSHOT_TITLE_XYZ" not in raw_logs
+    assert tok not in raw_logs
+    assert "dev_logtest01" not in raw_logs

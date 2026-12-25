@@ -2,6 +2,7 @@
 
 import logging
 import secrets
+import time
 from collections.abc import AsyncIterable
 from typing import Annotated
 
@@ -11,12 +12,14 @@ from jsonschema import ValidationError
 
 from chalkmate_gateway.auth import (
     AuthError,
-    DailyCostTracker,
-    SlidingWindowRateLimiter,
+    GatewayStateDb,
+    SqliteDailyCostTracker,
+    SqliteRateLimiter,
     issue_beta_token,
     verify_beta_token,
 )
 from chalkmate_gateway.config import GatewaySettings, load_settings
+from chalkmate_gateway.logging_utils import hash_device_id, log_event
 from chalkmate_gateway.models import AgentRunRequest, BetaTokenRequest, BetaTokenResponse
 from chalkmate_gateway.providers import LlmProvider, build_provider
 from chalkmate_gateway.schema_validator import ToolCallSchemaValidator
@@ -47,17 +50,25 @@ def create_app(
     cfg = settings or load_settings()
     llm_provider = provider or build_provider(cfg)
     validator = ToolCallSchemaValidator(cfg.contract_schema_path)
-    auth_limiter = SlidingWindowRateLimiter(cfg.rate_limit_per_minute)
-    run_limiter = SlidingWindowRateLimiter(cfg.rate_limit_per_minute)
-    cost_tracker = DailyCostTracker(cfg.daily_cost_cap_usd)
+    state_db = GatewayStateDb(cfg.state_db_path)
+    auth_limiter = SqliteRateLimiter(state_db, "auth", cfg.rate_limit_per_minute)
+    run_limiter = SqliteRateLimiter(state_db, "run", cfg.rate_limit_per_minute)
+    cost_tracker = SqliteDailyCostTracker(state_db, cfg.daily_cost_cap_usd)
 
-    app = FastAPI(title="Chalkmate Agent Gateway", version="0.1.0")
+    app = FastAPI(title="Chalkmate Agent Gateway", version="0.2.0")
+    app.state.gateway_state_db = state_db
 
     def require_device_id(authorization: Annotated[str | None, Header()] = None) -> str:
         token = _extract_bearer_token(authorization)
         try:
             return verify_beta_token(token, cfg)
         except AuthError as exc:
+            log_event(
+                logger,
+                logging.WARNING,
+                "beta_token_rejected",
+                status=status.HTTP_401_UNAUTHORIZED,
+            )
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail=str(exc),
@@ -69,30 +80,70 @@ def create_app(
 
     @app.post("/v1/auth/beta-token", response_model=BetaTokenResponse)
     async def mint_beta_token(request: BetaTokenRequest) -> BetaTokenResponse:
+        device_hash = hash_device_id(request.deviceId)
         if not auth_limiter.allow(request.deviceId):
+            log_event(
+                logger,
+                logging.WARNING,
+                "beta_token_rate_limited",
+                device_id_hash=device_hash,
+                status=status.HTTP_429_TOO_MANY_REQUESTS,
+            )
             raise HTTPException(
                 status_code=status.HTTP_429_TOO_MANY_REQUESTS,
                 detail="Rate limit exceeded for token requests.",
             )
         token, ttl = issue_beta_token(request.deviceId, cfg)
+        log_event(
+            logger,
+            logging.INFO,
+            "beta_token_issued",
+            device_id_hash=device_hash,
+            ttl_seconds=ttl,
+        )
         return BetaTokenResponse(token=token, expiresInSeconds=ttl)
 
     def authorize_and_check_run(
         request: AgentRunRequest,
         device_id: Annotated[str, Depends(require_device_id)],
     ) -> str:
+        device_hash = hash_device_id(device_id)
         if not run_limiter.allow(device_id):
+            log_event(
+                logger,
+                logging.WARNING,
+                "agent_run_rejected",
+                device_id_hash=device_hash,
+                reason="rate_limit",
+                status=status.HTTP_429_TOO_MANY_REQUESTS,
+            )
             raise HTTPException(
                 status_code=status.HTTP_429_TOO_MANY_REQUESTS,
                 detail="Rate limit exceeded. Try again in a moment.",
             )
         if not cost_tracker.has_budget(device_id):
+            log_event(
+                logger,
+                logging.WARNING,
+                "agent_run_rejected",
+                device_id_hash=device_hash,
+                reason="daily_budget",
+                status=status.HTTP_429_TOO_MANY_REQUESTS,
+            )
             raise HTTPException(
                 status_code=status.HTTP_429_TOO_MANY_REQUESTS,
                 detail="Daily AI budget reached for this device.",
             )
         snapshot_bytes = len(request.snapshot.model_dump_json().encode("utf-8"))
         if snapshot_bytes > cfg.max_snapshot_bytes:
+            log_event(
+                logger,
+                logging.WARNING,
+                "agent_run_rejected",
+                device_id_hash=device_hash,
+                reason="snapshot_too_large",
+                status=status.HTTP_413_CONTENT_TOO_LARGE,
+            )
             raise HTTPException(
                 status_code=status.HTTP_413_CONTENT_TOO_LARGE,
                 detail="Board snapshot exceeds maximum allowed size.",
@@ -101,6 +152,14 @@ def create_app(
             request.snapshot.boardId != request.boardId
             or request.snapshot.activePageId != request.activePageId
         ):
+            log_event(
+                logger,
+                logging.WARNING,
+                "agent_run_rejected",
+                device_id_hash=device_hash,
+                reason="snapshot_mismatch",
+                status=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            )
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                 detail="Snapshot IDs must match request boardId and activePageId.",
@@ -113,12 +172,24 @@ def create_app(
         device_id: Annotated[str, Depends(authorize_and_check_run)],
     ) -> AsyncIterable[ServerSentEvent]:
         run_id = f"run_{secrets.token_hex(8)}"
+        device_hash = hash_device_id(device_id)
+        started_at = time.monotonic()
         yield ServerSentEvent(event="run_started", data={"runId": run_id})
         yield ServerSentEvent(event="status", data={"message": "Drafting lesson plan..."})
         try:
             result = await llm_provider.generate(request, run_id)
         except Exception:
-            logger.exception("LLM provider failure during run %s", run_id)
+            duration_ms = round((time.monotonic() - started_at) * 1000.0, 2)
+            log_event(
+                logger,
+                logging.ERROR,
+                "agent_run_failed",
+                run_id=run_id,
+                device_id_hash=device_hash,
+                provider=cfg.llm_provider,
+                kind="server_error",
+                duration_ms=duration_ms,
+            )
             yield ServerSentEvent(
                 event="error",
                 data={"kind": "server_error", "message": "Unable to generate lesson draft."},
@@ -127,22 +198,54 @@ def create_app(
 
         cost_tracker.record(device_id, result.estimated_cost_usd)
         emitted = 0
+        dropped = 0
         for raw_call in result.tool_calls[: request.maxToolCalls]:
             try:
                 validator.validate(raw_call)
-            except ValidationError as exc:
-                logger.warning("Dropping invalid tool call in run %s: %s", run_id, exc.message)
+            except ValidationError:
+                dropped += 1
+                log_event(
+                    logger,
+                    logging.WARNING,
+                    "tool_call_dropped",
+                    run_id=run_id,
+                    tool=str(raw_call.get("tool", "unknown")),
+                )
                 continue
             emitted += 1
             yield ServerSentEvent(event="tool_call", data=raw_call)
 
+        duration_ms = round((time.monotonic() - started_at) * 1000.0, 2)
         if emitted == 0 and result.tool_calls:
+            log_event(
+                logger,
+                logging.WARNING,
+                "agent_run_failed",
+                run_id=run_id,
+                device_id_hash=device_hash,
+                provider=cfg.llm_provider,
+                kind="invalid_response",
+                dropped_tool_calls=dropped,
+                duration_ms=duration_ms,
+            )
             yield ServerSentEvent(
                 event="error",
                 data={"kind": "invalid_response", "message": "Model returned only invalid tool calls."},
             )
             return
 
+        log_event(
+            logger,
+            logging.INFO,
+            "agent_run_completed",
+            run_id=run_id,
+            device_id_hash=device_hash,
+            provider=cfg.llm_provider,
+            emitted_tool_calls=emitted,
+            dropped_tool_calls=dropped,
+            estimated_cost_usd=round(result.estimated_cost_usd, 6),
+            duration_ms=duration_ms,
+        )
         yield ServerSentEvent(
             event="completed",
             data={

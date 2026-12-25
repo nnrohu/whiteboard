@@ -12,7 +12,8 @@ COPY backend/agent-gateway/src /app/backend/agent-gateway/src
 WORKDIR /app/backend/agent-gateway
 RUN uv sync --frozen --no-dev --no-editable \
     && useradd --create-home --shell /usr/sbin/nologin appuser \
-    && chown -R appuser:appuser /app
+    && mkdir -p /data \
+    && chown -R appuser:appuser /app /data
 
 ENV PATH="/app/backend/agent-gateway/.venv/bin:$PATH" \
     CONTRACT_SCHEMA_PATH="/app/contracts/agent-tools.schema.json" \
