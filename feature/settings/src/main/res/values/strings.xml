@@ -23,6 +23,7 @@
     <string name="settings_handwriting_models_label">Offline language packs</string>
     <string name="settings_handwriting_pack_size">%1$s (~20 MB)</string>
     <string name="settings_handwriting_state_not_downloaded">Not downloaded</string>
+    <string name="settings_handwriting_state_checking">Checking…</string>
     <string name="settings_handwriting_state_downloading">Downloading…</string>
     <string name="settings_handwriting_state_ready">Ready offline</string>
     <string name="settings_handwriting_state_failed">Download failed — retry</string>
