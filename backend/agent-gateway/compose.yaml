@@ -16,8 +16,14 @@ services:
       JWT_SECRET: ${JWT_SECRET:-}
       DAILY_COST_CAP_USD: ${DAILY_COST_CAP_USD:-1.00}
       RATE_LIMIT_PER_MINUTE: ${RATE_LIMIT_PER_MINUTE:-20}
+      GATEWAY_STATE_DB: ${GATEWAY_STATE_DB:-/data/gateway_state.db}
+    volumes:
+      - gateway-state:/data
     read_only: true
     tmpfs:
       - /tmp
     security_opt:
       - no-new-privileges:true
+
+volumes:
+  gateway-state:
