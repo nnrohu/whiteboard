@@ -32,3 +32,12 @@ app/release/
 
 # Agent tool state (each developer's own)
 .claude/settings.local.json
+
+# Python / backend agent gateway
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+backend/agent-gateway/.env
