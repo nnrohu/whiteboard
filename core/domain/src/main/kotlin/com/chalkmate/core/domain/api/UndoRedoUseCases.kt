@@ -1,5 +1,6 @@
 package com.chalkmate.core.domain.api
 
+import com.chalkmate.core.model.Author
 import com.chalkmate.core.model.BoardId
 import com.chalkmate.core.model.CanvasOp
 import com.chalkmate.core.model.UndoRedoHistory
@@ -23,11 +24,12 @@ class UndoUseCase(
     private val idGenerator: IdGenerator,
     private val dispatchers: DispatcherProvider,
     private val clock: Clock = Clock.System,
+    private val teacherIdProvider: TeacherIdProvider? = null,
 ) {
     /**
      * Appends the inverse ops for the top group of [boardId]'s undo stack and returns them, or an
      * empty list when there is nothing undoable (such as a board with only its `system/template`
-     * first page).
+     * first page). AI-authored groups are reverted under the local teacher author (ADR 0018).
      */
     suspend fun undoGroup(boardId: BoardId): List<CanvasOp> {
         val ops = opLogReader.getOps(boardId)
@@ -36,9 +38,11 @@ class UndoUseCase(
         } else {
             withContext(dispatchers.default) { UndoRedoHistory.rebuild(boardId, ops).nextUndoGroup }
         } ?: return emptyList()
+        val revertAuthor = resolveRevertAuthor(pendingGroup.author, teacherIdProvider)
         val groupId = if (pendingGroup.size > 1) idGenerator.nextGroupId() else null
         val inverseOps = pendingGroup.toCanvasOps(
             groupId = groupId,
+            revertAuthor = revertAuthor,
             nextOpId = idGenerator::nextOpId,
             createdAt = clock.now(),
         )
@@ -66,6 +70,7 @@ class RedoUseCase(
     private val idGenerator: IdGenerator,
     private val dispatchers: DispatcherProvider,
     private val clock: Clock = Clock.System,
+    private val teacherIdProvider: TeacherIdProvider? = null,
 ) {
     /**
      * Appends the inverse ops for the top group of [boardId]'s redo stack and returns them, or an
@@ -78,9 +83,11 @@ class RedoUseCase(
         } else {
             withContext(dispatchers.default) { UndoRedoHistory.rebuild(boardId, ops).nextRedoGroup }
         } ?: return emptyList()
+        val revertAuthor = resolveRevertAuthor(pendingGroup.author, teacherIdProvider)
         val groupId = if (pendingGroup.size > 1) idGenerator.nextGroupId() else null
         val inverseOps = pendingGroup.toCanvasOps(
             groupId = groupId,
+            revertAuthor = revertAuthor,
             nextOpId = idGenerator::nextOpId,
             createdAt = clock.now(),
         )
@@ -94,6 +101,16 @@ class RedoUseCase(
      */
     suspend operator fun invoke(boardId: BoardId): CanvasOp? = redoGroup(boardId).lastOrNull()
 }
+
+private suspend fun resolveRevertAuthor(targetAuthor: Author, teacherIdProvider: TeacherIdProvider?): Author =
+    if (targetAuthor is Author.Ai) {
+        val provider = checkNotNull(teacherIdProvider) {
+            "TeacherIdProvider is required to undo or redo AI-authored ops (ADR 0018)"
+        }
+        Author.Teacher(provider.getOrCreateTeacherId())
+    } else {
+        targetAuthor
+    }
 
 /**
  * Observes a board's reconstructed scene graph alongside its ADR 0008 two-stack undo/redo group
