@@ -63,10 +63,10 @@ class OfflineV6E2eTest {
         drawLassoAroundCenter()
         assertNotNull("Expected '$SELECTED_ONE_ITEM'", waitV6Text(SELECTED_ONE_ITEM))
 
-        findActionScrollable(ACTION_ROTATE_RIGHT).click()
+        clickArrangeAction(ACTION_ROTATE_RIGHT)
         assertNotNull("Expected 'Rotated to 15°' or selection bar", waitV6Text(ANNOUNCEMENT_ROTATED_15))
-        findActionScrollable(ACTION_ROTATE_90).click()
-        findActionScrollable(ACTION_ROTATE_RESET).click()
+        clickArrangeAction(ACTION_ROTATE_90)
+        clickArrangeAction(ACTION_ROTATE_RESET)
         waitForPage(pageNumber = 1, pageCount = 1, itemCount = 1)
 
         // Undo reset -> 105°, redo reset -> 0°, force-stop persists cleanly.

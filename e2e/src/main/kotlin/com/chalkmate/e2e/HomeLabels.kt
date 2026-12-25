@@ -19,6 +19,7 @@ internal object HomeLabels {
     const val MORE_OPTIONS = "More options"
     const val RENAME = "Rename"
     const val DELETE = "Delete"
+    const val CANCEL = "Cancel"
     const val SAVE = "Save"
     const val NO_BOARDS_YET = "No boards yet"
     const val EDITED_TODAY_PREFIX = "Edited today, "
@@ -88,9 +89,15 @@ internal fun deleteBoardAt(scope: UiAutomatorTestScope, index: Int) {
     assertNotNull("Expected '${HomeLabels.DELETE}' menu item", deleteMenuItem)
     deleteMenuItem.click()
 
-    val confirmButton = scope.device.wait(Until.findObject(By.text(HomeLabels.DELETE)), HOME_UI_TIMEOUT_MS)
+    scope.device.wait(Until.hasObject(By.text(HomeLabels.CANCEL)), HOME_UI_TIMEOUT_MS)
+    val confirmButton = try {
+        scope.device.wait(Until.findObject(By.text(HomeLabels.DELETE)), HOME_UI_TIMEOUT_MS)
+            ?.also { it.click() }
+    } catch (_: androidx.test.uiautomator.StaleObjectException) {
+        scope.device.wait(Until.findObject(By.text(HomeLabels.DELETE)), HOME_UI_TIMEOUT_MS)
+            ?.also { it.click() }
+    }
     assertNotNull("Expected confirm '${HomeLabels.DELETE}' button", confirmButton)
-    confirmButton.click()
 }
 
 internal fun assertFirstBoardHas(scope: UiAutomatorTestScope, expectedPageCountText: String) {

@@ -75,9 +75,9 @@ class PowerToolsE2eTest {
         drawLassoAroundUpperStroke()
         assertNotNull("Expected 1 item selected", waitPowerText("1 item selected"))
 
-        findActionScrollable(ACTION_BRING_TO_FRONT).click()
+        clickArrangeAction(ACTION_BRING_TO_FRONT)
         waitForPage(pageNumber = 1, pageCount = 1, itemCount = 2)
-        findActionScrollable(ACTION_SEND_TO_BACK).click()
+        clickArrangeAction(ACTION_SEND_TO_BACK)
         waitForPage(pageNumber = 1, pageCount = 1, itemCount = 2)
 
         clickAction(BoardLabels.ACTION_UNDO)
