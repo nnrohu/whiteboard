@@ -1,5 +1,8 @@
 package com.chalkmate.app.navigation
 
+import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.compose.ReportDrawnWhen
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -13,10 +16,12 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSerializable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.pm.PackageInfoCompat
 import androidx.hilt.lifecycle.viewmodel.HiltViewModelFactory
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.DEFAULT_ARGS_KEY
@@ -293,7 +298,12 @@ private fun resolveChalkmateNavEntry(
     is ChalkmateRoute.Present -> presentNavEntry(key = key, imageProvider = imageProvider, onBack = onBack)
 
     is ChalkmateRoute.Settings -> NavEntry(key) {
-        SettingsRoute(onBackClick = onBack)
+        val context = LocalContext.current
+        val appVersionLabel = remember(context) { readAppVersionLabel(context) }
+        SettingsRoute(
+            onBackClick = onBack,
+            appVersionLabel = appVersionLabel,
+        )
     }
 
     is ChalkmateRoute.Share -> shareNavEntry(key = key, onBack = onBack)
@@ -423,6 +433,20 @@ private fun shareNavEntry(key: ChalkmateRoute.Share, onBack: () -> Unit): NavEnt
         onShareBackup = { exported -> launchBackupShareChooser(context, exported) },
         viewModel = shareViewModel,
     )
+}
+
+private fun readAppVersionLabel(context: Context): String = try {
+    val pm = context.packageManager
+    val packageInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        pm.getPackageInfo(context.packageName, PackageManager.PackageInfoFlags.of(0L))
+    } else {
+        @Suppress("DEPRECATION")
+        pm.getPackageInfo(context.packageName, 0)
+    }
+    val versionName = packageInfo.versionName?.takeIf(String::isNotBlank) ?: return ""
+    "$versionName (${PackageInfoCompat.getLongVersionCode(packageInfo)})"
+} catch (_: PackageManager.NameNotFoundException) {
+    ""
 }
 
 @Composable

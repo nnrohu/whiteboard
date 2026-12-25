@@ -6,7 +6,13 @@ import com.chalkmate.core.domain.api.HandwritingModelState
 import com.chalkmate.core.domain.api.ThemeMode
 import com.chalkmate.core.model.PageBackground
 
-/** Immutable UI state exposed by [SettingsViewModel] (`classroom-essentials`, `ST1`, `ST3`, `HR1`). */
+/** Result status displayed in the polite live region after clearing preview cache (`ST4`). */
+enum class PreviewCacheStatus {
+    CLEARED,
+    FAILED,
+}
+
+/** Immutable UI state exposed by [SettingsViewModel] (`classroom-essentials`, `ST1`, `ST3`, `ST4`, `HR1`). */
 @Immutable
 data class SettingsUiState(
     val isLoaded: Boolean = false,
@@ -16,4 +22,7 @@ data class SettingsUiState(
     val handwritingLanguage: HandwritingLanguage = HandwritingLanguage.ENGLISH,
     val handwritingModels: Map<HandwritingLanguage, HandwritingModelState> = HandwritingLanguage.entries
         .associateWith { HandwritingModelState.NotDownloaded },
+    val previewCacheBytes: Long = 0L,
+    val isClearingPreviewCache: Boolean = false,
+    val previewCacheStatus: PreviewCacheStatus? = null,
 )

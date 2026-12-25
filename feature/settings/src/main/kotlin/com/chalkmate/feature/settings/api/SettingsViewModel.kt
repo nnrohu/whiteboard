@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.chalkmate.core.domain.api.DispatcherProvider
 import com.chalkmate.core.domain.api.HandwritingLanguage
 import com.chalkmate.core.domain.api.HandwritingModelManager
+import com.chalkmate.core.domain.api.PreviewCacheManager
 import com.chalkmate.core.domain.api.SessionSettingsRepository
 import com.chalkmate.core.domain.api.ThemeMode
 import com.chalkmate.core.domain.api.UpdateDefaultPageBackgroundUseCase
@@ -14,6 +15,7 @@ import com.chalkmate.core.domain.api.UpdateThemeModeUseCase
 import com.chalkmate.core.model.PageBackground
 import com.chalkmate.feature.settings.internal.SettingsViewModelDependencies
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -40,6 +42,7 @@ class SettingsViewModel(
     private val updateHandwritingLanguage: UpdateHandwritingLanguageUseCase =
         UpdateHandwritingLanguageUseCase(sessionSettingsRepository),
     private val handwritingModelManager: HandwritingModelManager? = null,
+    private val previewCacheManager: PreviewCacheManager? = null,
 ) : ViewModel(CoroutineScope(SupervisorJob() + dispatchers.main)) {
 
     @Inject
@@ -51,6 +54,7 @@ class SettingsViewModel(
         dispatchers = dependencies.dispatchers,
         updateHandwritingLanguage = dependencies.updateHandwritingLanguage,
         handwritingModelManager = dependencies.handwritingModelManager,
+        previewCacheManager = dependencies.previewCacheManager,
     )
 
     private val _uiState = MutableStateFlow(SettingsUiState())
@@ -79,6 +83,7 @@ class SettingsViewModel(
                 }
             }
         }
+        refreshPreviewCacheSize()
     }
 
     /** Persists the selected app [ThemeMode] (`ST1`, `ST2`, `Q6`). */
@@ -115,5 +120,55 @@ class SettingsViewModel(
     fun onDeleteModel(language: HandwritingLanguage) {
         val manager = handwritingModelManager ?: return
         viewModelScope.launch { manager.deleteModel(language) }
+    }
+
+    /** Clears only disposable dry-page preview caches and in-memory thumbnail LRUs (`ST4`). */
+    @Suppress("TooGenericExceptionCaught")
+    fun onClearPreviewCache() {
+        val manager = previewCacheManager ?: return
+        if (_uiState.value.isClearingPreviewCache) return
+        _uiState.update { it.copy(isClearingPreviewCache = true, previewCacheStatus = null) }
+        viewModelScope.launch {
+            try {
+                manager.clearCache()
+                val remaining = manager.getCacheSizeBytes().coerceAtLeast(0L)
+                _uiState.update {
+                    it.copy(
+                        previewCacheBytes = remaining,
+                        isClearingPreviewCache = false,
+                        previewCacheStatus = PreviewCacheStatus.CLEARED,
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                _uiState.update {
+                    it.copy(
+                        isClearingPreviewCache = false,
+                        previewCacheStatus = PreviewCacheStatus.FAILED,
+                    )
+                }
+            }
+        }
+    }
+
+    /** Clears the transient status announcement after the caller has consumed it (`ST4`). */
+    fun onCacheFeedbackShown() {
+        _uiState.update { it.copy(previewCacheStatus = null) }
+    }
+
+    @Suppress("TooGenericExceptionCaught")
+    private fun refreshPreviewCacheSize() {
+        val manager = previewCacheManager ?: return
+        viewModelScope.launch {
+            val bytes = try {
+                manager.getCacheSizeBytes().coerceAtLeast(0L)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                0L
+            }
+            _uiState.update { it.copy(previewCacheBytes = bytes) }
+        }
     }
 }

@@ -2,6 +2,7 @@ package com.chalkmate.feature.settings.internal
 
 import com.chalkmate.core.domain.api.DispatcherProvider
 import com.chalkmate.core.domain.api.HandwritingModelManager
+import com.chalkmate.core.domain.api.PreviewCacheManager
 import com.chalkmate.core.domain.api.SessionSettingsRepository
 import com.chalkmate.core.domain.api.UpdateDefaultPageBackgroundUseCase
 import com.chalkmate.core.domain.api.UpdateHandwritingLanguageUseCase
@@ -26,6 +27,7 @@ internal class SettingsViewModelDependencies(
     val updateHandwritingLanguage: UpdateHandwritingLanguageUseCase =
         UpdateHandwritingLanguageUseCase(sessionSettingsRepository),
     val handwritingModelManager: HandwritingModelManager? = null,
+    val previewCacheManager: PreviewCacheManager? = null,
 )
 
 @Module
@@ -36,6 +38,9 @@ internal abstract class SettingsHiltModule {
 
     @BindsOptionalOf
     abstract fun bindOptionalHandwritingModelManager(): HandwritingModelManager
+
+    @BindsOptionalOf
+    abstract fun bindOptionalPreviewCacheManager(): PreviewCacheManager
 
     companion object {
         @Provides
@@ -67,6 +72,7 @@ internal abstract class SettingsHiltModule {
             updateStylusOnly: UpdateStylusOnlyUseCase,
             updateHandwritingLanguage: UpdateHandwritingLanguageUseCase,
             optionalHandwritingModelManager: Optional<HandwritingModelManager>,
+            optionalPreviewCacheManager: Optional<PreviewCacheManager>,
             optionalDispatchers: Optional<DispatcherProvider>,
         ): SettingsViewModelDependencies = SettingsViewModelDependencies(
             sessionSettingsRepository = sessionSettingsRepository,
@@ -76,6 +82,7 @@ internal abstract class SettingsHiltModule {
             dispatchers = optionalDispatchers.orElse(DefaultSettingsDispatchers),
             updateHandwritingLanguage = updateHandwritingLanguage,
             handwritingModelManager = optionalHandwritingModelManager.orElse(null),
+            previewCacheManager = optionalPreviewCacheManager.orElse(null),
         )
     }
 }

@@ -50,14 +50,16 @@ import com.chalkmate.core.domain.api.ThemeMode
 import com.chalkmate.core.model.PageBackground
 import com.chalkmate.feature.settings.R
 import com.chalkmate.feature.settings.internal.HandwritingSection
+import com.chalkmate.feature.settings.internal.StorageSection
 
 /**
- * Stateful entry wiring [SettingsViewModel] into the stateless [SettingsScreen] (`S5-08`).
+ * Stateful entry wiring [SettingsViewModel] into the stateless [SettingsScreen] (`S5-08`, `ST4`).
  */
 @Composable
 fun SettingsRoute(
     onBackClick: () -> Unit,
     modifier: Modifier = Modifier,
+    appVersionLabel: String = "",
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -70,12 +72,14 @@ fun SettingsRoute(
         onHandwritingLanguageSelected = viewModel::onHandwritingLanguageSelected,
         onDownloadModel = viewModel::onDownloadModel,
         onDeleteModel = viewModel::onDeleteModel,
+        onClearPreviewCache = viewModel::onClearPreviewCache,
+        appVersionLabel = appVersionLabel,
         modifier = modifier,
     )
 }
 
 /**
- * Stateless Settings screen (`classroom-essentials`, `BG5`, `ST1`, `ST3`, `HR1`, `X1`).
+ * Stateless Settings screen (`classroom-essentials`, `BG5`, `ST1`, `ST3`, `ST4`, `HR1`, `X1`).
  */
 @Suppress("LongParameterList")
 @OptIn(ExperimentalMaterial3Api::class)
@@ -90,6 +94,8 @@ fun SettingsScreen(
     onHandwritingLanguageSelected: (HandwritingLanguage) -> Unit = {},
     onDownloadModel: (HandwritingLanguage) -> Unit = {},
     onDeleteModel: (HandwritingLanguage) -> Unit = {},
+    onClearPreviewCache: () -> Unit = {},
+    appVersionLabel: String = "",
 ) {
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -108,18 +114,9 @@ fun SettingsScreen(
                 ),
             verticalArrangement = Arrangement.spacedBy(ChalkmateDimensions.SectionSpacing),
         ) {
-            ThemeSection(
-                selectedMode = uiState.themeMode,
-                onThemeModeSelected = onThemeModeSelected,
-            )
-            DefaultBackgroundSection(
-                selectedBackground = uiState.defaultPageBackground,
-                onDefaultBackgroundSelected = onDefaultBackgroundSelected,
-            )
-            InputSection(
-                stylusOnly = uiState.stylusOnly,
-                onStylusOnlyChanged = onStylusOnlyChanged,
-            )
+            ThemeSection(uiState.themeMode, onThemeModeSelected)
+            DefaultBackgroundSection(uiState.defaultPageBackground, onDefaultBackgroundSelected)
+            InputSection(uiState.stylusOnly, onStylusOnlyChanged)
             HandwritingSection(
                 selectedLanguage = uiState.handwritingLanguage,
                 modelStates = uiState.handwritingModels,
@@ -127,7 +124,13 @@ fun SettingsScreen(
                 onDownloadModel = onDownloadModel,
                 onDeleteModel = onDeleteModel,
             )
-            AboutPrivacySection()
+            StorageSection(
+                cacheBytes = uiState.previewCacheBytes,
+                isClearing = uiState.isClearingPreviewCache,
+                statusMessage = uiState.previewCacheStatus,
+                onClearCache = onClearPreviewCache,
+            )
+            AboutPrivacySection(appVersionLabel = appVersionLabel)
         }
     }
 }
@@ -291,7 +294,7 @@ private fun InputSection(stylusOnly: Boolean, onStylusOnlyChanged: (Boolean) -> 
 }
 
 @Composable
-private fun AboutPrivacySection() {
+private fun AboutPrivacySection(appVersionLabel: String) {
     SettingsSection(title = stringResource(R.string.settings_section_about_privacy)) {
         Column(
             modifier = Modifier
@@ -300,12 +303,20 @@ private fun AboutPrivacySection() {
                     horizontal = ChalkmateDimensions.ListItemHorizontalPadding,
                     vertical = ChalkmateDimensions.SheetVerticalPadding,
                 ),
+            verticalArrangement = Arrangement.spacedBy(ChalkmateDimensions.ErrorCardSpacing),
         ) {
             Text(
                 text = stringResource(R.string.settings_privacy_offline_note),
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurface,
             )
+            if (appVersionLabel.isNotBlank()) {
+                Text(
+                    text = stringResource(R.string.settings_version_label, appVersionLabel),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
     }
 }

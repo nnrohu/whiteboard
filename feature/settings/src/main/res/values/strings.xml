@@ -30,6 +30,16 @@
     <string name="settings_handwriting_action_download">Download %1$s model</string>
     <string name="settings_handwriting_action_delete">Delete %1$s model</string>
     <string name="settings_handwriting_privacy_note">Handwriting is recognized on-device and never uploaded. ML Kit sends SDK diagnostic metrics (device, OS, app version, errors, model downloads) to Google.</string>
+    <string name="settings_section_storage">Storage</string>
+    <string name="settings_storage_preview_cache_title">Preview cache</string>
+    <string name="settings_storage_preview_cache_description">Temporary page thumbnails rebuilt automatically when you open a board</string>
+    <string name="settings_storage_size_bytes">%1$d B</string>
+    <string name="settings_storage_size_kb">%1$.1f KB</string>
+    <string name="settings_storage_size_mb">%1$.1f MB</string>
+    <string name="settings_storage_clear_cache">Clear preview cache</string>
+    <string name="settings_storage_cache_cleared">Preview cache cleared</string>
+    <string name="settings_storage_cache_clear_failed">Couldn\'t clear preview cache</string>
     <string name="settings_section_about_privacy">About and privacy</string>
     <string name="settings_privacy_offline_note">Boards stay on this device. Optional handwriting packs (~20 MB each) download only when you tap Download; ML Kit sends SDK diagnostic metrics to Google.</string>
+    <string name="settings_version_label">Version %1$s</string>
 </resources>
