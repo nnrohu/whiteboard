@@ -37,7 +37,10 @@ internal fun BoardE2eDriver.clickMenuOrDirectAction(menuLabel: String, actionLab
     }
     val directVisible = findActionVisibleOrNull(actionLabel)
     if (directVisible != null) {
-        clickWithStaleRetry(directVisible) { findActionVisibleOrNull(actionLabel) }
+        clickWithStaleRetry(directVisible) {
+            scope.device.waitForIdle()
+            scope.device.findObject(By.desc(actionLabel).enabled(true)) ?: findActionVisibleOrNull(actionLabel)
+        }
         return
     }
     val menuScrolled = findActionScrollableOrNull(menuLabel)
@@ -55,14 +58,24 @@ private fun BoardE2eDriver.clickMenuItem(menuButton: UiObject2, menuLabel: Strin
     clickWithStaleRetry(item!!) { scope.device.wait(Until.findObject(By.text(actionLabel)), UI_WAIT_MS) }
 }
 
-private fun clickWithStaleRetry(target: UiObject2, refind: () -> UiObject2?) {
-    try {
-        target.click()
-    } catch (_: StaleObjectException) {
-        val retry = refind()
-        assertNotNull("Target became stale and could not be re-found", retry)
-        retry!!.click()
+private const val STALE_CLICK_RETRIES = 3
+
+private fun BoardE2eDriver.clickWithStaleRetry(target: UiObject2, refind: () -> UiObject2?) {
+    var current: UiObject2? = target
+    var lastError: StaleObjectException? = null
+    repeat(STALE_CLICK_RETRIES) {
+        val node = current ?: refind()
+        assertNotNull("Target became stale and could not be re-found", node)
+        try {
+            node!!.click()
+            return
+        } catch (exc: StaleObjectException) {
+            lastError = exc
+            scope.device.waitForIdle()
+            current = null
+        }
     }
+    throw lastError ?: AssertionError("Target stayed stale after $STALE_CLICK_RETRIES attempts")
 }
 
 /**
