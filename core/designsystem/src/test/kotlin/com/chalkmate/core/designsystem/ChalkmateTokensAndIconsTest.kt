@@ -124,6 +124,7 @@ class ChalkmateTokensAndIconsTest {
         ChalkmateIcons.Tag,
         ChalkmateIcons.HandwritingToText,
         ChalkmateIcons.ModelDownload,
+        ChalkmateIcons.Equation,
     )
 
     @Test
