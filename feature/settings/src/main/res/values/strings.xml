@@ -39,6 +39,15 @@
     <string name="settings_storage_clear_cache">Clear preview cache</string>
     <string name="settings_storage_cache_cleared">Preview cache cleared</string>
     <string name="settings_storage_cache_clear_failed">Couldn\'t clear preview cache</string>
+    <string name="settings_section_autopilot">Autopilot AI</string>
+    <string name="settings_autopilot_gateway_label">Gateway URL</string>
+    <string name="settings_autopilot_gateway_placeholder">https://gateway.example.com</string>
+    <string name="settings_autopilot_gateway_help">Optional. Leave blank to stay strictly offline. HTTPS is required outside debug loopback.</string>
+    <string name="settings_autopilot_gateway_save">Save URL</string>
+    <string name="settings_autopilot_gateway_clear">Clear</string>
+    <string name="settings_autopilot_gateway_saved">Gateway URL saved</string>
+    <string name="settings_autopilot_gateway_cleared">Gateway URL cleared</string>
+    <string name="settings_autopilot_gateway_error_generic">Enter a valid HTTPS gateway URL</string>
     <string name="settings_section_about_privacy">About and privacy</string>
     <string name="settings_privacy_offline_note">Boards stay on this device. Optional handwriting packs (~20 MB each) download only when you tap Download; ML Kit sends SDK diagnostic metrics to Google.</string>
     <string name="settings_version_label">Version %1$s</string>

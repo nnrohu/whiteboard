@@ -1,6 +1,7 @@
 package com.chalkmate.feature.settings.internal
 
 import com.chalkmate.core.domain.api.DispatcherProvider
+import com.chalkmate.core.domain.api.GatewayEndpointRepository
 import com.chalkmate.core.domain.api.HandwritingModelManager
 import com.chalkmate.core.domain.api.PreviewCacheManager
 import com.chalkmate.core.domain.api.SessionSettingsRepository
@@ -28,6 +29,7 @@ internal class SettingsViewModelDependencies(
         UpdateHandwritingLanguageUseCase(sessionSettingsRepository),
     val handwritingModelManager: HandwritingModelManager? = null,
     val previewCacheManager: PreviewCacheManager? = null,
+    val gatewayEndpointRepository: GatewayEndpointRepository? = null,
 )
 
 @Module
@@ -41,6 +43,9 @@ internal abstract class SettingsHiltModule {
 
     @BindsOptionalOf
     abstract fun bindOptionalPreviewCacheManager(): PreviewCacheManager
+
+    @BindsOptionalOf
+    abstract fun bindOptionalGatewayEndpointRepository(): GatewayEndpointRepository
 
     companion object {
         @Provides
@@ -73,6 +78,7 @@ internal abstract class SettingsHiltModule {
             updateHandwritingLanguage: UpdateHandwritingLanguageUseCase,
             optionalHandwritingModelManager: Optional<HandwritingModelManager>,
             optionalPreviewCacheManager: Optional<PreviewCacheManager>,
+            optionalGatewayEndpointRepository: Optional<GatewayEndpointRepository>,
             optionalDispatchers: Optional<DispatcherProvider>,
         ): SettingsViewModelDependencies = SettingsViewModelDependencies(
             sessionSettingsRepository = sessionSettingsRepository,
@@ -83,6 +89,7 @@ internal abstract class SettingsHiltModule {
             updateHandwritingLanguage = updateHandwritingLanguage,
             handwritingModelManager = optionalHandwritingModelManager.orElse(null),
             previewCacheManager = optionalPreviewCacheManager.orElse(null),
+            gatewayEndpointRepository = optionalGatewayEndpointRepository.orElse(null),
         )
     }
 }

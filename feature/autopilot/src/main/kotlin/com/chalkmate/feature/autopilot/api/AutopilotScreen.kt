@@ -1,5 +1,6 @@
 package com.chalkmate.feature.autopilot.api
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -18,6 +19,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -59,6 +61,7 @@ fun AutopilotRoute(
     onBackClick: () -> Unit,
     onDraftApplied: () -> Unit,
     modifier: Modifier = Modifier,
+    onOpenSettingsClick: () -> Unit = {},
     viewModel: AutopilotViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -78,6 +81,7 @@ fun AutopilotRoute(
         onDiscardClick = viewModel::onDiscard,
         onAcceptAndApplyClick = viewModel::onAcceptAndApply,
         onBackClick = onBackClick,
+        onOpenSettingsClick = onOpenSettingsClick,
         modifier = modifier,
     )
 }
@@ -98,6 +102,7 @@ fun AutopilotScreen(
     onAcceptAndApplyClick: () -> Unit,
     onBackClick: () -> Unit,
     modifier: Modifier = Modifier,
+    onOpenSettingsClick: () -> Unit = {},
 ) {
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -117,7 +122,7 @@ fun AutopilotScreen(
             verticalArrangement = Arrangement.spacedBy(ChalkmateDimensions.SectionSpacing),
         ) {
             if (!uiState.isConfigured) {
-                UnconfiguredBanner()
+                UnconfiguredBanner(onOpenSettingsClick = onOpenSettingsClick)
             }
             PromptSection(
                 uiState = uiState,
@@ -184,7 +189,7 @@ private fun AutopilotTopBar(onBackClick: () -> Unit) {
 }
 
 @Composable
-private fun UnconfiguredBanner() {
+private fun UnconfiguredBanner(onOpenSettingsClick: () -> Unit) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(ChalkmateDimensions.BarCornerRadius),
@@ -205,6 +210,22 @@ private fun UnconfiguredBanner() {
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSecondaryContainer,
             )
+            OutlinedButton(
+                onClick = onOpenSettingsClick,
+                colors = ButtonDefaults.outlinedButtonColors(
+                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                ),
+                border = BorderStroke(
+                    width = ChalkmateDimensions.ToggleBorderStroke,
+                    color = MaterialTheme.colorScheme.outline,
+                ),
+                modifier = Modifier.sizeIn(
+                    minWidth = ChalkmateDimensions.TouchTargetMin,
+                    minHeight = ChalkmateDimensions.TouchTargetMin,
+                ),
+            ) {
+                Text(text = stringResource(R.string.autopilot_action_open_settings))
+            }
         }
     }
 }

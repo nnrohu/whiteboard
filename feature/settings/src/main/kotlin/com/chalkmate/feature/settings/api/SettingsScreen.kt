@@ -49,6 +49,7 @@ import com.chalkmate.core.domain.api.HandwritingLanguage
 import com.chalkmate.core.domain.api.ThemeMode
 import com.chalkmate.core.model.PageBackground
 import com.chalkmate.feature.settings.R
+import com.chalkmate.feature.settings.internal.AutopilotGatewaySection
 import com.chalkmate.feature.settings.internal.HandwritingSection
 import com.chalkmate.feature.settings.internal.StorageSection
 
@@ -73,6 +74,9 @@ fun SettingsRoute(
         onDownloadModel = viewModel::onDownloadModel,
         onDeleteModel = viewModel::onDeleteModel,
         onClearPreviewCache = viewModel::onClearPreviewCache,
+        onGatewayUrlInputChanged = viewModel::onGatewayUrlInputChanged,
+        onSaveGatewayUrl = viewModel::onSaveGatewayUrl,
+        onClearGatewayUrl = viewModel::onClearGatewayUrl,
         appVersionLabel = appVersionLabel,
         modifier = modifier,
     )
@@ -95,6 +99,9 @@ fun SettingsScreen(
     onDownloadModel: (HandwritingLanguage) -> Unit = {},
     onDeleteModel: (HandwritingLanguage) -> Unit = {},
     onClearPreviewCache: () -> Unit = {},
+    onGatewayUrlInputChanged: (String) -> Unit = {},
+    onSaveGatewayUrl: () -> Unit = {},
+    onClearGatewayUrl: () -> Unit = {},
     appVersionLabel: String = "",
 ) {
     Scaffold(
@@ -129,6 +136,16 @@ fun SettingsScreen(
                 isClearing = uiState.isClearingPreviewCache,
                 statusMessage = uiState.previewCacheStatus,
                 onClearCache = onClearPreviewCache,
+            )
+            AutopilotGatewaySection(
+                gatewayBaseUrl = uiState.gatewayBaseUrl,
+                gatewayUrlInput = uiState.gatewayUrlInput,
+                isSaving = uiState.isSavingGatewayUrl,
+                saveStatus = uiState.gatewaySaveStatus,
+                errorMessage = uiState.gatewayErrorMessage,
+                onInputChanged = onGatewayUrlInputChanged,
+                onSaveClick = onSaveGatewayUrl,
+                onClearClick = onClearGatewayUrl,
             )
             AboutPrivacySection(appVersionLabel = appVersionLabel)
         }
