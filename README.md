@@ -6,27 +6,27 @@
 ![targetSdk 37](https://img.shields.io/badge/targetSdk-37-3DDC84.svg)
 ![Kotlin 2.5.0](https://img.shields.io/badge/Kotlin-2.5.0-7F52FF.svg)
 
-An offline-first Android whiteboard for teachers, built with Kotlin, Jetpack Compose, Jetpack Ink, and Clean Architecture — designed to host an AI teaching assistant that plans lessons and draws on the board through a single auditable operation log.
+A local-first Android whiteboard for classroom teachers, built with Kotlin, Jetpack Compose, Jetpack Ink, and Clean Architecture — designed around a single auditable `CanvasOp` operation log that will also govern a future AI teaching assistant.
 
-> **Status:** Early development (`0.1.0`, pre-1.0). The core offline whiteboard and multi-board management are implemented; AI, recognition, presentation, and sharing modules are scaffolded.
+> **Status:** Signed offline beta releases live on [GitHub Releases](https://github.com/nnrohu/whiteboard/releases) (latest shipped: **`v0.6.0`**, `versionCode = 5`; `applicationId = com.advik.whiteboard`). Cloud/AI Autopilot (`core:network`, `core:ai`, `feature:autopilot`, `backend/`) is planned and not yet shipped.
 
 ## Features
 
 | Area | Status | Details |
 | --- | --- | --- |
-| Offline drawing & ink | Implemented | Jetpack Ink pen, highlighter, eraser, stylus-only mode, colour palette (light & dark themes), undo/redo, page management |
-| Multi-board home screen | Implemented | Create, rename, and delete boards; Navigation 3 routing; persistent scroll position and last opened page per board |
-| Single write path | Implemented | Append-only `CanvasOp` op log persisted in Room (`canvas-ops` v1.2 JSON Schema contract) |
-| Fast open & dry-page caching | Implemented | Revision-keyed on-disk dry-page PNG cache, saved-image-first rendering, Baseline Profile & Macrobenchmarks |
-| Adaptive layout & accessibility | Implemented | Phone portrait, compact-height landscape, and tablet layouts; TalkBack labels, Compose accessibility checks, Roborazzi screenshot tests |
-| Handwriting recognition (`core:recognition`) | Planned | ML Kit Digital Ink integration |
-| AI lesson assistant (`core:ai`, `backend/`) | Planned | Backend gateway + validated tool calls mapped to `CanvasOp`s (no API keys or `INTERNET` permission in the app today) |
-| Present, share & settings features | Planned | Scaffolded feature modules ready for implementation |
+| Offline drawing & ink | Implemented | Jetpack Ink pen, highlighter, eraser, thickness presets, stylus-only mode, light/dark themes, undo/redo, compact `"Insert"` menu on phones (`< 600 dp`) |
+| Teaching elements & editing | Implemented | Shapes (5 kinds + Filled), Text (Hand/Print + Devanagari), offline LaTeX Equations with live serif preview, Photo Picker EXIF-stripped images with required `alt`, lasso move/resize/rotate (`-15°`/`+15°`/`90°`/`Reset`)/z-order/copy/paste/duplicate/delete, Ink-to-Shape snap |
+| Pages, Present & Share | Implemented | Plain/ruled/grid/dots backgrounds, titles, add/delete/duplicate/clear/reorder/jump, PDF import (20-page streaming cap), Present mode (laser, spotlight, curtain, timer), Notes PDF export (`All pages` / `Current page`, title header, page numbers), single-page PNG, `.chalkmate` `v1`/`v2` backup export/import |
+| Multi-board Home & Settings | Implemented | 16:9 thumbnails, starter Templates, search, sort, board tags, duplicate/rename/delete, theme/default-paper/stylus/width settings, About & privacy |
+| On-device handwriting (`core:recognition`) | Implemented | Opt-in English & Hindi ML Kit Digital Ink `19.0.0` (pack downloaded only on explicit teacher tap; inference runs offline on-device) |
+| Single write path & fast open | Implemented | Append-only `CanvasOp` op log in Room (`canvas-ops` `1.6`), dry-page PNG cache, saved-image-first open, Baseline Profile & Macrobenchmarks |
+| Security & permissions | Verified | Exact 6 allow-listed release permissions ([ADR 0015](docs/adr/0015-mlkit-digital-ink-and-network-allowlist.md), [ADR 0016](docs/adr/0016-mlkit-workmanager-transitive-permissions.md)), zero storage/camera/mic/location permissions, zero accounts, zero board uploads; see [threat-model.md](docs/security/threat-model.md) |
+| AI lesson assistant (`core:ai`, `backend/`) | Planned | Future backend gateway + validated tool calls mapped to `CanvasOp`s (no API keys in APK) |
 
 ## Prerequisites
 
 - **JDK 17+** to run Gradle (CI uses **Temurin JDK 21**).
-- **Android Studio 2026.2** (the repository pins AGP `9.5.3`, Kotlin `2.5.0`, and Compose BOM `2026.12.00` for compatibility; see [docs/architecture.md](docs/architecture.md#open-decisions)).
+- **Android Studio 2026.2** (the repository pins AGP `9.5.3`, Kotlin `2.5.0`, and Compose BOM `2026.12.00`; see [docs/architecture.md](docs/architecture.md#open-decisions)).
 - **Android SDK API 37** (`compileSdk` / `targetSdk` 37, `minSdk` 24).
 
 ## Quick start
@@ -66,7 +66,7 @@ Every board change — from a teacher's pen stroke today to an AI tool call in t
 | `baselineprofile/` | Macrobenchmark Baseline Profile & Startup Profile generator |
 | `benchmarks/` | Cold-start and interaction Macrobenchmarks |
 | `e2e/` | Self-instrumenting UI Automator end-to-end tests |
-| `docs/` | Architecture guide, glossary, ADRs, specs, and sprint plans |
+| `docs/` | Architecture guide, glossary, ADRs, specs, security threat model, release checklists, and sprint plans |
 
 ## Documentation
 
@@ -74,6 +74,9 @@ Every board change — from a teacher's pen stroke today to an AI tool call in t
 - Agent & engineering rules: [AGENTS.md](AGENTS.md)
 - Architecture & dependency rules: [docs/architecture.md](docs/architecture.md)
 - Domain glossary: [docs/glossary.md](docs/glossary.md)
+- Threat model & privacy baseline: [docs/security/threat-model.md](docs/security/threat-model.md)
+- Play Store listing & Data safety draft: [docs/release/play-store-listing.md](docs/release/play-store-listing.md)
+- Teacher beta release checklist: [docs/release/teacher-beta-checklist.md](docs/release/teacher-beta-checklist.md)
 - Architecture Decision Records: [docs/adr/](docs/adr/)
 - Feature specifications: [docs/specs/](docs/specs/)
 - Roadmap & plan: [docs/plan.md](docs/plan.md)
