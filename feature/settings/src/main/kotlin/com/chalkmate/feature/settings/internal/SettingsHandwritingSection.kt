@@ -203,7 +203,9 @@ private fun HandwritingModelAction(
     val targetMin = ChalkmateDimensions.TouchTargetMin
     val iconSize = ChalkmateDimensions.IconSize
     when (state) {
-        HandwritingModelState.Downloading -> CircularProgressIndicator(modifier = Modifier.size(iconSize))
+        HandwritingModelState.Checking,
+        HandwritingModelState.Downloading,
+        -> CircularProgressIndicator(modifier = Modifier.size(iconSize))
 
         HandwritingModelState.Ready -> IconButton(
             onClick = onDelete,
@@ -242,6 +244,7 @@ private fun handwritingLanguageLabel(language: HandwritingLanguage): String = st
 )
 
 private fun modelStateStringRes(state: HandwritingModelState): Int = when (state) {
+    HandwritingModelState.Checking -> R.string.settings_handwriting_state_checking
     HandwritingModelState.NotDownloaded -> R.string.settings_handwriting_state_not_downloaded
     HandwritingModelState.Downloading -> R.string.settings_handwriting_state_downloading
     HandwritingModelState.Ready -> R.string.settings_handwriting_state_ready

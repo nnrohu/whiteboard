@@ -40,8 +40,11 @@ enum class HandwritingLanguage(val code: String) {
     }
 }
 
-/** Download lifecycle state for one on-device handwriting language pack (`HR1`). */
+/** Download lifecycle state for one on-device handwriting language pack (`HR1`, `HR3`). */
 sealed interface HandwritingModelState {
+    /** Initial or in-flight local model availability check is running. */
+    data object Checking : HandwritingModelState
+
     /** Pack is not present on disk; nothing downloads automatically. */
     data object NotDownloaded : HandwritingModelState
 
@@ -134,6 +137,7 @@ class RecognizeStrokesToTextUseCase(
         return outcome
     }
 
+    @Suppress("TooGenericExceptionCaught")
     private suspend fun convertWhenReady(
         boardId: BoardId,
         pageId: PageId,
@@ -144,7 +148,7 @@ class RecognizeStrokesToTextUseCase(
             modelManager.isModelDownloaded(language)
         } catch (e: CancellationException) {
             throw e
-        } catch (_: RuntimeException) {
+        } catch (_: Exception) {
             false
         }
         return if (!downloaded) {

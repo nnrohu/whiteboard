@@ -29,10 +29,10 @@ object LassoHitTest {
     }
 
     /**
-     * Returns the IDs of all [Element.Stroke], [Element.Shape], [Element.Text], and [Element.Image]
-     * items in [elements] hit by the closed [polygon], preserving input order (spec `LS5`).
-     * Strokes match by point-in-polygon or segment intersection; shapes, text and images match by
-     * bounding-box enclosure or edge intersection.
+     * Returns the IDs of all [Element.Stroke], [Element.Shape], [Element.Text], [Element.Image],
+     * and [Element.Equation] items in [elements] hit by the closed [polygon], preserving input
+     * order (spec `LS5`, `EQ1`). Strokes match by point-in-polygon or segment intersection;
+     * non-stroke elements match by bounding-box enclosure or edge intersection.
      */
     fun selectElements(elements: List<Element>, polygon: List<StrokePoint>): List<ElementId> {
         if (polygon.size < MIN_POLYGON_POINTS || elements.isEmpty()) return emptyList()
@@ -44,9 +44,8 @@ object LassoHitTest {
                     is Element.Shape,
                     is Element.Text,
                     is Element.Image,
+                    is Element.Equation,
                     -> boundsMatchesPolygon(element.bounds, polygon)
-
-                    is Element.Equation -> false
                 }
                 if (hit) add(element.id)
             }

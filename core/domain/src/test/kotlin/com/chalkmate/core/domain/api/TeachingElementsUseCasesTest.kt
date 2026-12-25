@@ -73,6 +73,56 @@ class TeachingElementsUseCasesTest {
     }
 
     @Test
+    fun `addEquation and updateEquation validate latex, suppress no-op edits, and support editing`() = runTest {
+        val h = Harness(testScheduler)
+        val board = h.createBoard()
+        val pageId = board.pages.single().id
+
+        val eqOp = h.addEquation(
+            boardId = board.id,
+            pageId = pageId,
+            bounds = Bounds(200.0, 200.0, 320.0, 96.0),
+            rawLatex = """  \frac{a}{b}  """,
+            color = ColorToken("ink.blue"),
+        )
+        val eq = assertIs<Element.Equation>(eqOp.element)
+        assertEquals("""\frac{a}{b}""", eq.latex)
+        assertEquals(DEFAULT_EQUATION_SIZE, eq.style.size)
+
+        assertNull(h.updateEquation(board.id, pageId, eq.id, """\frac{a}{b}""", eq.style))
+        val nextStyle = TextStyle(TextFont.PRINT, ColorToken("ink.red"), size = 60.0)
+        val updated = assertIs<CanvasOp.UpdateElement>(
+            h.updateEquation(board.id, pageId, eq.id, "E = mc^2", nextStyle),
+        )
+        assertEquals("E = mc^2", updated.changes.latex)
+        assertEquals(nextStyle, updated.changes.style)
+
+        assertFailsWith<IllegalArgumentException> {
+            h.addEquation(board.id, pageId, Bounds(0.0, 0.0, 100.0, 60.0), "   ", color = ColorToken("ink.default"))
+        }
+        assertFailsWith<IllegalArgumentException> {
+            h.addEquation(
+                board.id,
+                pageId,
+                Bounds(0.0, 0.0, 100.0, 60.0),
+                "x".repeat(Element.Equation.MAX_LENGTH + 1),
+                color = ColorToken("ink.default"),
+            )
+        }
+
+        val moveOps = h.moveElements(board.id, pageId, listOf(eq.id), 20.0, 10.0)
+        assertEquals(1, moveOps.size)
+        val resizeOps = h.resizeElements(
+            board.id,
+            pageId,
+            listOf(eq.id),
+            Bounds(220.0, 210.0, 320.0, 96.0),
+            Bounds(220.0, 210.0, 640.0, 192.0),
+        )
+        assertEquals(1, resizeOps.size)
+    }
+
+    @Test
     fun `insertImage stores PNG, cleans up on append failure, and updateImageAlt validates alt`() = runTest {
         val h = Harness(testScheduler)
         val board = h.createBoard()
@@ -200,6 +250,8 @@ class TeachingElementsUseCasesTest {
         val addShape = AddShapeUseCase(repository, repository, teacherIds, ids, clock)
         val addText = AddTextUseCase(repository, repository, teacherIds, ids, clock)
         val updateText = UpdateTextUseCase(repository, repository, teacherIds, ids, clock)
+        val addEquation = AddEquationUseCase(repository, repository, teacherIds, ids, clock)
+        val updateEquation = UpdateEquationUseCase(repository, repository, teacherIds, ids, clock)
         val insertImage = InsertImageUseCase(repository, repository, assets, teacherIds, ids, clock)
         val updateImageAlt = UpdateImageAltUseCase(repository, repository, teacherIds, ids, clock)
         val moveElements = MoveElementsUseCase(repository, repository, teacherIds, ids, clock)

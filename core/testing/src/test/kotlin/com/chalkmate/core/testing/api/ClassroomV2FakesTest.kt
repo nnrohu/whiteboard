@@ -76,4 +76,33 @@ class ClassroomV2FakesTest {
         assertTrue(clipboard.copyCalls.isEmpty())
         assertEquals(0, clipboard.clearCount)
     }
+
+    @Test
+    fun `FakePdfPageStreamImporter streams pages sequentially and injects partial failures`() = runTest {
+        val fake = FakePdfPageStreamImporter(
+            defaultPages = listOf(byteArrayOf(1), byteArrayOf(2), byteArrayOf(3)),
+            defaultTotalSourcePages = 5,
+            defaultTruncated = true,
+        )
+        val seen = mutableListOf<Int>()
+        val summary = fake.renderPdfPagesStream("content://doc/s.pdf", 2) { index, _ ->
+            seen += index
+            Result.success(Unit)
+        }.getOrThrow()
+        assertEquals(listOf(0, 1), seen)
+        assertEquals(2, summary.importedPageCount)
+        assertEquals(5, summary.totalSourcePages)
+        assertTrue(summary.truncated)
+
+        fake.failAfterEmitting(pageCount = 1, error = IOException("boom"))
+        val partialSeen = mutableListOf<Int>()
+        val failed = fake.renderPdfPagesStream("content://doc/p.pdf", 3) { index, _ ->
+            partialSeen += index
+            Result.success(Unit)
+        }
+        assertTrue(failed.isFailure)
+        assertEquals(listOf(0), partialSeen)
+        fake.reset()
+        assertTrue(fake.calls.isEmpty())
+    }
 }
