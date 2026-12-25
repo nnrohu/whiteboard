@@ -7,6 +7,7 @@ import com.chalkmate.core.domain.api.BoardReader
 import com.chalkmate.core.domain.api.CorruptOpLogException
 import com.chalkmate.core.domain.api.DispatcherProvider
 import com.chalkmate.core.domain.api.PageRevisionReader
+import com.chalkmate.core.domain.api.PageThumbnailProvider
 import com.chalkmate.core.model.Board
 import com.chalkmate.core.model.BoardId
 import com.chalkmate.core.model.PageId
@@ -45,6 +46,7 @@ class PresentViewModel(
     private val boardReader: BoardReader,
     dispatchers: DispatcherProvider,
     private val pageRevisionReader: PageRevisionReader? = null,
+    private val pageThumbnailProvider: PageThumbnailProvider? = null,
 ) : ViewModel(CoroutineScope(SupervisorJob() + dispatchers.main)) {
 
     @Inject
@@ -56,16 +58,22 @@ class PresentViewModel(
         boardReader = dependencies.boardReader,
         dispatchers = dependencies.dispatchers,
         pageRevisionReader = dependencies.pageRevisionReader,
+        pageThumbnailProvider = dependencies.pageThumbnailProvider,
     )
 
     private val ioDispatcher = dispatchers.io
     private val _uiState = MutableStateFlow(PresentUiState())
+    private val _pageThumbnails = MutableStateFlow<Map<PageId, ByteArray>>(emptyMap())
     private var loadJob: Job? = null
     private var revisionJob: Job? = null
+    private var thumbnailLoadJob: Job? = null
     private var timerJob: Job? = null
 
     /** Observable state for [PresentScreen]. */
     val uiState: StateFlow<PresentUiState> = _uiState.asStateFlow()
+
+    /** Transient cache-only PNG previews loaded on demand when the `"Pages"` sheet opens (`PG2`). */
+    val pageThumbnails: StateFlow<Map<PageId, ByteArray>> = _pageThumbnails.asStateFlow()
 
     init {
         loadBoard()
@@ -131,15 +139,12 @@ class PresentViewModel(
         }
     }
 
-    /** Opens the read-only page list sheet when pages are loaded. */
+    /** Opens the read-only page list sheet when pages are loaded and fetches cached thumbnails (`PG2`). */
     fun onOpenPageList() {
-        _uiState.update { state ->
-            if (state.isLoading || state.errorKind != null || state.pages.isEmpty()) {
-                state
-            } else {
-                state.copy(isPageListOpen = true)
-            }
-        }
+        val state = _uiState.value
+        if (state.isLoading || state.errorKind != null || state.pages.isEmpty()) return
+        _uiState.update { it.copy(isPageListOpen = true) }
+        loadPageThumbnails()
     }
 
     /** Closes the read-only page list sheet. */
@@ -348,6 +353,8 @@ class PresentViewModel(
     private fun loadBoard() {
         loadJob?.cancel()
         revisionJob?.cancel()
+        thumbnailLoadJob?.cancel()
+        _pageThumbnails.value = emptyMap()
 
         val boardId = savedStateHandle.get<String>(PRESENT_BOARD_ID_ARG)
             ?.takeIf(BoardId::isValid)
@@ -378,6 +385,8 @@ class PresentViewModel(
     private fun applyBoardSnapshot(boardId: BoardId, board: Board?) {
         if (board == null || board.pages.isEmpty()) {
             revisionJob?.cancel()
+            thumbnailLoadJob?.cancel()
+            _pageThumbnails.value = emptyMap()
             stopTimerJob()
             _uiState.value = PresentUiState(
                 isLoading = false,
@@ -435,8 +444,39 @@ class PresentViewModel(
         }
     }
 
+    @Suppress("TooGenericExceptionCaught")
+    private fun loadPageThumbnails() {
+        val provider = pageThumbnailProvider ?: return
+        val state = _uiState.value
+        val boardId = state.boardId ?: return
+        val pageIds = state.pages.map { it.id }
+        thumbnailLoadJob?.cancel()
+        if (pageIds.isEmpty()) {
+            _pageThumbnails.value = emptyMap()
+        } else {
+            thumbnailLoadJob = viewModelScope.launch {
+                val loaded = LinkedHashMap<PageId, ByteArray>(pageIds.size)
+                for (pageId in pageIds) {
+                    val bytes = try {
+                        withContext(ioDispatcher) { provider.getThumbnailPng(boardId, pageId) }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        null
+                    }
+                    if (bytes != null) loaded[pageId] = bytes
+                }
+                if (_uiState.value.boardId == boardId) {
+                    _pageThumbnails.value = loaded
+                }
+            }
+        }
+    }
+
     private fun handleLoadError(boardId: BoardId, error: Throwable) {
         revisionJob?.cancel()
+        thumbnailLoadJob?.cancel()
+        _pageThumbnails.value = emptyMap()
         stopTimerJob()
         if (error is CancellationException) throw error
         val kind = when (error) {

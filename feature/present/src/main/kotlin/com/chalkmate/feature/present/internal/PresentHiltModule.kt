@@ -3,6 +3,7 @@ package com.chalkmate.feature.present.internal
 import com.chalkmate.core.domain.api.BoardReader
 import com.chalkmate.core.domain.api.DispatcherProvider
 import com.chalkmate.core.domain.api.PageRevisionReader
+import com.chalkmate.core.domain.api.PageThumbnailProvider
 import dagger.BindsOptionalOf
 import dagger.Module
 import dagger.Provides
@@ -17,6 +18,7 @@ internal class PresentViewModelDependencies(
     val boardReader: BoardReader,
     val dispatchers: DispatcherProvider,
     val pageRevisionReader: PageRevisionReader?,
+    val pageThumbnailProvider: PageThumbnailProvider? = null,
 )
 
 @Module
@@ -28,16 +30,21 @@ internal abstract class PresentHiltModule {
     @BindsOptionalOf
     abstract fun bindOptionalPageRevisionReader(): PageRevisionReader
 
+    @BindsOptionalOf
+    abstract fun bindOptionalPageThumbnailProvider(): PageThumbnailProvider
+
     companion object {
         @Provides
         fun providePresentViewModelDependencies(
             boardReader: BoardReader,
             optionalDispatchers: Optional<DispatcherProvider>,
             optionalPageRevisionReader: Optional<PageRevisionReader>,
+            optionalPageThumbnailProvider: Optional<PageThumbnailProvider>,
         ): PresentViewModelDependencies = PresentViewModelDependencies(
             boardReader = boardReader,
             dispatchers = optionalDispatchers.orElse(DefaultPresentDispatchers),
             pageRevisionReader = optionalPageRevisionReader.orElse(null),
+            pageThumbnailProvider = optionalPageThumbnailProvider.orElse(null),
         )
     }
 }

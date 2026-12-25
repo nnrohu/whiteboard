@@ -4,4 +4,9 @@
     <dimen name="present_hud_counter_horizontal_padding">4dp</dimen>
     <dimen name="present_hud_item_spacing">0dp</dimen>
     <dimen name="present_hud_compact_breakpoint">390dp</dimen>
+    <dimen name="present_page_row_item_spacing">8dp</dimen>
+    <dimen name="present_page_thumbnail_width">56dp</dimen>
+    <dimen name="present_page_thumbnail_corner_radius">6dp</dimen>
+    <dimen name="present_page_thumbnail_border_stroke">1dp</dimen>
+    <dimen name="present_page_thumbnail_icon_size">16dp</dimen>
 </resources>

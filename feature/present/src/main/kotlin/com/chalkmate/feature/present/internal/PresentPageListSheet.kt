@@ -6,14 +6,17 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -27,6 +30,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -34,20 +38,25 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import com.chalkmate.core.designsystem.ChalkmateDimensions
 import com.chalkmate.core.designsystem.ChalkmateIcons
+import com.chalkmate.core.designsystem.ChalkmateTheme
 import com.chalkmate.core.model.Page
 import com.chalkmate.core.model.PageBackground
 import com.chalkmate.core.model.PageId
+import com.chalkmate.core.ui.api.CachedThumbnailPreview
 import com.chalkmate.feature.present.R
 
+private const val PAGE_THUMBNAIL_ASPECT_RATIO: Float = (Page.WIDTH / Page.HEIGHT).toFloat()
+
 /**
- * Read-only modal sheet listing board pages with metadata only (matching `feature:board`'s
- * `PageJumpBottomSheet`, without any edit controls per `PR1` and `PR2`).
+ * Read-only modal sheet listing board pages with optional cached 16:9 thumbnails (`PG2`, `PR1`,
+ * `PR2`) and zero edit controls or op-log decoding.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun PresentPageListSheet(
     pages: List<Page>,
     currentPageId: PageId?,
+    pageThumbnails: Map<PageId, ByteArray>,
     onSelectPage: (PageId) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -62,6 +71,7 @@ internal fun PresentPageListSheet(
         PresentPageListSheetContent(
             pages = pages,
             currentPageId = currentPageId,
+            pageThumbnails = pageThumbnails,
             onSelectPage = onSelectPage,
         )
     }
@@ -71,6 +81,7 @@ internal fun PresentPageListSheet(
 private fun PresentPageListSheetContent(
     pages: List<Page>,
     currentPageId: PageId?,
+    pageThumbnails: Map<PageId, ByteArray>,
     onSelectPage: (PageId) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -111,6 +122,7 @@ private fun PresentPageListSheetContent(
                 PresentPageListRow(
                     pageNumber = index + 1,
                     page = page,
+                    thumbnailBytes = pageThumbnails[page.id],
                     isCurrent = page.id == currentPageId,
                     onClick = { onSelectPage(page.id) },
                 )
@@ -120,7 +132,13 @@ private fun PresentPageListSheetContent(
 }
 
 @Composable
-private fun PresentPageListRow(pageNumber: Int, page: Page, isCurrent: Boolean, onClick: () -> Unit) {
+private fun PresentPageListRow(
+    pageNumber: Int,
+    page: Page,
+    thumbnailBytes: ByteArray?,
+    isCurrent: Boolean,
+    onClick: () -> Unit,
+) {
     val rowContainer = if (isCurrent) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent
     val primaryColor = if (isCurrent) {
         MaterialTheme.colorScheme.onSecondaryContainer
@@ -144,13 +162,20 @@ private fun PresentPageListRow(pageNumber: Int, page: Page, isCurrent: Boolean, 
                 vertical = ChalkmateDimensions.ListItemVerticalPadding,
             ),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(ChalkmateDimensions.ListItemVerticalPadding),
+        horizontalArrangement = Arrangement.spacedBy(dimensionResource(R.dimen.present_page_row_item_spacing)),
     ) {
-        Icon(
-            imageVector = presentPageBackgroundIcon(page.background),
-            contentDescription = null,
-            tint = secondaryColor,
-            modifier = Modifier.size(ChalkmateDimensions.IconSize),
+        CachedThumbnailPreview(
+            pngBytes = thumbnailBytes,
+            fallbackIcon = presentPageBackgroundIcon(page.background),
+            modifier = Modifier
+                .width(dimensionResource(R.dimen.present_page_thumbnail_width))
+                .aspectRatio(PAGE_THUMBNAIL_ASPECT_RATIO),
+            shape = RoundedCornerShape(dimensionResource(R.dimen.present_page_thumbnail_corner_radius)),
+            containerColor = ChalkmateTheme.colors.board.page,
+            borderColor = MaterialTheme.colorScheme.outlineVariant,
+            borderWidth = dimensionResource(R.dimen.present_page_thumbnail_border_stroke),
+            placeholderIconTint = MaterialTheme.colorScheme.onSurfaceVariant,
+            placeholderIconSize = dimensionResource(R.dimen.present_page_thumbnail_icon_size),
         )
         Column(modifier = Modifier.weight(1f)) {
             Text(
