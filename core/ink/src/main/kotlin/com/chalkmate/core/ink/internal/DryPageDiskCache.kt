@@ -24,6 +24,8 @@ internal const val DISK_CACHE_MIN_STROKES: Int = 16
 internal const val REVISION_DISK_CACHE_MIN_STROKES: Int = 1
 
 private const val REVISION_KEY_PREFIX: String = "rev_"
+private const val PAGE_TAG_PREFIX: String = "pg_"
+private const val PAGE_TAG_HEX_LENGTH: Int = 16
 
 private const val PNG_EXTENSION: String = ".png"
 private const val TMP_EXTENSION: String = ".tmp"
@@ -106,10 +108,22 @@ internal fun dryPageImageKey(
 }
 
 /**
- * Computes a deterministic relative path (`<board folder>/rev_<h1_hex>_<h2_hex>`) for [key] without
- * exposing raw board or page ids in `cacheDir/dry_pages`. The board folder lets `core:data` delete
- * one board's images without touching other boards' (ADR 0009); images without a board go in
- * [UNSCOPED_DERIVED_FILES_FOLDER].
+ * Computes an opaque 16-hex-char filename prefix (`pg_<h1_hex>_`) for `(boardId, pageId)` so
+ * `"Pages"` jump sheet thumbnails can match cached dry-page PNGs without exposing raw IDs (`PG1`).
+ */
+internal fun pageThumbnailFilePrefix(boardId: BoardId?, pageId: PageId): String {
+    val hasher = DualHash64()
+    hasher.addInt(if (boardId != null) 1 else 0)
+    boardId?.let { hasher.addString(it.value) }
+    hasher.addString(pageId.value)
+    return "$PAGE_TAG_PREFIX${hasher.toHexString().take(PAGE_TAG_HEX_LENGTH)}_"
+}
+
+/**
+ * Computes a deterministic relative path (`<board folder>/pg_<page_hex>_rev_<h1_hex>_<h2_hex>`)
+ * for [key] without exposing raw board or page ids in `cacheDir/dry_pages`. The board folder lets
+ * `core:data` delete one board's images without touching other boards' (ADR 0009); images without
+ * a board go in [UNSCOPED_DERIVED_FILES_FOLDER].
  */
 internal fun computeRevisionImageKey(key: DryPageImageKey): String {
     val hasher = DualHash64()
@@ -123,7 +137,8 @@ internal fun computeRevisionImageKey(key: DryPageImageKey): String {
     hasher.addString(key.paletteTokenHash)
     hasher.addInt(key.background.ordinal)
     val folder = key.boardId?.derivedFilesFolderName() ?: UNSCOPED_DERIVED_FILES_FOLDER
-    return "$folder/$REVISION_KEY_PREFIX${hasher.toHexString()}"
+    val pagePrefix = pageThumbnailFilePrefix(key.boardId, key.pageId)
+    return "$folder/$pagePrefix$REVISION_KEY_PREFIX${hasher.toHexString()}"
 }
 
 internal fun resolveDiskCacheLookup(
