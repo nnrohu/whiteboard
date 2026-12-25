@@ -382,9 +382,11 @@ class BoardScreenScreenshotTest {
         }
         composeTestRule.waitForIdle()
         val res = composeTestRule.activity.resources
+        val trigger = composeTestRule.onNodeWithContentDescription(res.getString(triggerDescRes))
+            .performScrollTo()
         try {
             composeTestRule.mainClock.autoAdvance = false
-            composeTestRule.onNodeWithContentDescription(res.getString(triggerDescRes)).performClick()
+            trigger.performClick()
             repeat(DIALOG_FRAME_ADVANCES) {
                 composeTestRule.mainClock.advanceTimeByFrame()
                 Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()

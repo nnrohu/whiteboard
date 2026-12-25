@@ -96,6 +96,8 @@ data class BoardUiState(
     val isTextToolActive: Boolean = false,
     val pendingTextInsertBounds: Bounds? = null,
     val editingTextElementId: ElementId? = null,
+    val pendingEquationInsertBounds: Bounds? = null,
+    val editingEquationElementId: ElementId? = null,
     val editingImageAltElementId: ElementId? = null,
     val hasPendingImageInsert: Boolean = false,
     val penWidthPreset: PenWidthPreset = PenWidthPreset.MEDIUM,
@@ -138,12 +140,12 @@ data class BoardUiState(
     val activeShapeFillColor: ColorToken?
         get() = if (shapeFilled) selectedColor else null
 
-    /** Single selected editable `Text` or `Image` element, or `null` otherwise (`EL2`, `EL3`, `LS5`). */
+    /** Single selected editable `Text`, `Equation`, or `Image` element, or `null` otherwise (`EL2`, `EQ1`, `EL3`). */
     val singleSelectedEditableElement: Element?
         get() {
             val singleId = selectedElementIds.singleOrNull() ?: return null
             return currentPage?.elements?.firstOrNull {
-                it.id == singleId && (it is Element.Text || it is Element.Image)
+                it.id == singleId && (it is Element.Text || it is Element.Equation || it is Element.Image)
             }
         }
 
@@ -178,6 +180,12 @@ data class BoardUiState(
     val editingTextElement: Element.Text?
         get() = editingTextElementId?.let { id ->
             currentPage?.elements?.firstOrNull { it.id == id } as? Element.Text
+        }
+
+    /** Active [Element.Equation] being edited by the equation dialog, or `null` when creating or closed. */
+    val editingEquationElement: Element.Equation?
+        get() = editingEquationElementId?.let { id ->
+            currentPage?.elements?.firstOrNull { it.id == id } as? Element.Equation
         }
 
     /** Active [Element.Image] whose `alt` text is being edited, or `null` when inserting or closed. */

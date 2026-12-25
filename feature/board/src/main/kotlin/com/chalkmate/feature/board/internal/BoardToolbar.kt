@@ -85,6 +85,7 @@ internal fun BoardToolbar(
     onSelectShape: (ShapeKind) -> Unit = {},
     onToggleShapeFilled: () -> Unit = {},
     onSelectTextTool: () -> Unit = {},
+    onInsertEquationClick: () -> Unit = {},
     onInsertImageClick: () -> Unit = {},
     onSelectPenWidthPreset: (PenWidthPreset) -> Unit = {},
     onSelectHighlighterWidthPreset: (HighlighterWidthPreset) -> Unit = {},
@@ -131,6 +132,7 @@ internal fun BoardToolbar(
             onSelectShape = onSelectShape,
             onToggleShapeFilled = onToggleShapeFilled,
             onSelectTextTool = onSelectTextTool,
+            onInsertEquationClick = onInsertEquationClick,
             onInsertImageClick = onInsertImageClick,
             onSelectPenWidthPreset = onSelectPenWidthPreset,
             onSelectHighlighterWidthPreset = onSelectHighlighterWidthPreset,
@@ -227,6 +229,7 @@ private fun ToolbarItemsContent(
     onSelectShape: (ShapeKind) -> Unit,
     onToggleShapeFilled: () -> Unit,
     onSelectTextTool: () -> Unit,
+    onInsertEquationClick: () -> Unit,
     onInsertImageClick: () -> Unit,
     onSelectPenWidthPreset: (PenWidthPreset) -> Unit,
     onSelectHighlighterWidthPreset: (HighlighterWidthPreset) -> Unit,
@@ -247,6 +250,7 @@ private fun ToolbarItemsContent(
         onSelectShape = onSelectShape,
         onToggleShapeFilled = onToggleShapeFilled,
         onSelectTextTool = onSelectTextTool,
+        onInsertEquationClick = onInsertEquationClick,
         onInsertImageClick = onInsertImageClick,
     )
     ToolbarDivider(isVertical = isVertical)
@@ -299,6 +303,7 @@ private fun ToolSelectionGroup(
     onSelectShape: (ShapeKind) -> Unit,
     onToggleShapeFilled: () -> Unit,
     onSelectTextTool: () -> Unit,
+    onInsertEquationClick: () -> Unit,
     onInsertImageClick: () -> Unit,
 ) {
     val itemSpacing = ChalkmateDimensions.BarItemSpacing
@@ -314,6 +319,7 @@ private fun ToolSelectionGroup(
             onSelectShape = onSelectShape,
             onToggleShapeFilled = onToggleShapeFilled,
             onSelectTextTool = onSelectTextTool,
+            onInsertEquationClick = onInsertEquationClick,
             onInsertImageClick = onInsertImageClick,
         )
     }
@@ -349,6 +355,7 @@ private fun ToolButtonsList(
     onSelectShape: (ShapeKind) -> Unit,
     onToggleShapeFilled: () -> Unit,
     onSelectTextTool: () -> Unit,
+    onInsertEquationClick: () -> Unit,
     onInsertImageClick: () -> Unit,
 ) {
     val drawingMode = !uiState.isLassoActive && uiState.activeShapeKind == null && !uiState.isTextToolActive
@@ -391,11 +398,22 @@ private fun ToolButtonsList(
         selected = uiState.isTextToolActive,
         onClick = onSelectTextTool,
     )
-    InsertImageActionButton(enabled = uiState.isReady && !uiState.isCorrupt, onClick = onInsertImageClick)
+    ToolbarActionIconButton(
+        icon = ChalkmateIcons.Equation,
+        label = stringResource(R.string.board_action_insert_equation),
+        enabled = uiState.isReady && !uiState.isCorrupt,
+        onClick = onInsertEquationClick,
+    )
+    ToolbarActionIconButton(
+        icon = ChalkmateIcons.InsertImage,
+        label = stringResource(R.string.board_action_insert_image),
+        enabled = uiState.isReady && !uiState.isCorrupt,
+        onClick = onInsertImageClick,
+    )
 }
 
 @Composable
-private fun InsertImageActionButton(enabled: Boolean, onClick: () -> Unit) {
+private fun ToolbarActionIconButton(icon: ImageVector, label: String, enabled: Boolean, onClick: () -> Unit) {
     val targetMin = ChalkmateDimensions.TouchTargetMin
     val onSurface = MaterialTheme.colorScheme.onSurface
     IconButton(
@@ -404,8 +422,8 @@ private fun InsertImageActionButton(enabled: Boolean, onClick: () -> Unit) {
         modifier = Modifier.sizeIn(minWidth = targetMin, minHeight = targetMin),
     ) {
         Icon(
-            imageVector = ChalkmateIcons.InsertImage,
-            contentDescription = stringResource(R.string.board_action_insert_image),
+            imageVector = icon,
+            contentDescription = label,
             tint = if (enabled) onSurface else onSurface.copy(alpha = DISABLED_ICON_ALPHA),
             modifier = Modifier.size(ChalkmateDimensions.IconSize),
         )

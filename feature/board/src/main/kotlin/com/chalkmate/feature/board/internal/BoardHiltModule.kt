@@ -1,5 +1,6 @@
 package com.chalkmate.feature.board.internal
 
+import com.chalkmate.core.domain.api.AddEquationUseCase
 import com.chalkmate.core.domain.api.AddPageUseCase
 import com.chalkmate.core.domain.api.AddShapeUseCase
 import com.chalkmate.core.domain.api.AddStrokeUseCase
@@ -41,6 +42,7 @@ import com.chalkmate.core.domain.api.SnapSelectionToShapeUseCase
 import com.chalkmate.core.domain.api.StrokeRecognizer
 import com.chalkmate.core.domain.api.TeacherIdProvider
 import com.chalkmate.core.domain.api.UndoUseCase
+import com.chalkmate.core.domain.api.UpdateEquationUseCase
 import com.chalkmate.core.domain.api.UpdateImageAltUseCase
 import com.chalkmate.core.domain.api.UpdateTextUseCase
 import com.chalkmate.core.model.BoardId
@@ -79,6 +81,8 @@ internal class BoardViewModelDependencies(
     val addShape: AddShapeUseCase,
     val addText: AddTextUseCase,
     val updateText: UpdateTextUseCase,
+    val addEquation: AddEquationUseCase? = null,
+    val updateEquation: UpdateEquationUseCase? = null,
     val insertImage: InsertImageUseCase?,
     val updateImageAlt: UpdateImageAltUseCase,
     val resizeElements: ResizeElementsUseCase,
@@ -172,6 +176,8 @@ internal abstract class BoardHiltModule {
                 addShape = AddShapeUseCase(boardReader, opLogWriter, teacherIdProvider, ids),
                 addText = AddTextUseCase(boardReader, opLogWriter, teacherIdProvider, ids),
                 updateText = UpdateTextUseCase(boardReader, opLogWriter, teacherIdProvider, ids),
+                addEquation = AddEquationUseCase(boardReader, opLogWriter, teacherIdProvider, ids),
+                updateEquation = UpdateEquationUseCase(boardReader, opLogWriter, teacherIdProvider, ids),
                 insertImage = extras.insertImage,
                 updateImageAlt = UpdateImageAltUseCase(boardReader, opLogWriter, teacherIdProvider, ids),
                 resizeElements = ResizeElementsUseCase(boardReader, opLogWriter, teacherIdProvider, ids),
