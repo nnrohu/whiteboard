@@ -261,6 +261,7 @@ internal fun projectBoardUiState(
         isCheckingHandwritingModel = isCheckingHandwritingModel,
         handwritingFeedback = handwritingFeedback,
         rotationFeedback = rotationFeedback,
+        aiAuthoredElementIds = snapshot?.aiAuthoredElementIds.orEmpty(),
     )
 }
 

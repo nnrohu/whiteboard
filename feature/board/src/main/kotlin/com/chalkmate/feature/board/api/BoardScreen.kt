@@ -55,6 +55,7 @@ import com.chalkmate.core.model.ShapeKind
 import com.chalkmate.core.model.TextFont
 import com.chalkmate.core.model.Viewport
 import com.chalkmate.feature.board.R
+import com.chalkmate.feature.board.internal.BoardAiBadgesOverlay
 import com.chalkmate.feature.board.internal.BoardAnnouncementsOverlay
 import com.chalkmate.feature.board.internal.BoardCorruptErrorContent
 import com.chalkmate.feature.board.internal.BoardElementDialogHost
@@ -719,6 +720,7 @@ private fun androidx.compose.foundation.layout.BoxScope.BoardPageSurfaceBody(
     pageContent: @Composable (BoardPageSlotState) -> Unit,
 ) {
     pageContent(slotState)
+    BoardAiBadgesOverlay(uiState = uiState)
     if (!uiState.isReady && uiState.strokesLoaded) {
         Box(
             modifier = Modifier
