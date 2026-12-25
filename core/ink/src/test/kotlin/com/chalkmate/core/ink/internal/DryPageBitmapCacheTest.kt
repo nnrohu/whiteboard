@@ -273,6 +273,19 @@ class DryPageBitmapCacheTest {
     }
 
     @Test
+    fun `shouldPersistActiveDryPage only fires for loaded non-empty pages with new image key`() {
+        val rev1 = dryPageImageKey(BoardId("b_1"), page1, pageRevision = 1L, 1280, 720, lightPalette)
+        val rev2 = dryPageImageKey(BoardId("b_1"), page1, pageRevision = 2L, 1280, 720, lightPalette)
+
+        assertTrue(shouldPersistActiveDryPage(activeImageKey = null, targetImageKey = rev1, true, 1))
+        assertTrue(shouldPersistActiveDryPage(activeImageKey = rev1, targetImageKey = rev2, true, 2))
+        assertFalse(shouldPersistActiveDryPage(activeImageKey = rev1, targetImageKey = rev1, true, 1))
+        assertFalse(shouldPersistActiveDryPage(activeImageKey = null, targetImageKey = null, true, 1))
+        assertFalse(shouldPersistActiveDryPage(activeImageKey = null, targetImageKey = rev1, false, 1))
+        assertFalse(shouldPersistActiveDryPage(activeImageKey = null, targetImageKey = rev1, true, 0))
+    }
+
+    @Test
     fun `dryPageImageKey caps oversized dimensions on pre-Oreo JVM runtime`() {
         val key = dryPageImageKey(BoardId("b_1"), page1, pageRevision = 1L, 2352, 1259, lightPalette)
         assertEquals(1600, key.widthPx)

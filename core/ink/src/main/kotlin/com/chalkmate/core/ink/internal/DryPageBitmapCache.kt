@@ -300,6 +300,37 @@ internal class DryPageBitmapCache(
         }
     }
 
+    /**
+     * Queues async PNG persistence when `activeBitmap` already matches the rendered strokes for a
+     * page whose [targetImageKey] arrived after `appendSync` or a `pageRevision == null` frame.
+     */
+    fun persistActiveIfNeeded(
+        targetPageId: PageId,
+        targetImageKey: DryPageImageKey?,
+        strokesLoaded: Boolean,
+        strokeCount: Int,
+    ) {
+        val activeDiskCache = diskCache
+        val bitmap = liveBitmapOrNull(activeBitmap)
+        val shouldPersist = !disposed &&
+            activeDiskCache != null &&
+            bitmap != null &&
+            activeKey?.pageId == targetPageId &&
+            shouldPersistActiveDryPage(
+                activeImageKey = activeImageKey,
+                targetImageKey = targetImageKey,
+                strokesLoaded = strokesLoaded,
+                strokeCount = strokeCount,
+            )
+        if (shouldPersist && targetImageKey != null) {
+            activeImageKey = targetImageKey
+            val pending = PendingDryPagePersist(activeDiskCache, computeRevisionImageKey(targetImageKey), targetPageId)
+            persistGate.onReady(targetPageId, pending)?.let {
+                persistStarter(persistScope, it.cache, it.diskKey, bitmap)
+            }
+        }
+    }
+
     /** Adopts the currently displayed saved image as the active cache for [targetStrokes] without rebuilding. */
     fun adoptSavedImage(targetKey: DryPageCacheKey, imageKey: DryPageImageKey, targetStrokes: List<Element.Stroke>) {
         if (liveBitmapOrNull(activeBitmap) != null && activeImageKey == imageKey && activeKey == null) {
