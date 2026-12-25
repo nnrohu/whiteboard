@@ -10,7 +10,10 @@ import com.chalkmate.core.domain.api.CorruptOpLogException
 import com.chalkmate.core.domain.api.DispatcherProvider
 import com.chalkmate.core.domain.api.ExportBoardBackupUseCase
 import com.chalkmate.core.domain.api.ExportBoardPdfUseCase
+import com.chalkmate.core.domain.api.ExportBoardPdfWithOptionsUseCase
 import com.chalkmate.core.domain.api.ExportPageImageUseCase
+import com.chalkmate.core.domain.api.PdfExportOptions
+import com.chalkmate.core.domain.api.PdfExportScope
 import com.chalkmate.core.model.BoardId
 import com.chalkmate.core.model.PageId
 import com.chalkmate.feature.share.internal.ShareViewModelDependencies
@@ -53,6 +56,7 @@ class ShareViewModel(
     private val boardTitleFormatter: BoardTitleFormatter,
     dispatchers: DispatcherProvider,
     private val exportBoardBackup: ExportBoardBackupUseCase? = null,
+    private val exportBoardPdfWithOptions: ExportBoardPdfWithOptionsUseCase? = null,
 ) : ViewModel(CoroutineScope(SupervisorJob() + dispatchers.main)) {
 
     @Inject
@@ -68,6 +72,7 @@ class ShareViewModel(
         boardTitleFormatter = dependencies.boardTitleFormatter,
         dispatchers = dependencies.dispatchers,
         exportBoardBackup = dependencies.exportBoardBackup,
+        exportBoardPdfWithOptions = dependencies.exportBoardPdfWithOptions,
     )
 
     private val ioDispatcher = dispatchers.io
@@ -141,6 +146,24 @@ class ShareViewModel(
         }
     }
 
+    /** Updates the PDF export page scope (`ALL_PAGES` vs `CURRENT_PAGE`, `PDF4`). */
+    fun onPdfScopeSelected(scope: PdfExportScope) {
+        val state = _uiState.value
+        if (state.isLoading || state.isExporting) return
+        if (scope == PdfExportScope.CURRENT_PAGE && !state.canSelectCurrentPagePdf) return
+        _uiState.update { it.copy(pdfScope = scope) }
+    }
+
+    /** Toggles whether the board title header renders on Notes PDF pages (`PDF4`). */
+    fun onPdfIncludeTitleHeaderChanged(enabled: Boolean) {
+        if (!_uiState.value.isExporting) _uiState.update { it.copy(pdfIncludeTitleHeader = enabled) }
+    }
+
+    /** Toggles whether page numbers render in the Notes PDF footer (`PDF4`). */
+    fun onPdfIncludePageNumbersChanged(enabled: Boolean) {
+        if (!_uiState.value.isExporting) _uiState.update { it.copy(pdfIncludePageNumbers = enabled) }
+    }
+
     /** Clears [ShareUiState.pendingShare] after the platform PDF share sheet has been launched. */
     fun onShareHandled() {
         _uiState.update { it.copy(pendingShare = null) }
@@ -197,7 +220,34 @@ class ShareViewModel(
     private suspend fun executeExportForFormat(format: ShareFormat, boardId: BoardId, pageId: PageId?) {
         when (format) {
             ShareFormat.PDF -> {
-                val exported = withContext(ioDispatcher) { exportBoardPdf(boardId) }
+                val snapshot = _uiState.value
+                val exported = withContext(ioDispatcher) {
+                    val optionsExporter = exportBoardPdfWithOptions
+                    if (optionsExporter != null) {
+                        val resolvedScope = if (
+                            snapshot.pdfScope == PdfExportScope.CURRENT_PAGE && snapshot.canSelectCurrentPagePdf
+                        ) {
+                            PdfExportScope.CURRENT_PAGE
+                        } else {
+                            PdfExportScope.ALL_PAGES
+                        }
+                        optionsExporter(
+                            boardId = boardId,
+                            options = PdfExportOptions(
+                                scope = resolvedScope,
+                                includeTitleHeader = snapshot.pdfIncludeTitleHeader,
+                                includePageNumbers = snapshot.pdfIncludePageNumbers,
+                                currentPageId = if (resolvedScope == PdfExportScope.CURRENT_PAGE) {
+                                    initialPageId
+                                } else {
+                                    null
+                                },
+                            ),
+                        )
+                    } else {
+                        exportBoardPdf(boardId)
+                    }
+                }
                 _uiState.update { it.copy(isExporting = false, errorKind = null, pendingShare = exported) }
             }
 
@@ -312,6 +362,7 @@ class ShareViewModel(
                             boardId = boardId,
                             boardTitle = title,
                             pageCount = summary.pageCount,
+                            canSelectCurrentPagePdf = initialPageId != null,
                             errorKind = null,
                         )
                     }

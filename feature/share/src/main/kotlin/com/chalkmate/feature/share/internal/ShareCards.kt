@@ -8,13 +8,16 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -22,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -29,11 +33,100 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import com.chalkmate.core.designsystem.ChalkmateDimensions
 import com.chalkmate.core.designsystem.ChalkmateIcons
+import com.chalkmate.core.domain.api.PdfExportScope
 import com.chalkmate.feature.share.R
 import com.chalkmate.feature.share.api.ShareErrorKind
 import com.chalkmate.feature.share.api.ShareFormat
 import com.chalkmate.feature.share.api.SharePageOption
 import com.chalkmate.feature.share.api.ShareUiState
+
+@Composable
+internal fun PdfExportOptionsCard(
+    uiState: ShareUiState,
+    onPdfScopeSelected: (PdfExportScope) -> Unit,
+    onIncludeTitleHeaderChanged: (Boolean) -> Unit,
+    onIncludePageNumbersChanged: (Boolean) -> Unit,
+) {
+    val enabled = !uiState.isExporting
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(ChalkmateDimensions.BarCornerRadius),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(ChalkmateDimensions.ToggleBorderStroke, MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        Column(
+            modifier = Modifier.padding(
+                horizontal = ChalkmateDimensions.ListItemHorizontalPadding,
+                vertical = ChalkmateDimensions.ListItemVerticalPadding,
+            ),
+            verticalArrangement = Arrangement.spacedBy(ChalkmateDimensions.BarItemSpacing),
+        ) {
+            Text(
+                text = stringResource(R.string.share_pdf_options_title),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(ChalkmateDimensions.BarPadding),
+            ) {
+                FilterChip(
+                    selected = uiState.pdfScope == PdfExportScope.ALL_PAGES,
+                    onClick = { onPdfScopeSelected(PdfExportScope.ALL_PAGES) },
+                    enabled = enabled,
+                    label = { Text(text = stringResource(R.string.share_pdf_scope_all)) },
+                    modifier = Modifier.sizeIn(minHeight = ChalkmateDimensions.TouchTargetMin),
+                )
+                FilterChip(
+                    selected = uiState.pdfScope == PdfExportScope.CURRENT_PAGE && uiState.canSelectCurrentPagePdf,
+                    onClick = { onPdfScopeSelected(PdfExportScope.CURRENT_PAGE) },
+                    enabled = enabled && uiState.canSelectCurrentPagePdf,
+                    label = { Text(text = stringResource(R.string.share_pdf_scope_current)) },
+                    modifier = Modifier.sizeIn(minHeight = ChalkmateDimensions.TouchTargetMin),
+                )
+            }
+            PdfOptionToggleRow(
+                label = stringResource(R.string.share_pdf_include_title),
+                checked = uiState.pdfIncludeTitleHeader,
+                enabled = enabled,
+                onCheckedChange = onIncludeTitleHeaderChanged,
+            )
+            PdfOptionToggleRow(
+                label = stringResource(R.string.share_pdf_include_page_numbers),
+                checked = uiState.pdfIncludePageNumbers,
+                enabled = enabled,
+                onCheckedChange = onIncludePageNumbersChanged,
+            )
+        }
+    }
+}
+
+@Composable
+private fun PdfOptionToggleRow(label: String, checked: Boolean, enabled: Boolean, onCheckedChange: (Boolean) -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .sizeIn(minHeight = ChalkmateDimensions.TouchTargetMin)
+            .toggleable(
+                value = checked,
+                enabled = enabled,
+                role = Role.Switch,
+                onValueChange = onCheckedChange,
+            ),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier
+                .weight(1f)
+                .padding(end = ChalkmateDimensions.BarPadding),
+        )
+        Switch(checked = checked, onCheckedChange = null, enabled = enabled)
+    }
+}
 
 @Composable
 internal fun PngPageSection(uiState: ShareUiState, onPreviousPageClick: () -> Unit, onNextPageClick: () -> Unit) {

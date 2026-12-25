@@ -56,7 +56,9 @@ import com.chalkmate.core.designsystem.ChalkmateIcons
 import com.chalkmate.core.domain.api.ExportedBackup
 import com.chalkmate.core.domain.api.ExportedImage
 import com.chalkmate.core.domain.api.ExportedPdf
+import com.chalkmate.core.domain.api.PdfExportScope
 import com.chalkmate.feature.share.R
+import com.chalkmate.feature.share.internal.PdfExportOptionsCard
 import com.chalkmate.feature.share.internal.PngPageSection
 import com.chalkmate.feature.share.internal.ShareErrorCard
 import com.chalkmate.feature.share.internal.ShareProgressCard
@@ -106,14 +108,18 @@ fun ShareRoute(
         onExportClick = viewModel::onExportClicked,
         onRetryClick = viewModel::onRetryClicked,
         onBackClick = onBackClick,
+        onPdfScopeSelected = viewModel::onPdfScopeSelected,
+        onPdfIncludeTitleHeaderChanged = viewModel::onPdfIncludeTitleHeaderChanged,
+        onPdfIncludePageNumbersChanged = viewModel::onPdfIncludePageNumbersChanged,
         modifier = modifier,
     )
 }
 
 /**
- * Stateless offline Notes PDF and single-page PNG export screen (`S5-09`, `S6-09`, `PDF2`, `PDF3`,
+ * Stateless offline Notes PDF and single-page PNG export screen (`S5-09`, `S6-09`, `PDF2`–`PDF4`,
  * `PNG2`, `X1`).
  */
+@Suppress("LongParameterList")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ShareScreen(
@@ -125,6 +131,9 @@ fun ShareScreen(
     onRetryClick: () -> Unit,
     onBackClick: () -> Unit,
     modifier: Modifier = Modifier,
+    onPdfScopeSelected: (PdfExportScope) -> Unit = {},
+    onPdfIncludeTitleHeaderChanged: (Boolean) -> Unit = {},
+    onPdfIncludePageNumbersChanged: (Boolean) -> Unit = {},
 ) {
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -156,6 +165,9 @@ fun ShareScreen(
                     onNextPageClick = onNextPageClick,
                     onExportClick = onExportClick,
                     onRetryClick = onRetryClick,
+                    onPdfScopeSelected = onPdfScopeSelected,
+                    onPdfIncludeTitleHeaderChanged = onPdfIncludeTitleHeaderChanged,
+                    onPdfIncludePageNumbersChanged = onPdfIncludePageNumbersChanged,
                 )
             }
         }
@@ -204,6 +216,7 @@ private fun ShareTopBar(format: ShareFormat, onBackClick: () -> Unit) {
     }
 }
 
+@Suppress("LongParameterList")
 @Composable
 private fun ShareBody(
     uiState: ShareUiState,
@@ -212,6 +225,9 @@ private fun ShareBody(
     onNextPageClick: () -> Unit,
     onExportClick: () -> Unit,
     onRetryClick: () -> Unit,
+    onPdfScopeSelected: (PdfExportScope) -> Unit,
+    onPdfIncludeTitleHeaderChanged: (Boolean) -> Unit,
+    onPdfIncludePageNumbersChanged: (Boolean) -> Unit,
 ) {
     if (uiState.isLoading) {
         ShareProgressCard(message = stringResource(R.string.share_loading_message))
@@ -232,9 +248,17 @@ private fun ShareBody(
         )
         BoardSummaryCard(
             boardTitle = boardTitle,
-            pageCount = uiState.pageCount,
+            pageCount = if (uiState.format == ShareFormat.PDF) uiState.effectivePdfPageCount else uiState.pageCount,
             format = uiState.format,
         )
+        if (uiState.format == ShareFormat.PDF) {
+            PdfExportOptionsCard(
+                uiState = uiState,
+                onPdfScopeSelected = onPdfScopeSelected,
+                onIncludeTitleHeaderChanged = onPdfIncludeTitleHeaderChanged,
+                onIncludePageNumbersChanged = onPdfIncludePageNumbersChanged,
+            )
+        }
         if (uiState.format == ShareFormat.PNG) {
             PngPageSection(
                 uiState = uiState,
