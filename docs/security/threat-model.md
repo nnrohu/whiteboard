@@ -1,20 +1,20 @@
 # Chalkmate Threat Model (MASVS & DPDP Baseline)
 
-- **Applies to:** `v0.5.0` / `v0.6.0` (`applicationId = com.advik.whiteboard`, `minSdk = 24`)
+- **Applies to:** `v0.7.0` / `v0.8.0` (`applicationId = com.advik.whiteboard`, `minSdk = 24`)
 - **Owner:** A9 Security and privacy reviewer
-- **Last reviewed:** `2026-12-25` (`S14-03`, `SEC1`)
+- **Last reviewed:** `2026-12-25` (`S14-03`, `S16-03`, `SEC1`, `DOC2`)
 - **Related ADRs:** [ADR 0002](../adr/0002-canvas-ops-as-single-write-path.md), [ADR 0003](../adr/0003-ai-only-via-backend.md), [ADR 0015](../adr/0015-mlkit-digital-ink-and-network-allowlist.md), [ADR 0016](../adr/0016-mlkit-workmanager-transitive-permissions.md)
 
 ## 1. Product posture & assets
 
-Chalkmate is a local-first Android whiteboard for classroom teachers with **zero user accounts, zero student rosters, zero cloud board sync, and zero ad/crash SDKs** in `v0.5.0`/`v0.6.0`.
+Chalkmate is a local-first Android whiteboard for classroom teachers with **zero user accounts, zero student rosters, zero cloud board sync, and zero ad/crash SDKs** in `v0.7.0`/`v0.8.0`.
 
 | Asset | Sensitivity | Storage location |
 | --- | --- | --- |
 | Board op logs (`CanvasOp`, titles, text, equations, strokes) | Medium (teacher lesson content; may hold notes entered in class) | App-private Room database (`core:data`) |
 | Board images (PNG) | Medium (photos selected via Photo Picker or imported PDF slides) | App-private `filesDir` via `FileLocalImageAssetStore` (`<= 16 MiB` PNG, EXIF/GPS stripped) |
 | Home tags & preferences (`SessionSettings`) | Low | App-private DataStore (`SettingsDataStore`) |
-| Dry-page PNG cache / Home thumbnails | Low | App-private `cacheDir/dry_pages/<hash>/` (hashed folders; cleared on `onTrimMemory` & board delete) |
+| Dry-page PNG cache / Home, Board & Present thumbnails | Low | App-private `cacheDir/dry_pages/<board_hash>/pg_<16-hex>_rev_*.png` (opaque hashed folders & per-page prefixes; cleared on `onTrimMemory`, board delete, and `Settings -> Clear preview cache` via `PreviewCacheManager`) |
 | Exported PDFs, PNGs, `.chalkmate` ZIPs | Medium (temporarily shared via `ACTION_SEND`) | App-private `cacheDir/exports/` (SHA-256 filenames; stale files pruned; scoped `<cache-path name="exports" path="exports/" />`) |
 | Optional EN/HI ML Kit Digital Ink packs (`~20 MB` each) | Low (public pretrained models) | ML Kit / Play services managed storage (downloaded **only** after explicit teacher tap) |
 | Release signing keystore | Critical | Stored **outside** repo; decoded into `$RUNNER_TEMP/upload.jks` only during `release.yml` and deleted with `if: always()` |
@@ -40,6 +40,7 @@ Chalkmate is a local-first Android whiteboard for classroom teachers with **zero
 | T7 | **Test/benchmark component leakage into release** (MASVS-RESILIENCE) | `BenchmarkSeedProvider` lives only in `app/src/benchmark/` and `checkReleaseNoBenchmarkSeedProvider` fails CI/release on any leak. `TestPdfFileProvider` (`exported="false"`) lives only in `app/src/debug/`; verified absent from merged release manifest. | None. |
 | T8 | **Supply-chain / outdated dependency risk** (MASVS-CODE) | Versions pinned solely in `gradle/libs.versions.toml`; `AGENTS.md` enforces Apache-2.0/MIT/BSD licence review, recent release checks, and A0/A9 approval. | ML Kit `19.0.0` carries a PO-approved maintenance-age waiver (Aug 2025 release); monitor for updates. |
 | T9 | **Secret leakage / signing compromise** (MASVS-STORAGE) | Zero API keys in app or repo; `.gitignore` excludes `*.jks`, `*.keystore`, `keystore.properties`, `secrets.properties`, `*.apk`, `*.aab`; `release.yml` decodes keystore ephemerally and deletes it with `if: always()`. | Physical/encrypted offline backup of upload keystore remains product owner's responsibility. |
+| T10 | **Silent OS cloud backup of local lesson data** (MASVS-STORAGE, DPDP) | `S16-04` sets `android:allowBackup="false"` in `AndroidManifest.xml` and replaces template `TODO`s in `data_extraction_rules.xml` and `backup_rules.xml` with explicit exclude rules across all domains, so lesson data leaves the device only via explicit teacher `.chalkmate` export. | Teachers switching devices export/import `.chalkmate` backups manually. |
 
 ## 4. DPDP Act 2023 & Google Play Data safety posture
 
