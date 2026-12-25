@@ -28,19 +28,33 @@ class SettingsHandwritingScreenshotTest {
     val composeTestRule = createAndroidComposeRule<ComponentActivity>()
 
     @Test
-    fun `settings handwriting light`() = capture("settings_handwriting_light", false)
+    fun `settings handwriting light`() = capture("settings_handwriting_light", false, defaultStates())
 
     @Test
-    fun `settings handwriting dark`() = capture("settings_handwriting_dark", true)
+    fun `settings handwriting dark`() = capture("settings_handwriting_dark", true, defaultStates())
 
-    private fun capture(name: String, darkTheme: Boolean) {
+    @Test
+    fun `settings handwriting checking light`() =
+        capture("settings_handwriting_checking_light", false, checkingStates())
+
+    @Test
+    fun `settings handwriting checking dark`() = capture("settings_handwriting_checking_dark", true, checkingStates())
+
+    private fun defaultStates(): Map<HandwritingLanguage, HandwritingModelState> = mapOf(
+        HandwritingLanguage.ENGLISH to HandwritingModelState.Ready,
+        HandwritingLanguage.HINDI to HandwritingModelState.DownloadFailed,
+    )
+
+    private fun checkingStates(): Map<HandwritingLanguage, HandwritingModelState> = mapOf(
+        HandwritingLanguage.ENGLISH to HandwritingModelState.Checking,
+        HandwritingLanguage.HINDI to HandwritingModelState.NotDownloaded,
+    )
+
+    private fun capture(name: String, darkTheme: Boolean, models: Map<HandwritingLanguage, HandwritingModelState>) {
         val state = SettingsUiState(
             isLoaded = true,
             handwritingLanguage = HandwritingLanguage.HINDI,
-            handwritingModels = mapOf(
-                HandwritingLanguage.ENGLISH to HandwritingModelState.Ready,
-                HandwritingLanguage.HINDI to HandwritingModelState.DownloadFailed,
-            ),
+            handwritingModels = models,
         )
         composeTestRule.setContent {
             ChalkmateTheme(darkTheme = darkTheme) {

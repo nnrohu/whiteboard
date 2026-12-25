@@ -647,6 +647,7 @@ private fun BoardPageSurfaceFrame(
             onClipboardFeedbackShown = actions.onClipboardFeedbackShown,
             shapeSnapFeedback = uiState.shapeSnapFeedback,
             onShapeSnapFeedbackShown = actions.onShapeSnapFeedbackShown,
+            isCheckingHandwritingModel = uiState.isCheckingHandwritingModel,
             handwritingFeedback = uiState.handwritingFeedback,
             onHandwritingFeedbackShown = actions.onHandwritingFeedbackShown,
             onOpenSettingsClick = actions.onSettingsClick,

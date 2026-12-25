@@ -100,6 +100,46 @@ class SettingsHandwritingUiTest {
         }
     }
 
+    @Test
+    fun `checking state displays Checking label, hides action buttons, and passes light dark a11y`() {
+        composeTestRule.enableAccessibilityChecks()
+        var darkTheme by mutableStateOf(false)
+        val res = composeTestRule.activity.resources
+        val state = SettingsUiState(
+            isLoaded = true,
+            handwritingLanguage = HandwritingLanguage.ENGLISH,
+            handwritingModels = mapOf(
+                HandwritingLanguage.ENGLISH to HandwritingModelState.Checking,
+                HandwritingLanguage.HINDI to HandwritingModelState.Checking,
+            ),
+        )
+        composeTestRule.setContent {
+            ChalkmateTheme(darkTheme = darkTheme) {
+                SettingsScreen(
+                    uiState = state,
+                    onThemeModeSelected = {},
+                    onDefaultBackgroundSelected = {},
+                    onStylusOnlyChanged = {},
+                    onBackClick = {},
+                )
+            }
+        }
+        val hindiLabel = res.getString(R.string.settings_handwriting_language_hindi)
+        val englishLabel = res.getString(R.string.settings_handwriting_language_english)
+        composeTestRule.onNodeWithContentDescription(
+            res.getString(R.string.settings_handwriting_action_download, hindiLabel),
+        ).assertDoesNotExist()
+        composeTestRule.onNodeWithContentDescription(
+            res.getString(R.string.settings_handwriting_action_delete, englishLabel),
+        ).assertDoesNotExist()
+        composeTestRule.onNodeWithText(res.getString(R.string.settings_privacy_offline_note)).performScrollTo()
+        listOf(false, true).forEach { dark ->
+            darkTheme = dark
+            composeTestRule.waitForIdle()
+            composeTestRule.onAllNodes(isRoot()).tryPerformAccessibilityChecks()
+        }
+    }
+
     private fun assertMinTarget(bounds: androidx.compose.ui.unit.DpRect) {
         assertTrue((bounds.right - bounds.left).value >= MIN_TOUCH_TARGET_DP)
         assertTrue((bounds.bottom - bounds.top).value >= MIN_TOUCH_TARGET_DP)

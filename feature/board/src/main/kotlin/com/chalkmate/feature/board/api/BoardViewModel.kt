@@ -644,6 +644,7 @@ class BoardViewModel(
                         pageId = pageId,
                         strokeIds = strokeIds,
                         snapshot = previous,
+                        onStateChanged = { publishUiState(historySnapshots.value) },
                         onCorrupt = ::markCorrupt,
                         awaitNext = { awaitNextSnapshot(previous) },
                         onConverted = { id, snap, targetPage ->
@@ -1111,6 +1112,7 @@ class BoardViewModel(
             pdfImportFeedback = classroomV2.pdfImportFeedback,
             clipboardFeedback = classroomV2.clipboardFeedback,
             shapeSnapFeedback = shapeSnap.feedback,
+            isCheckingHandwritingModel = handwriting.isCheckingModel,
             handwritingFeedback = handwriting.feedback,
         )
     }

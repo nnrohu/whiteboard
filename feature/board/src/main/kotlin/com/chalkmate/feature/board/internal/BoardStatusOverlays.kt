@@ -109,6 +109,7 @@ internal fun BoardAnnouncementsOverlay(
     onClipboardFeedbackShown: () -> Unit = {},
     shapeSnapFeedback: ShapeSnapFeedback? = null,
     onShapeSnapFeedbackShown: () -> Unit = {},
+    isCheckingHandwritingModel: Boolean = false,
     handwritingFeedback: HandwritingFeedback? = null,
     onHandwritingFeedbackShown: () -> Unit = {},
     onOpenSettingsClick: () -> Unit = {},
@@ -120,6 +121,7 @@ internal fun BoardAnnouncementsOverlay(
         pdfImportFeedback != null ||
         clipboardFeedback != null ||
         shapeSnapFeedback != null ||
+        isCheckingHandwritingModel ||
         handwritingFeedback != null
     if (!hasAny) return
     val margin = ChalkmateDimensions.AnnouncementMargin
@@ -145,6 +147,9 @@ internal fun BoardAnnouncementsOverlay(
             feedback = shapeSnapFeedback,
             onShown = onShapeSnapFeedbackShown,
         )
+        if (isCheckingHandwritingModel) {
+            BoardAnnouncementPill(text = stringResource(R.string.board_handwriting_checking_model_announcement))
+        }
         BoardHandwritingAnnouncementPill(
             feedback = handwritingFeedback,
             onShown = onHandwritingFeedbackShown,

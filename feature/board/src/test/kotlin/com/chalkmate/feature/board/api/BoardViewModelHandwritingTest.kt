@@ -7,6 +7,8 @@ import com.chalkmate.core.domain.api.AddStrokeUseCase
 import com.chalkmate.core.domain.api.DeletePageUseCase
 import com.chalkmate.core.domain.api.EraseStrokesUseCase
 import com.chalkmate.core.domain.api.HandwritingLanguage
+import com.chalkmate.core.domain.api.HandwritingModelManager
+import com.chalkmate.core.domain.api.HandwritingModelState
 import com.chalkmate.core.domain.api.ObserveBoardHistoryUseCase
 import com.chalkmate.core.domain.api.OpenOrCreateBoardUseCase
 import com.chalkmate.core.domain.api.RecognizeStrokesToTextUseCase
@@ -25,12 +27,17 @@ import com.chalkmate.core.testing.api.FakeSessionSettingsRepository
 import com.chalkmate.core.testing.api.FakeStrokeRecognizer
 import com.chalkmate.core.testing.api.FakeTeacherIdProvider
 import com.chalkmate.core.testing.api.HandwritingFixtures
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.jupiter.api.AfterEach
@@ -157,10 +164,56 @@ class BoardViewModelHandwritingTest {
         assertFalse(vm.uiState.value.canConvertSelectedStrokesToText)
     }
 
+    @Test
+    fun `delayed model lookup shows checking pill after 300ms and clears when lookup completes`() =
+        runTest(testDispatcher) {
+            val gate = CompletableDeferred<Unit>()
+            val slowManager = object : HandwritingModelManager {
+                override fun observeModelStates(): Flow<Map<HandwritingLanguage, HandwritingModelState>> =
+                    MutableStateFlow(HandwritingLanguage.entries.associateWith { HandwritingModelState.Checking })
+
+                override suspend fun isModelDownloaded(language: HandwritingLanguage): Boolean {
+                    gate.await()
+                    return true
+                }
+
+                override suspend fun downloadModel(language: HandwritingLanguage): Result<Unit> = Result.success(Unit)
+
+                override suspend fun deleteModel(language: HandwritingLanguage): Result<Unit> = Result.success(Unit)
+            }
+            val vm = createViewModel(
+                scope = this,
+                downloaded = emptySet(),
+                overrideModelManager = slowManager,
+            )
+            advanceUntilIdle()
+            val pageId = vm.uiState.value.currentPage!!.id
+            val strokes = HandwritingFixtures.englishStrokes()
+            vm.onStrokesFinished(pageId, strokes)
+            advanceUntilIdle()
+
+            vm.onSelectLasso()
+            vm.onSelectionChanged(strokes.map { it.id })
+            vm.onConvertSelectionToText()
+            advanceTimeBy(150L)
+            runCurrent()
+            assertFalse(vm.uiState.value.isCheckingHandwritingModel)
+
+            advanceTimeBy(200L)
+            runCurrent()
+            assertTrue(vm.uiState.value.isCheckingHandwritingModel)
+
+            gate.complete(Unit)
+            advanceUntilIdle()
+            assertFalse(vm.uiState.value.isCheckingHandwritingModel)
+            assertEquals(HandwritingFeedback.Converted, vm.uiState.value.handwritingFeedback)
+        }
+
     private fun createViewModel(
         scope: TestScope,
         downloaded: Set<HandwritingLanguage>,
         recognizeResult: Result<String?> = Result.success("Hello"),
+        overrideModelManager: HandwritingModelManager? = null,
     ): BoardViewModel {
         val repo = FakeBoardRepository()
         val settings = FakeSessionSettingsRepository()
@@ -168,7 +221,7 @@ class BoardViewModelHandwritingTest {
         val ids = FakeIdGenerator()
         val clock = FakeClock()
         val dispatchers = FakeDispatcherProvider(scope.testScheduler)
-        val modelManager = FakeHandwritingModelManager(downloaded)
+        val modelManager = overrideModelManager ?: FakeHandwritingModelManager(downloaded)
         val recognizer = FakeStrokeRecognizer(recognizeResult)
         return BoardViewModel(
             savedStateHandle = SavedStateHandle(),

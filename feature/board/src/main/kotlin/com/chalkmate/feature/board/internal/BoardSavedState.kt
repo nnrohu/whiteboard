@@ -206,6 +206,7 @@ internal fun projectBoardUiState(
     pdfImportFeedback: PdfImportFeedback? = null,
     clipboardFeedback: ClipboardFeedback? = null,
     shapeSnapFeedback: ShapeSnapFeedback? = null,
+    isCheckingHandwritingModel: Boolean = false,
     handwritingFeedback: HandwritingFeedback? = null,
 ): BoardUiState {
     val showPreview = snapshot == null && pageFirstPreview != null && !isCorrupt
@@ -251,6 +252,7 @@ internal fun projectBoardUiState(
         pdfImportFeedback = pdfImportFeedback,
         clipboardFeedback = clipboardFeedback,
         shapeSnapFeedback = shapeSnapFeedback,
+        isCheckingHandwritingModel = isCheckingHandwritingModel,
         handwritingFeedback = handwritingFeedback,
     )
 }

@@ -105,6 +105,7 @@ data class BoardUiState(
     val pdfImportFeedback: PdfImportFeedback? = null,
     val clipboardFeedback: ClipboardFeedback? = null,
     val shapeSnapFeedback: ShapeSnapFeedback? = null,
+    val isCheckingHandwritingModel: Boolean = false,
     val handwritingFeedback: HandwritingFeedback? = null,
 ) {
     init {
