@@ -8,11 +8,10 @@ Shared composables used by several features: page thumbnails, the AI badge, the 
 ## Public API
 Types other modules may use live in `com.chalkmate.core.ui.api`. Everything else is `internal`.
 
-Week 0: empty scaffold. A10 fills in this table when the owner's PR that adds a type merges.
-
 | Type | What it does |
 | --- | --- |
-| | |
+| `LocalThumbnailDecodeDispatcher` | `CompositionLocal` supplying the `CoroutineDispatcher` used to decode cached thumbnail PNG bytes off the main thread (`PG2`, `S16-01`) |
+| `CachedThumbnailPreview` | Shared bordered thumbnail composable decoded off the main thread from cached dry-page PNG bytes, falling back to a calm placeholder icon on cache miss or decode failure (`PG2`, `S16-01`) |
 
 ## Allowed dependencies
 `core:designsystem`, `core:model`. See [docs/architecture.md](../../docs/architecture.md#modules); anything else fails the build.
