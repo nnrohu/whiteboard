@@ -1,9 +1,9 @@
 # Teacher-Beta Release Checklist
 
-Checklist for cutting, verifying, and sideloading a Chalkmate beta APK/AAB (`S9-07`, `S12-08`, `RB1`, `RB2`, `S1`).
+Checklist for cutting, verifying, and sideloading a Chalkmate beta/release APK/AAB (`v0.8.0`, `versionCode = 7`, `S9-07`, `S12-08`, `S16-03`, `RB1`, `RB2`, `S1`).
 Starting in `v0.4.0` (Sprint 12, [ADR 0015](../adr/0015-mlkit-digital-ink-and-network-allowlist.md) &
 [ADR 0016](../adr/0016-mlkit-workmanager-transitive-permissions.md)), the app stays local-first with
-**zero accounts, zero board uploads, and zero ad/crash SDKs**, while bundling ML Kit Digital Ink
+**zero accounts, zero board uploads, zero OS cloud Auto Backup (`allowBackup="false"`, `S16-04`), and zero ad/crash SDKs**, while bundling ML Kit Digital Ink
 `19.0.0` solely for explicit, user-triggered on-device handwriting language-pack downloads (`~20 MB` each).
 
 ## 1. Automated release & least-privilege verification
@@ -17,23 +17,19 @@ Run from the repository root before every beta cut:
   :architecture-tests:test --no-daemon
 ```
 
-Verified on `S12-08` (2026-12-25, prior to `v0.4.0` version bump):
+Verified on `v0.7.0` (`S15-07` / `S15-08`; re-verify for `v0.8.0` in `S16-07`–`S16-08`):
 
-- [x] `minifyReleaseWithR8` and `convertShrunkResourcesToBinaryRelease` succeeded with zero extra
-      rules required in [`app/proguard-rules.pro`](../../app/proguard-rules.pro).
-- [x] Universal release APK: `app/build/outputs/apk/release/app-release.apk` (`37 MB`, up from `7.8 MB`
-      due to ML Kit `libdigitalink.so`: `arm64-v8a` `6.89 MB`, `armeabi-v7a` `4.47 MB`, `x86_64` `8.77 MB`,
-      `x86` `8.98 MB`). Verify `app-release.aab` per-ABI size in `sprint-12-review.md`.
-- [x] `zipalign -c -P 16 -v 4 app-release.apk`: `Verification successful`; `llvm-readelf -l` confirms
-      every `LOAD` segment across `arm64-v8a` and `x86_64` `.so` files is `0x4000` (16 KB) aligned.
+- [x] `minifyReleaseWithR8` and `convertShrunkResourcesToBinaryRelease` succeed via signed GitHub Release workflow (`.github/workflows/release.yml`, `chalkmate-v0.7.0.apk` `38.6 MB`, `chalkmate-v0.7.0.aab` `22.9 MB`).
+- [x] `zipalign -c -P 16 -v 4` and 16 KB `LOAD` alignment verified on `arm64-v8a` and `x86_64` `.so` files (`S12-08`).
 - [x] `app/build/reports/manifest/release-allowed-permissions.txt`: allows **only** the 6 approved
       permissions under ADR 0015 & ADR 0016 (`INTERNET`, `ACCESS_NETWORK_STATE`, `WAKE_LOCK`,
       `RECEIVE_BOOT_COMPLETED`, `FOREGROUND_SERVICE`, `com.advik.whiteboard.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`).
       `READ_EXTERNAL_STORAGE`, `READ_MEDIA_IMAGES`, `CAMERA`, `RECORD_AUDIO`, and location remain absent
       (`disallowed: none`, `status: OK`).
-- [x] `app/build/reports/manifest/release-no-benchmark-seed.txt`: `offenders: none` (`status: OK`).
+- [x] `app/build/reports/manifest/release-no-benchmark-seed.txt`: `offenders: none` (`status: OK`); `testpdfprovider` count = `0`.
 - [x] [`app/src/main/res/xml/file_paths.xml`](../../app/src/main/res/xml/file_paths.xml) restricts
       `FileProvider` strictly to `<cache-path name="exports" path="exports/" />`.
+- [ ] (`S16-04`) Verify `android:allowBackup="false"` and explicit exclude rules in `data_extraction_rules.xml` and `backup_rules.xml`.
 
 ## 2. Signing hygiene (zero committed secrets)
 
@@ -109,5 +105,5 @@ Run on at least one physical device after installing the signed beta APK:
 These checks require human testers or dedicated hardware and must **not** be marked done from
 emulators or automated proxies:
 
-- [ ] Sprint 8–12 manual TalkBack & handwriting checklists (`S8-12`–`S12-09`) (`PENDING MANUAL`)
+- [ ] Sprint 8–16 manual TalkBack & feature checklists (`S8-12`–`S16-08`) (`PENDING MANUAL`)
 - [ ] Active-stylus tablet check (`D1`), optional projector check (`C2`), and reference device selection: GitHub issue `#63`
