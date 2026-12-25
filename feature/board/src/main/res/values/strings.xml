@@ -6,6 +6,7 @@
     <string name="board_tool_lasso">Lasso</string>
     <string name="board_tool_shapes">Shapes</string>
     <string name="board_tool_text">Text</string>
+    <string name="board_action_insert_menu">Insert</string>
     <string name="board_action_insert_equation">Equation</string>
     <string name="board_action_insert_image">Insert image</string>
     <string name="board_tool_stylus_only">Stylus only</string>
@@ -26,6 +27,12 @@
     <string name="board_action_paste">Paste copied items</string>
 
     <string name="board_lasso_edit">Edit selection</string>
+    <string name="board_lasso_rotate_left">Rotate left 15 degrees</string>
+    <string name="board_lasso_rotate_right">Rotate right 15 degrees</string>
+    <string name="board_lasso_rotate_90">Rotate 90 degrees</string>
+    <string name="board_lasso_rotate_reset">Reset rotation</string>
+    <string name="board_rotate_announcement">Rotated to %1$d°</string>
+    <string name="board_rotate_reset_announcement">Rotation reset</string>
     <string name="board_lasso_snap_to_shape">Snap to shape</string>
     <string name="board_snap_success_announcement">Snapped to %1$s</string>
     <string name="board_snap_unrecognized_announcement">Couldn\'t recognize a shape</string>

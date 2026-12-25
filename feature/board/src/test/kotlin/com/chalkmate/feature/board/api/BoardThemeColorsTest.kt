@@ -49,25 +49,30 @@ class BoardThemeColorsTest {
         assertEquals(PageBarPlacement.TOP_BAR, tabletLandscape.pageBarPlacement)
         // With zoom controls in the rail, 1280x800 collapses swatches into the popup so all buttons fit.
         assertFalse(tabletLandscape.inlinePalette)
+        assertFalse(tabletLandscape.compactInsertMenu)
 
         // With Lasso and zoom controls in the rail, 1280x1040 fits inline swatches comfortably.
         val tallTabletLandscape = BoardLayoutSpec.resolveLayoutConfiguration(1280.dp, 1040.dp, 0.dp, 48.dp)
         assertTrue(tallTabletLandscape.inlinePalette)
+        assertFalse(tallTabletLandscape.compactInsertMenu)
 
         val tabletPortrait = BoardLayoutSpec.resolveLayoutConfiguration(800.dp, 1280.dp, 0.dp, 48.dp)
         assertEquals(ToolbarPlacement.BOTTOM_BAR, tabletPortrait.toolbarPlacement)
         assertEquals(PageBarPlacement.TOP_BAR, tabletPortrait.pageBarPlacement)
         assertTrue(tabletPortrait.inlinePalette)
+        assertFalse(tabletPortrait.compactInsertMenu)
 
         val phonePortrait = BoardLayoutSpec.resolveLayoutConfiguration(360.dp, 800.dp, 0.dp, 48.dp)
         assertEquals(ToolbarPlacement.BOTTOM_BAR, phonePortrait.toolbarPlacement)
         assertEquals(PageBarPlacement.BELOW_PAGE, phonePortrait.pageBarPlacement)
         assertFalse(phonePortrait.inlinePalette)
+        assertTrue(phonePortrait.compactInsertMenu)
 
         val phoneLandscape = BoardLayoutSpec.resolveLayoutConfiguration(800.dp, 360.dp, 48.dp, 0.dp)
         assertEquals(ToolbarPlacement.START_COLUMN, phoneLandscape.toolbarPlacement)
         assertEquals(PageBarPlacement.END_COLUMN, phoneLandscape.pageBarPlacement)
         assertFalse(phoneLandscape.inlinePalette)
+        assertFalse(phoneLandscape.compactInsertMenu)
     }
 
     @Test

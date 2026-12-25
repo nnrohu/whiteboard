@@ -32,6 +32,7 @@ import com.chalkmate.feature.board.api.BoardUiState
 import com.chalkmate.feature.board.api.ClipboardFeedback
 import com.chalkmate.feature.board.api.HandwritingFeedback
 import com.chalkmate.feature.board.api.PdfImportFeedback
+import com.chalkmate.feature.board.api.RotationFeedback
 import com.chalkmate.feature.board.api.ShapeSnapFeedback
 import kotlinx.coroutines.delay
 
@@ -113,6 +114,8 @@ internal fun BoardAnnouncementsOverlay(
     handwritingFeedback: HandwritingFeedback? = null,
     onHandwritingFeedbackShown: () -> Unit = {},
     onOpenSettingsClick: () -> Unit = {},
+    rotationFeedback: RotationFeedback? = null,
+    onRotationFeedbackShown: () -> Unit = {},
 ) {
     val hasAny = deletedPageNumber != null ||
         showStylusOnlyHint ||
@@ -122,7 +125,8 @@ internal fun BoardAnnouncementsOverlay(
         clipboardFeedback != null ||
         shapeSnapFeedback != null ||
         isCheckingHandwritingModel ||
-        handwritingFeedback != null
+        handwritingFeedback != null ||
+        rotationFeedback != null
     if (!hasAny) return
     val margin = ChalkmateDimensions.AnnouncementMargin
     val spacing = ChalkmateDimensions.BarItemSpacing
@@ -155,7 +159,25 @@ internal fun BoardAnnouncementsOverlay(
             onShown = onHandwritingFeedbackShown,
             onOpenSettingsClick = onOpenSettingsClick,
         )
+        BoardRotationAnnouncementPill(
+            feedback = rotationFeedback,
+            onShown = onRotationFeedbackShown,
+        )
     }
+}
+
+@Composable
+private fun BoardRotationAnnouncementPill(feedback: RotationFeedback?, onShown: () -> Unit) {
+    if (feedback == null) return
+    LaunchedEffect(feedback) {
+        delay(ANNOUNCEMENT_DURATION_MS)
+        onShown()
+    }
+    val text = when (feedback) {
+        is RotationFeedback.Rotated -> stringResource(R.string.board_rotate_announcement, feedback.angleDegrees)
+        RotationFeedback.Reset -> stringResource(R.string.board_rotate_reset_announcement)
+    }
+    BoardAnnouncementPill(text = text)
 }
 
 @Composable

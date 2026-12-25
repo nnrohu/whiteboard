@@ -10,6 +10,7 @@ import com.chalkmate.core.model.Bounds
 import com.chalkmate.core.model.ColorToken
 import com.chalkmate.core.model.Element
 import com.chalkmate.core.model.ElementId
+import com.chalkmate.core.model.ElementRotation
 import com.chalkmate.core.model.HighlighterWidthPreset
 import com.chalkmate.core.model.Page
 import com.chalkmate.core.model.PageBackground
@@ -61,6 +62,16 @@ sealed interface HandwritingFeedback {
     data object Unrecognized : HandwritingFeedback
 }
 
+/** Polite announcement state for single-element rotation (`RT1`). */
+@Immutable
+sealed interface RotationFeedback {
+    /** Rotated the selected element to [angleDegrees] (`(-180, 180]`). */
+    data class Rotated(val angleDegrees: Int) : RotationFeedback
+
+    /** Reset the selected element's rotation back to `0°`. */
+    data object Reset : RotationFeedback
+}
+
 /**
  * Immutable UI state exposed by [BoardViewModel] for the board screen (`S1-17`, `S2-11`, `S3-10`).
  */
@@ -109,6 +120,7 @@ data class BoardUiState(
     val shapeSnapFeedback: ShapeSnapFeedback? = null,
     val isCheckingHandwritingModel: Boolean = false,
     val handwritingFeedback: HandwritingFeedback? = null,
+    val rotationFeedback: RotationFeedback? = null,
 ) {
     init {
         require(lastInkingTool != DrawingTool.ERASER) {
@@ -163,6 +175,29 @@ data class BoardUiState(
     /** Whether the contextual selection bar shows an enabled `Snap to shape` action (`IS1`). */
     val canSnapSelectedStroke: Boolean
         get() = singleSelectedStrokeId != null && isReady && !isWritingGroup && !isCorrupt
+
+    /** Single selected element on [currentPage], or `null` when zero or multiple elements are selected (`RT1`). */
+    val singleSelectedElement: Element?
+        get() {
+            val singleId = selectedElementIds.singleOrNull() ?: return null
+            return currentPage?.elements?.firstOrNull { it.id == singleId }
+        }
+
+    /** ID of the single selected element eligible for rotation, or `null` otherwise (`RT1`). */
+    val singleSelectedElementId: ElementId?
+        get() = singleSelectedElement?.id
+
+    /** Stored rotation in degrees of the single selected element, or `null` when unset (`RT1`). */
+    val singleSelectedElementRotation: Double?
+        get() = singleSelectedElement?.rotation
+
+    /** Whether the contextual selection bar enables element rotation controls (`RT1`). */
+    val canRotateSelectedElement: Boolean
+        get() = singleSelectedElementId != null && isReady && !isWritingGroup && !isCorrupt
+
+    /** Whether the single selected element currently has a non-zero rotation that can be reset (`RT1`). */
+    val canResetSelectedElementRotation: Boolean
+        get() = canRotateSelectedElement && !ElementRotation.isZero(singleSelectedElementRotation)
 
     /** Selected IDs when at least one element is selected and all of them are [Element.Stroke] (`HR2`). */
     val selectedPureStrokeIds: List<ElementId>

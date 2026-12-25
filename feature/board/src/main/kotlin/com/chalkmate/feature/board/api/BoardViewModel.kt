@@ -33,6 +33,7 @@ import com.chalkmate.core.domain.api.RedoUseCase
 import com.chalkmate.core.domain.api.ReorderElementsUseCase
 import com.chalkmate.core.domain.api.ReorderPagesUseCase
 import com.chalkmate.core.domain.api.ResizeElementsUseCase
+import com.chalkmate.core.domain.api.RotateSelectionUseCase
 import com.chalkmate.core.domain.api.SessionSettings
 import com.chalkmate.core.domain.api.SessionSettingsRepository
 import com.chalkmate.core.domain.api.SetPageBackgroundUseCase
@@ -65,6 +66,7 @@ import com.chalkmate.feature.board.internal.BoardElementsController
 import com.chalkmate.feature.board.internal.BoardEquationController
 import com.chalkmate.feature.board.internal.BoardHandwritingController
 import com.chalkmate.feature.board.internal.BoardLassoController
+import com.chalkmate.feature.board.internal.BoardRotationController
 import com.chalkmate.feature.board.internal.BoardSavedState
 import com.chalkmate.feature.board.internal.BoardSessionHelpers
 import com.chalkmate.feature.board.internal.BoardShapeSnapController
@@ -132,6 +134,7 @@ class BoardViewModel(
     private val recognizeStrokesToText: RecognizeStrokesToTextUseCase? = null,
     private val addEquation: AddEquationUseCase? = null,
     private val updateEquation: UpdateEquationUseCase? = null,
+    private val rotateSelection: RotateSelectionUseCase? = null,
 ) : ViewModel(CoroutineScope(SupervisorJob() + dispatchers.main)) {
 
     @Inject
@@ -174,6 +177,7 @@ class BoardViewModel(
         recognizeStrokesToText = dependencies.recognizeStrokesToText,
         addEquation = dependencies.addEquation,
         updateEquation = dependencies.updateEquation,
+        rotateSelection = dependencies.rotateSelection,
     )
 
     private val computeDispatcher = dispatchers.default
@@ -197,6 +201,7 @@ class BoardViewModel(
     private var showPageJumpAnnouncement: Boolean = false
     private val lasso = BoardLassoController()
     private val shapeSnap = BoardShapeSnapController()
+    private val rotation = BoardRotationController()
     private val handwriting = BoardHandwritingController()
     private val elements = BoardElementsController()
     private val equation = BoardEquationController()
@@ -672,6 +677,62 @@ class BoardViewModel(
     /** Clears the one-shot Ink-to-Shape announcement after accessibility announces it (`IS1`). */
     fun onShapeSnapFeedbackShown() {
         if (shapeSnap.clearFeedback()) publishUiState(historySnapshots.value)
+    }
+
+    /** Rotates the single selected element by [deltaDegrees] clockwise in one undoable step (`RT1`). */
+    fun onRotateSelection(deltaDegrees: Double) {
+        val useCase = rotateSelection
+        val elementId = _uiState.value.singleSelectedElementId
+        val pageId = selectedPageId
+        if (!isWritingGroup && useCase != null && elementId != null) {
+            if (pageId != null) {
+                runReadyGroupCommand { boardId, previous ->
+                    rotation.rotateSelectedElement(
+                        useCase,
+                        boardId,
+                        pageId,
+                        elementId,
+                        deltaDegrees,
+                        previous,
+                        ::markCorrupt,
+                        awaitNext = { awaitNextSnapshot(previous) },
+                        onRotated = { id, snap, targetPage ->
+                            lasso.selectCopiesInSnapshot(listOf(id), snap, targetPage)
+                        },
+                    )
+                }
+            }
+        }
+    }
+
+    /** Resets the single selected element's rotation to `0°` (`RT1`). */
+    fun onResetSelectionRotation() {
+        val useCase = rotateSelection
+        val elementId = _uiState.value.singleSelectedElementId
+        val pageId = selectedPageId
+        if (!isWritingGroup && useCase != null && elementId != null) {
+            if (pageId != null) {
+                runReadyGroupCommand { boardId, previous ->
+                    rotation.resetSelectedElement(
+                        useCase,
+                        boardId,
+                        pageId,
+                        elementId,
+                        previous,
+                        ::markCorrupt,
+                        awaitNext = { awaitNextSnapshot(previous) },
+                        onRotated = { id, snap, targetPage ->
+                            lasso.selectCopiesInSnapshot(listOf(id), snap, targetPage)
+                        },
+                    )
+                }
+            }
+        }
+    }
+
+    /** Clears the one-shot rotation announcement after accessibility announces it (`RT1`). */
+    fun onRotationFeedbackShown() {
+        if (rotation.clearFeedback()) publishUiState(historySnapshots.value)
     }
 
     /** Converts the pure-stroke lasso selection into one editable text element (`HR2`). */
@@ -1163,6 +1224,7 @@ class BoardViewModel(
             shapeSnapFeedback = shapeSnap.feedback,
             isCheckingHandwritingModel = handwriting.isCheckingModel,
             handwritingFeedback = handwriting.feedback,
+            rotationFeedback = rotation.feedback,
         )
     }
 

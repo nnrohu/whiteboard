@@ -382,8 +382,11 @@ class BoardScreenScreenshotTest {
         }
         composeTestRule.waitForIdle()
         val res = composeTestRule.activity.resources
-        val trigger = composeTestRule.onNodeWithContentDescription(res.getString(triggerDescRes))
+        composeTestRule.onNodeWithContentDescription(res.getString(R.string.board_action_insert_menu))
             .performScrollTo()
+            .performClick()
+        composeTestRule.waitForIdle()
+        val trigger = composeTestRule.onNodeWithText(res.getString(triggerDescRes))
         try {
             composeTestRule.mainClock.autoAdvance = false
             trigger.performClick()

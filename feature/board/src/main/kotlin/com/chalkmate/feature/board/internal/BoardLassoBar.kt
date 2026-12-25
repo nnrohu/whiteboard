@@ -22,14 +22,19 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import com.chalkmate.core.designsystem.ChalkmateDimensions
 import com.chalkmate.core.designsystem.ChalkmateIcons
 import com.chalkmate.core.designsystem.ChalkmateTheme
+import com.chalkmate.core.designsystem.RotateLeft
+import com.chalkmate.core.designsystem.RotateReset
+import com.chalkmate.core.designsystem.RotateRight
 import com.chalkmate.feature.board.R
 
 private const val DISABLED_ACTION_ALPHA = 0.38f
+private const val ROTATE_90_LABEL = "90°"
 
 @Suppress("LongParameterList")
 @Composable
@@ -50,6 +55,12 @@ internal fun LassoSelectionBar(
     onBringToFront: () -> Unit = {},
     onSendToBack: () -> Unit = {},
     onCopy: () -> Unit = {},
+    showRotate: Boolean = false,
+    canResetRotation: Boolean = false,
+    onRotateLeft: () -> Unit = {},
+    onRotateRight: () -> Unit = {},
+    onRotate90: () -> Unit = {},
+    onResetRotation: () -> Unit = {},
 ) {
     Surface(
         modifier = modifier,
@@ -63,6 +74,7 @@ internal fun LassoSelectionBar(
             selectedCount, enabled, showEdit, onEdit, showSnapToShape, onSnapToShape,
             showConvertToText, onConvertToText,
             showZOrder, onBringToFront, onSendToBack, onCopy, onDuplicate, onDelete, onClear,
+            showRotate, canResetRotation, onRotateLeft, onRotateRight, onRotate90, onResetRotation,
         )
     }
 }
@@ -85,6 +97,12 @@ private fun LassoSelectionRow(
     onDuplicate: () -> Unit,
     onDelete: () -> Unit,
     onClear: () -> Unit,
+    showRotate: Boolean,
+    canResetRotation: Boolean,
+    onRotateLeft: () -> Unit,
+    onRotateRight: () -> Unit,
+    onRotate90: () -> Unit,
+    onResetRotation: () -> Unit,
 ) {
     val onSurface = MaterialTheme.colorScheme.onSurface
     val tint = if (enabled) onSurface else onSurface.copy(alpha = DISABLED_ACTION_ALPHA)
@@ -119,6 +137,17 @@ private fun LassoSelectionRow(
         )
         if (showZOrder) LassoZOrderButtons(enabled, tint, onBringToFront, onSendToBack)
         LassoCopyAndDuplicateButtons(enabled, tint, onCopy, onDuplicate)
+        if (showRotate) {
+            LassoRotationButtons(
+                enabled,
+                canResetRotation,
+                tint,
+                onRotateLeft,
+                onRotateRight,
+                onRotate90,
+                onResetRotation,
+            )
+        }
         LassoActionButton(
             icon = ChalkmateIcons.DeletePage,
             contentDescription = stringResource(R.string.board_lasso_delete),
@@ -180,6 +209,58 @@ private fun LassoCopyAndDuplicateButtons(enabled: Boolean, tint: Color, onCopy: 
         enabled = enabled,
         tint = tint,
         onClick = onDuplicate,
+    )
+}
+
+@Suppress("LongParameterList")
+@Composable
+private fun LassoRotationButtons(
+    enabled: Boolean,
+    canResetRotation: Boolean,
+    tint: Color,
+    onRotateLeft: () -> Unit,
+    onRotateRight: () -> Unit,
+    onRotate90: () -> Unit,
+    onResetRotation: () -> Unit,
+) {
+    val onSurface = MaterialTheme.colorScheme.onSurface
+    val resetEnabled = enabled && canResetRotation
+    val resetTint = if (resetEnabled) onSurface else onSurface.copy(alpha = DISABLED_ACTION_ALPHA)
+    val rotate90Desc = stringResource(R.string.board_lasso_rotate_90)
+    LassoActionButton(
+        ChalkmateIcons.RotateLeft,
+        stringResource(R.string.board_lasso_rotate_left),
+        enabled,
+        tint,
+        onRotateLeft,
+    )
+    LassoActionButton(
+        ChalkmateIcons.RotateRight,
+        stringResource(R.string.board_lasso_rotate_right),
+        enabled,
+        tint,
+        onRotateRight,
+    )
+    IconButton(
+        onClick = onRotate90,
+        enabled = enabled,
+        modifier = Modifier
+            .sizeIn(minWidth = ChalkmateDimensions.TouchTargetMin, minHeight = ChalkmateDimensions.TouchTargetMin)
+            .semantics { contentDescription = rotate90Desc },
+    ) {
+        Text(
+            text = ROTATE_90_LABEL,
+            style = MaterialTheme.typography.labelLarge,
+            color = tint,
+            maxLines = 1,
+        )
+    }
+    LassoActionButton(
+        icon = ChalkmateIcons.RotateReset,
+        contentDescription = stringResource(R.string.board_lasso_rotate_reset),
+        enabled = resetEnabled,
+        tint = resetTint,
+        onClick = onResetRotation,
     )
 }
 

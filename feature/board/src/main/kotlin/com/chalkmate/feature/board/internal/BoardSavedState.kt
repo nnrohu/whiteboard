@@ -24,6 +24,7 @@ import com.chalkmate.feature.board.api.BoardUiState
 import com.chalkmate.feature.board.api.ClipboardFeedback
 import com.chalkmate.feature.board.api.HandwritingFeedback
 import com.chalkmate.feature.board.api.PdfImportFeedback
+import com.chalkmate.feature.board.api.RotationFeedback
 import com.chalkmate.feature.board.api.ShapeSnapFeedback
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -210,6 +211,7 @@ internal fun projectBoardUiState(
     shapeSnapFeedback: ShapeSnapFeedback? = null,
     isCheckingHandwritingModel: Boolean = false,
     handwritingFeedback: HandwritingFeedback? = null,
+    rotationFeedback: RotationFeedback? = null,
 ): BoardUiState {
     val showPreview = snapshot == null && pageFirstPreview != null && !isCorrupt
     val (pages, resolvedIndex) = resolveVisiblePages(snapshot, pageFirstPreview, showPreview, selectedPageId)
@@ -258,6 +260,7 @@ internal fun projectBoardUiState(
         shapeSnapFeedback = shapeSnapFeedback,
         isCheckingHandwritingModel = isCheckingHandwritingModel,
         handwritingFeedback = handwritingFeedback,
+        rotationFeedback = rotationFeedback,
     )
 }
 
