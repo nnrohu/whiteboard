@@ -1,0 +1,56 @@
+# Chalkmate Threat Model (MASVS & DPDP Baseline)
+
+- **Applies to:** `v0.5.0` / `v0.6.0` (`applicationId = com.advik.whiteboard`, `minSdk = 24`)
+- **Owner:** A9 Security and privacy reviewer
+- **Last reviewed:** `2026-12-25` (`S14-03`, `SEC1`)
+- **Related ADRs:** [ADR 0002](../adr/0002-canvas-ops-as-single-write-path.md), [ADR 0003](../adr/0003-ai-only-via-backend.md), [ADR 0015](../adr/0015-mlkit-digital-ink-and-network-allowlist.md), [ADR 0016](../adr/0016-mlkit-workmanager-transitive-permissions.md)
+
+## 1. Product posture & assets
+
+Chalkmate is a local-first Android whiteboard for classroom teachers with **zero user accounts, zero student rosters, zero cloud board sync, and zero ad/crash SDKs** in `v0.5.0`/`v0.6.0`.
+
+| Asset | Sensitivity | Storage location |
+| --- | --- | --- |
+| Board op logs (`CanvasOp`, titles, text, equations, strokes) | Medium (teacher lesson content; may hold notes entered in class) | App-private Room database (`core:data`) |
+| Board images (PNG) | Medium (photos selected via Photo Picker or imported PDF slides) | App-private `filesDir` via `FileLocalImageAssetStore` (`<= 16 MiB` PNG, EXIF/GPS stripped) |
+| Home tags & preferences (`SessionSettings`) | Low | App-private DataStore (`SettingsDataStore`) |
+| Dry-page PNG cache / Home thumbnails | Low | App-private `cacheDir/dry_pages/<hash>/` (hashed folders; cleared on `onTrimMemory` & board delete) |
+| Exported PDFs, PNGs, `.chalkmate` ZIPs | Medium (temporarily shared via `ACTION_SEND`) | App-private `cacheDir/exports/` (SHA-256 filenames; stale files pruned; scoped `<cache-path name="exports" path="exports/" />`) |
+| Optional EN/HI ML Kit Digital Ink packs (`~20 MB` each) | Low (public pretrained models) | ML Kit / Play services managed storage (downloaded **only** after explicit teacher tap) |
+| Release signing keystore | Critical | Stored **outside** repo; decoded into `$RUNNER_TEMP/upload.jks` only during `release.yml` and deleted with `if: always()` |
+
+## 2. Trust boundaries
+
+1. **Teacher / Device OS -> App UI:** Intents, touch/stylus input, Activity Result pickers (`PickVisualMedia`, `OpenDocument`).
+2. **External files / ContentProviders -> App importers:** untrusted `.chalkmate` ZIP archives (`ZipBoardBackupService`) and untrusted `content://` PDFs (`AppPdfPageImporter`) or images (`LocalImageNormalizer`).
+3. **App -> Other apps (share chooser):** read-only `FileProvider` `content://` URIs handed to user-chosen share targets.
+4. **Device -> Google ML Kit servers:** optional explicit model-pack downloads and ML Kit SDK diagnostic metrics (`INTERNET`, `ACCESS_NETWORK_STATE`).
+5. **Repo / CI -> Release artifacts:** signing secrets, R8 full-mode shrinking, manifest allow-list checks.
+
+## 3. Threats, mitigations & residual risks
+
+| ID | Threat / MASVS area | Mitigation in code | Residual risk / notes |
+| --- | --- | --- | --- |
+| T1 | **Over-privileged manifest / silent data exfiltration** (MASVS-PLATFORM, MASVS-PRIVACY) | `app:checkReleaseAllowedPermissions` and `AppManifestSecurityTest` enforce exact 6 allow-listed permissions (`INTERNET`, `ACCESS_NETWORK_STATE`, `WAKE_LOCK`, `RECEIVE_BOOT_COMPLETED`, `FOREGROUND_SERVICE`, `DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`). Zero storage, camera, mic, or location permissions. | ML Kit `19.0.0` sends SDK diagnostic metrics (device, OS, app version, errors, model-download events); disclosed in Settings, `About and privacy`, and [teacher-beta-checklist.md](../release/teacher-beta-checklist.md). |
+| T2 | **Malicious `.chalkmate` ZIP (zip-slip, zip bomb, spoofed manifest/assets, bad ops)** (MASVS-STORAGE, MASVS-CODE) | `BoardBackupHelpers.kt`: rejects unsafe paths (`..`, `.`, leading `/`, `\`, `:`, `\u0000`), caps entries (`200`), total uncompressed bytes (`50 MiB`), per-asset bytes (`16 MiB`), manifest bytes (`4,096`), ops count (`50,000`), verifies PNG magic signature (`89 50 4E 47 ...`), validates strict `kotlinx.serialization` `BackupManifest` (`ignoreUnknownKeys = false`, `v1` forbids tags, `v2` validates `1..5` normalized tags via `BoardTags`), decodes every op via `CanvasOpJson`, and remaps all IDs cleanly before importing as a new board. | Imported text/equation content is rendered via native `StaticLayout` (no WebView / HTML execution). |
+| T3 | **Untrusted / hostile PDF import or self-`FileProvider` loop** (MASVS-PLATFORM) | `AppPdfPageImporter`: uses `OpenDocument` (`application/pdf`), rejects non-`content://`, blank authority, and own `${packageName}.fileprovider` authority (case-insensitive, `PI2`), opens read-only `ParcelFileDescriptor("r")`, caps at `20` pages, streams 1 `<= 1600×900` PNG (`<= 16 MiB`) at a time, closes native handles in `use`/`finally`, rethrows `CancellationException`. | Android's system `PdfRenderer` parses PDFs inside the app process; keep OS security patches current. |
+| T4 | **Image EXIF/GPS metadata leakage or oversized decode OOM** (MASVS-PRIVACY, MASVS-CODE) | `LocalImageNormalizer` uses `PickVisualMedia(ImageOnly)`, rejects non-`content://`, applies EXIF orientation, samples down to `<= 1600×900`, redraws onto a fresh `ARGB_8888` bitmap, and re-encodes PNG so EXIF/GPS metadata never survives. | None beyond platform bitmap decoders. |
+| T5 | **Board data injection / corruption across UI or future AI** (MASVS-CODE) | `ADR 0002`: every mutation is a validated `CanvasOp` (`contracts/canvas-ops.schema.json` `1.6`) through `OpLogWriter` and `UndoRedoHistory.validateAppendAll`. Corrupt logs fail closed (`CorruptOpLogException`) and disable export/mutation. | `core:ai` and `backend/` are not yet built; future AI work requires `ADR 0003` gateway, auth, quotas, and tool-schema validation before shipping. |
+| T6 | **Export file exposure / raw ID leakage** (MASVS-STORAGE, MASVS-PLATFORM) | `FileProvider` is non-exported and restricted strictly to `<cache-path name="exports" path="exports/" />`. Exported filenames use SHA-256 prefixes (no raw board titles or IDs). `ACTION_SEND` grants temporary `FLAG_GRANT_READ_URI_PERMISSION` only. | Shared copies leave Chalkmate's control once handed to the teacher's chosen external app. |
+| T7 | **Test/benchmark component leakage into release** (MASVS-RESILIENCE) | `BenchmarkSeedProvider` lives only in `app/src/benchmark/` and `checkReleaseNoBenchmarkSeedProvider` fails CI/release on any leak. `TestPdfFileProvider` (`exported="false"`) lives only in `app/src/debug/`; verified absent from merged release manifest. | None. |
+| T8 | **Supply-chain / outdated dependency risk** (MASVS-CODE) | Versions pinned solely in `gradle/libs.versions.toml`; `AGENTS.md` enforces Apache-2.0/MIT/BSD licence review, recent release checks, and A0/A9 approval. | ML Kit `19.0.0` carries a PO-approved maintenance-age waiver (Aug 2025 release); monitor for updates. |
+| T9 | **Secret leakage / signing compromise** (MASVS-STORAGE) | Zero API keys in app or repo; `.gitignore` excludes `*.jks`, `*.keystore`, `keystore.properties`, `secrets.properties`, `*.apk`, `*.aab`; `release.yml` decodes keystore ephemerally and deletes it with `if: always()`. | Physical/encrypted offline backup of upload keystore remains product owner's responsibility. |
+
+## 4. DPDP Act 2023 & Google Play Data safety posture
+
+- **No student accounts, no names, no profiles, no location, no contacts, no audio/camera.**
+- **Processing locality:** boards, strokes, equations, tags, images, PDF imports, and handwriting recognition inference stay strictly **on-device**.
+- **Third-party SDK disclosure:** Google ML Kit Digital Ink `19.0.0` transmits diagnostic/performance telemetry (`device`, `OS`, `app version`, `error codes`, `model-download events`) to Google. Play Console Data safety form must declare this under **App info and performance → Diagnostics**.
+- **Data deletion:** deleting a board removes its op log, hashed dry-page thumbnail cache, and unreferenced image assets (protecting assets still referenced by duplicated boards). Clearing app storage or uninstalling deletes all local data.
+
+## 5. Future triggers requiring threat-model update
+
+Update this document (and run A9 review) before shipping:
+- Any cloud/AI Autopilot code (`core:network`, `core:ai`, `feature:autopilot`, `backend/`)
+- Any new permission, exported component, or third-party SDK
+- Any change to `.chalkmate` backup schema beyond `v2` or `contracts/canvas-ops.schema.json`
