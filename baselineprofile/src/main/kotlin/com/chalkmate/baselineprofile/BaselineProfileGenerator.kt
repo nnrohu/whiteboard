@@ -24,6 +24,7 @@ import org.junit.runner.RunWith
  * - opening a board from home
  * - drawing and erasing a stroke
  * - adding and switching pages
+ * - opening the Pages jump sheet (`PG1`), Present mode, and Share PDF screen (`BP1`, `S15-06`)
  *
  * Uses UI flows only (no `BenchmarkSeedProvider`, which is absent from `nonMinifiedRelease`).
  */
@@ -54,6 +55,7 @@ class BaselineProfileGenerator {
         drawAndEraseStroke()
         exerciseZoomAndPan()
         addAndSwitchPages()
+        exercisePagesPresentAndShare()
         navigateHomeAndOpenFirstBoard()
     }
 
@@ -128,6 +130,27 @@ class BaselineProfileGenerator {
         device.waitForIdle()
     }
 
+    private fun MacrobenchmarkScope.exercisePagesPresentAndShare() {
+        device.findObject(By.textStartsWith(PAGE_COUNTER_PREFIX))?.click()
+        if (device.wait(Until.hasObject(By.text(LABEL_PAGES_TITLE)), SHORT_TIMEOUT_MS)) {
+            device.waitForIdle()
+            device.pressBack()
+            device.waitForIdle()
+        }
+        device.findObject(By.desc(LABEL_PRESENT))?.click()
+        if (device.wait(Until.hasObject(By.desc(LABEL_EXIT_PRESENT)), SHORT_TIMEOUT_MS)) {
+            device.waitForIdle()
+            device.findObject(By.desc(LABEL_EXIT_PRESENT))?.click() ?: device.pressBack()
+            device.wait(Until.hasObject(By.desc(LABEL_ALL_BOARDS)), UI_TIMEOUT_MS)
+        }
+        device.findObject(By.desc(LABEL_SHARE_PDF))?.click()
+        if (device.wait(Until.hasObject(By.text(LABEL_PDF_OPTIONS)), SHORT_TIMEOUT_MS)) {
+            device.waitForIdle()
+            device.pressBack()
+            device.wait(Until.hasObject(By.desc(LABEL_ALL_BOARDS)), UI_TIMEOUT_MS)
+        }
+    }
+
     private fun androidx.benchmark.macro.MacrobenchmarkScope.navigateHomeAndOpenFirstBoard() {
         device.findObject(By.desc(LABEL_ALL_BOARDS))?.click()
         device.wait(Until.hasObject(By.text(LABEL_BOARDS_TITLE)), UI_TIMEOUT_MS)
@@ -171,6 +194,12 @@ class BaselineProfileGenerator {
         const val LABEL_ZOOM_OUT = "Zoom out"
         const val LABEL_FIT_PAGE = "Fit page"
         const val LABEL_MOVE_RIGHT = "Move page right"
+        const val LABEL_PAGES_TITLE = "Pages"
+        const val LABEL_PRESENT = "Present"
+        const val LABEL_EXIT_PRESENT = "Exit present mode"
+        const val LABEL_SHARE_PDF = "Share PDF"
+        const val LABEL_PDF_OPTIONS = "PDF options"
+        const val PAGE_COUNTER_PREFIX = "Page "
         const val ADD_PAGE_PREFIX = "Add page after page "
         const val EDITED_SPOKEN_TOKEN = ", edited "
         const val UI_TIMEOUT_MS = 10_000L
