@@ -14,6 +14,8 @@ import com.chalkmate.core.domain.api.DispatcherProvider
 import com.chalkmate.core.domain.api.ImportedPdfResult
 import com.chalkmate.core.domain.api.MAX_IMPORT_PDF_PAGES
 import com.chalkmate.core.domain.api.PdfPageImporter
+import com.chalkmate.core.domain.api.PdfPageStreamImporter
+import com.chalkmate.core.domain.api.PdfPageStreamSummary
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
@@ -24,55 +26,105 @@ import kotlin.math.roundToInt
 private const val PDF_PNG_QUALITY: Int = 100
 
 /**
- * Offline [PdfPageImporter] backed by Android's built-in [PdfRenderer] (`PI1`, `S1`, `S10-06`).
+ * Offline [PdfPageStreamImporter] and [PdfPageImporter] backed by Android's built-in [PdfRenderer]
+ * (`PI1`, `PI2`, `S1`, `S10-06`, `S13-06`).
  *
- * Accepts only `content://` URIs with a non-blank authority, opens a read-only
- * `ParcelFileDescriptor`, caps imports at [MAX_IMPORT_PDF_PAGES], renders each page onto a white
- * `ARGB_8888` bitmap fitting `<= 1600 x 900`, and closes every native resource strictly in
- * `use`/`finally`. Zero network or storage permissions required.
+ * Accepts only external `content://` URIs with a non-blank authority distinct from Chalkmate's own
+ * `FileProvider` authority, opens a read-only `ParcelFileDescriptor`, caps imports at
+ * [MAX_IMPORT_PDF_PAGES], streams one rendered white `ARGB_8888` PNG (`<= 1600 x 900`) at a time
+ * so previous pages are released before rendering the next, and closes every native resource
+ * strictly in `use`/`finally`. Zero network or storage permissions required.
  */
 internal class AppPdfPageImporter(private val context: Context, private val dispatchers: DispatcherProvider) :
+    PdfPageStreamImporter,
     PdfPageImporter {
+    private val selfAuthority: String = fileProviderAuthority(context.packageName)
+
     @Suppress("TooGenericExceptionCaught")
-    override suspend fun renderPdfPages(uri: String, maxPages: Int): Result<ImportedPdfResult> =
-        withContext(dispatchers.io) {
-            try {
-                val parsed = uri.trim().toUri()
-                require(isAllowedPdfImportUri(parsed.scheme, parsed.authority)) {
-                    "Only content:// PDF URIs with a non-blank authority are supported"
+    override suspend fun renderPdfPagesStream(
+        uri: String,
+        maxPages: Int,
+        onPage: suspend (pageIndex: Int, pngBytes: ByteArray) -> Result<Unit>,
+    ): Result<PdfPageStreamSummary> = withContext(dispatchers.io) {
+        try {
+            val parsed = uri.trim().toUri()
+            require(isAllowedExternalPdfUri(parsed.scheme, parsed.authority, selfAuthority)) {
+                "Only external content:// PDF URIs with a non-blank authority are supported"
+            }
+            val pageCap = maxPages.coerceIn(1, MAX_IMPORT_PDF_PAGES)
+            val pfd = context.contentResolver.openFileDescriptor(parsed, "r")
+                ?: throw IOException("Unable to open selected PDF document")
+            pfd.use { descriptor ->
+                PdfRenderer(descriptor).use { renderer ->
+                    streamRenderedPages(renderer, pageCap, onPage)
                 }
-                val pageCap = maxPages.coerceIn(1, MAX_IMPORT_PDF_PAGES)
-                val pfd = context.contentResolver.openFileDescriptor(parsed, "r")
-                    ?: throw IOException("Unable to open selected PDF document")
-                pfd.use { descriptor ->
-                    PdfRenderer(descriptor).use { renderer ->
-                        val totalPages = renderer.pageCount
-                        require(totalPages >= 1) { "Selected PDF has no pages" }
-                        val renderCount = minOf(totalPages, pageCap)
-                        val renderedPngs = ArrayList<ByteArray>(renderCount)
-                        for (index in 0 until renderCount) {
-                            renderedPngs += renderSinglePagePng(renderer, index)
-                        }
-                        Result.success(
-                            ImportedPdfResult(
-                                pagePngs = renderedPngs,
-                                totalSourcePages = totalPages,
-                                truncated = totalPages > renderCount,
-                            ),
-                        )
-                    }
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Result.failure(e)
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    override suspend fun renderPdfPages(uri: String, maxPages: Int): Result<ImportedPdfResult> {
+        val renderedPngs = ArrayList<ByteArray>()
+        val summaryResult = renderPdfPagesStream(uri, maxPages) { _, pngBytes ->
+            renderedPngs += pngBytes
+            Result.success(Unit)
+        }
+        val summary = summaryResult.getOrNull()
+        return if (summary != null) {
+            Result.success(
+                ImportedPdfResult(
+                    pagePngs = renderedPngs,
+                    totalSourcePages = summary.totalSourcePages,
+                    truncated = summary.truncated,
+                ),
+            )
+        } else {
+            Result.failure(requireNotNull(summaryResult.exceptionOrNull()))
+        }
+    }
+
+    private suspend fun streamRenderedPages(
+        renderer: PdfRenderer,
+        pageCap: Int,
+        onPage: suspend (pageIndex: Int, pngBytes: ByteArray) -> Result<Unit>,
+    ): Result<PdfPageStreamSummary> {
+        val totalPages = renderer.pageCount
+        require(totalPages >= 1) { "Selected PDF has no pages" }
+        val renderCount = minOf(totalPages, pageCap)
+        var failure: Throwable? = null
+        for (index in 0 until renderCount) {
+            val pngBytes = renderSinglePagePng(renderer, index)
+            val pageError = onPage(index, pngBytes).exceptionOrNull()
+            if (pageError != null) {
+                failure = pageError
+                break
             }
         }
+        return if (failure != null) {
+            Result.failure(failure)
+        } else {
+            Result.success(
+                PdfPageStreamSummary(
+                    importedPageCount = renderCount,
+                    totalSourcePages = totalPages,
+                    truncated = totalPages > renderCount,
+                ),
+            )
+        }
+    }
 }
 
-/** Allows only `content://` URIs carrying a non-blank provider authority for SAF PDF imports. */
-internal fun isAllowedPdfImportUri(scheme: String?, authority: String?): Boolean =
-    scheme == ContentResolver.SCHEME_CONTENT && !authority.isNullOrBlank()
+/**
+ * Allows only external `content://` URIs carrying a non-blank provider authority different from
+ * Chalkmate's own [selfAuthority] (`PI2`, PR `#226` A9 review note).
+ */
+internal fun isAllowedExternalPdfUri(scheme: String?, authority: String?, selfAuthority: String): Boolean =
+    scheme == ContentResolver.SCHEME_CONTENT &&
+        !authority.isNullOrBlank() &&
+        !authority.equals(selfAuthority, ignoreCase = true)
 
 /**
  * Computes an aspect-preserving target bitmap size fitting within `[maxWidth] x [maxHeight]`,

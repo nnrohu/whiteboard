@@ -22,6 +22,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
+import java.io.IOException
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
@@ -49,7 +50,7 @@ class AppPdfPageImporterInstrumentedTest {
     @Test
     fun rendersValidTwoPagePdfOntoWhitePngWithinPageCap(): Unit = runBlocking {
         val pdfFile = writeSyntheticPdf(name = "two_pages.pdf", pageCount = 2, widthPt = 640, heightPt = 360)
-        val uri = FileProvider.getUriForFile(context, fileProviderAuthority(context.packageName), pdfFile)
+        val uri = FileProvider.getUriForFile(context, testExternalAuthority(), pdfFile)
 
         val imported = importer.renderPdfPages(uri.toString(), MAX_IMPORT_PDF_PAGES).getOrThrow()
 
@@ -68,9 +69,32 @@ class AppPdfPageImporterInstrumentedTest {
     }
 
     @Test
+    fun streamsPagesSequentiallyAndAbortsOnConsumerError(): Unit = runBlocking {
+        val pdfFile = writeSyntheticPdf(name = "stream_three.pdf", pageCount = 3, widthPt = 640, heightPt = 360)
+        val uri = FileProvider.getUriForFile(context, testExternalAuthority(), pdfFile)
+        val indices = mutableListOf<Int>()
+        val summary = importer.renderPdfPagesStream(uri.toString(), MAX_IMPORT_PDF_PAGES) { index, pngBytes ->
+            indices += index
+            assertTrue(pngBytes.isNotEmpty())
+            Result.success(Unit)
+        }.getOrThrow()
+        assertEquals(listOf(0, 1, 2), indices)
+        assertEquals(3, summary.importedPageCount)
+        assertFalse(summary.truncated)
+
+        val aborted = mutableListOf<Int>()
+        val failed = importer.renderPdfPagesStream(uri.toString(), MAX_IMPORT_PDF_PAGES) { index, _ ->
+            aborted += index
+            if (index == 1) Result.failure(IOException("disk full")) else Result.success(Unit)
+        }
+        assertTrue(failed.isFailure)
+        assertEquals(listOf(0, 1), aborted)
+    }
+
+    @Test
     fun capsImportAtTwentyPagesAndMarksTruncated(): Unit = runBlocking {
         val pdfFile = writeSyntheticPdf(name = "twenty_two_pages.pdf", pageCount = 22, widthPt = 320, heightPt = 180)
-        val uri = FileProvider.getUriForFile(context, fileProviderAuthority(context.packageName), pdfFile)
+        val uri = FileProvider.getUriForFile(context, testExternalAuthority(), pdfFile)
 
         val imported = importer.renderPdfPages(uri.toString(), MAX_IMPORT_PDF_PAGES).getOrThrow()
 
@@ -80,12 +104,17 @@ class AppPdfPageImporterInstrumentedTest {
     }
 
     @Test
-    fun rejectsCorruptPdfAndNonContentUris(): Unit = runBlocking {
+    fun rejectsOwnFileProviderAuthorityCorruptPdfAndNonContentUris(): Unit = runBlocking {
         val corruptFile = File(exportsDir, "corrupt.pdf").apply {
             writeBytes("not a valid pdf file".toByteArray())
         }
-        val corruptUri = FileProvider.getUriForFile(context, fileProviderAuthority(context.packageName), corruptFile)
-        val corruptResult = importer.renderPdfPages(corruptUri.toString(), MAX_IMPORT_PDF_PAGES)
+        val selfUri = FileProvider.getUriForFile(context, fileProviderAuthority(context.packageName), corruptFile)
+        val selfResult = importer.renderPdfPages(selfUri.toString(), MAX_IMPORT_PDF_PAGES)
+        assertTrue(selfResult.isFailure)
+        assertIs<IllegalArgumentException>(selfResult.exceptionOrNull())
+
+        val externalCorruptUri = FileProvider.getUriForFile(context, testExternalAuthority(), corruptFile)
+        val corruptResult = importer.renderPdfPages(externalCorruptUri.toString(), MAX_IMPORT_PDF_PAGES)
         assertTrue(corruptResult.isFailure)
 
         val fileUriResult = importer.renderPdfPages(Uri.fromFile(corruptFile).toString(), MAX_IMPORT_PDF_PAGES)
@@ -96,6 +125,8 @@ class AppPdfPageImporterInstrumentedTest {
         assertTrue(blankResult.isFailure)
         assertIs<IllegalArgumentException>(blankResult.exceptionOrNull())
     }
+
+    private fun testExternalAuthority(): String = "${context.packageName}.testpdfprovider"
 
     private fun writeSyntheticPdf(name: String, pageCount: Int, widthPt: Int, heightPt: Int): File {
         val output = File(exportsDir, name)
