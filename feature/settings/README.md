@@ -14,9 +14,10 @@ Week 0: empty scaffold. A10 fills in this table when the owner's PR that adds a 
 | --- | --- |
 | `SettingsUiState` | Immutable state for theme mode, default new-page background, stylus-only toggle, handwriting recognition language/models, preview cache size/status (`ST4`), and load status |
 | `PreviewCacheStatus` | Outcome enum (`CLEARED`, `FAILED`) surfaced in the polite live region after clearing preview cache (`ST4`) |
-| `SettingsViewModel` | Observes `SessionSettingsRepository`, optional `HandwritingModelManager`, and optional `PreviewCacheManager`, persisting changes and explicit model download/delete or cache-clear actions through domain interfaces |
+| `GatewaySaveStatus` | Outcome enum (`SAVED`, `CLEARED`, `ERROR`) surfaced in the polite live region for the optional Autopilot gateway URL editor (`S18-05`) |
+| `SettingsViewModel` | Observes `SessionSettingsRepository`, optional `HandwritingModelManager`, optional `PreviewCacheManager`, and optional `GatewayEndpointRepository`, persisting changes and explicit model download/delete, cache-clear, or gateway URL save/clear actions through domain interfaces |
 | `SettingsRoute` | Hilt-wired entry connecting `SettingsViewModel` and `appVersionLabel` to `SettingsScreen` |
-| `SettingsScreen` | Stateless Settings screen (Theme, Default background, Stylus only, Handwriting recognition + model manager + privacy disclosure, Storage preview cache control, About and privacy + version label) |
+| `SettingsScreen` | Stateless Settings screen (Theme, Default background, Stylus only, Handwriting recognition + model manager + privacy disclosure, Storage preview cache control, Autopilot AI optional gateway URL editor, About and privacy + version label) |
 
 ## Allowed dependencies
 `core:domain`, `core:ui`, `core:designsystem`. Never another feature. See [docs/architecture.md](../../docs/architecture.md#modules); anything else fails the build.

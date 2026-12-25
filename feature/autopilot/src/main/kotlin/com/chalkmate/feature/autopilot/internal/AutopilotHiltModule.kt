@@ -4,6 +4,7 @@ import com.chalkmate.core.domain.api.AcceptAiDraftUseCase
 import com.chalkmate.core.domain.api.AiProvider
 import com.chalkmate.core.domain.api.BoardReader
 import com.chalkmate.core.domain.api.DispatcherProvider
+import com.chalkmate.core.domain.api.GatewayEndpointRepository
 import com.chalkmate.core.domain.api.GenerateLessonPlanUseCase
 import com.chalkmate.core.domain.api.IdGenerator
 import com.chalkmate.core.domain.api.OpLogWriter
@@ -20,6 +21,7 @@ internal class AutopilotViewModelDependencies(
     val generateLessonPlan: GenerateLessonPlanUseCase,
     val acceptAiDraft: AcceptAiDraftUseCase,
     val dispatchers: DispatcherProvider,
+    val gatewayEndpointRepository: GatewayEndpointRepository? = null,
 )
 
 @Module
@@ -27,6 +29,9 @@ internal class AutopilotViewModelDependencies(
 internal abstract class AutopilotHiltModule {
     @BindsOptionalOf
     abstract fun bindOptionalDispatcherProvider(): DispatcherProvider
+
+    @BindsOptionalOf
+    abstract fun bindOptionalGatewayEndpointRepository(): GatewayEndpointRepository
 
     companion object {
         @Provides
@@ -46,11 +51,13 @@ internal abstract class AutopilotHiltModule {
         fun provideAutopilotViewModelDependencies(
             generateLessonPlan: GenerateLessonPlanUseCase,
             acceptAiDraft: AcceptAiDraftUseCase,
+            optionalGatewayEndpointRepository: Optional<GatewayEndpointRepository>,
             optionalDispatchers: Optional<DispatcherProvider>,
         ): AutopilotViewModelDependencies = AutopilotViewModelDependencies(
             generateLessonPlan = generateLessonPlan,
             acceptAiDraft = acceptAiDraft,
             dispatchers = optionalDispatchers.orElse(DefaultAutopilotDispatchers),
+            gatewayEndpointRepository = optionalGatewayEndpointRepository.orElse(null),
         )
     }
 }

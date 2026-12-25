@@ -12,7 +12,14 @@ enum class PreviewCacheStatus {
     FAILED,
 }
 
-/** Immutable UI state exposed by [SettingsViewModel] (`classroom-essentials`, `ST1`, `ST3`, `ST4`, `HR1`). */
+/** Result status displayed in the polite live region after saving or clearing the gateway URL (`S18-05`). */
+enum class GatewaySaveStatus {
+    SAVED,
+    CLEARED,
+    ERROR,
+}
+
+/** Immutable UI state exposed by [SettingsViewModel] (`classroom-essentials`, `ST1`, `ST3`, `ST4`, `HR1`, `S18-05`). */
 @Immutable
 data class SettingsUiState(
     val isLoaded: Boolean = false,
@@ -25,4 +32,9 @@ data class SettingsUiState(
     val previewCacheBytes: Long = 0L,
     val isClearingPreviewCache: Boolean = false,
     val previewCacheStatus: PreviewCacheStatus? = null,
+    val gatewayBaseUrl: String? = null,
+    val gatewayUrlInput: String = "",
+    val isSavingGatewayUrl: Boolean = false,
+    val gatewaySaveStatus: GatewaySaveStatus? = null,
+    val gatewayErrorMessage: String? = null,
 )

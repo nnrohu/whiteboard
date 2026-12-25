@@ -8,6 +8,7 @@ import com.chalkmate.core.domain.api.AiErrorKind
 import com.chalkmate.core.domain.api.AiStreamEvent
 import com.chalkmate.core.domain.api.AiToolCall
 import com.chalkmate.core.domain.api.DispatcherProvider
+import com.chalkmate.core.domain.api.GatewayEndpointRepository
 import com.chalkmate.core.domain.api.GenerateLessonPlanUseCase
 import com.chalkmate.core.domain.api.MAX_AI_PROMPT_LENGTH
 import com.chalkmate.core.model.BoardId
@@ -34,16 +35,29 @@ class AutopilotViewModel internal constructor(
     private val generateLessonPlan: GenerateLessonPlanUseCase,
     private val acceptAiDraft: AcceptAiDraftUseCase,
     private val dispatchers: DispatcherProvider,
+    private val gatewayEndpointRepository: GatewayEndpointRepository? = null,
 ) : ViewModel() {
     @Inject
     internal constructor(dependencies: AutopilotViewModelDependencies) : this(
         generateLessonPlan = dependencies.generateLessonPlan,
         acceptAiDraft = dependencies.acceptAiDraft,
         dispatchers = dependencies.dispatchers,
+        gatewayEndpointRepository = dependencies.gatewayEndpointRepository,
     )
 
     private val _uiState = MutableStateFlow(AutopilotUiState(isConfigured = generateLessonPlan.isConfigured()))
     val uiState: StateFlow<AutopilotUiState> = _uiState.asStateFlow()
+
+    init {
+        gatewayEndpointRepository?.let { repository ->
+            viewModelScope.launch {
+                repository.observeBaseUrl().collect { url ->
+                    val configured = !url.isNullOrBlank() || generateLessonPlan.isConfigured()
+                    _uiState.update { it.copy(isConfigured = configured) }
+                }
+            }
+        }
+    }
 
     private var boardId: BoardId? = null
     private var activePageId: PageId? = null

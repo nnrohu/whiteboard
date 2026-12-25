@@ -20,6 +20,7 @@ import com.chalkmate.core.testing.api.FakeAiProvider
 import com.chalkmate.core.testing.api.FakeBoardRepository
 import com.chalkmate.core.testing.api.FakeClock
 import com.chalkmate.core.testing.api.FakeDispatcherProvider
+import com.chalkmate.core.testing.api.FakeGatewayEndpointRepository
 import com.chalkmate.core.testing.api.FakeIdGenerator
 import com.chalkmate.core.testing.api.FakeTeacherIdProvider
 import kotlinx.coroutines.Dispatchers
@@ -156,6 +157,25 @@ class AutopilotViewModelTest {
         assertEquals(AutopilotPhase.ERROR, vm.uiState.value.phase)
         assertEquals(AiErrorKind.QUOTA_EXCEEDED, vm.uiState.value.errorKind)
         assertEquals("Daily budget reached.", vm.uiState.value.errorMessage)
+    }
+
+    @Test
+    fun `observes GatewayEndpointRepository updates live`() = runTest(testDispatcher) {
+        seedBoard()
+        aiProvider.isConfigured = false
+        val gatewayRepo = FakeGatewayEndpointRepository()
+        val vm = AutopilotViewModel(
+            generateLessonPlan = GenerateLessonPlanUseCase(boardRepo, aiProvider),
+            acceptAiDraft = AcceptAiDraftUseCase(boardRepo, boardRepo, ids, clock),
+            dispatchers = dispatchers,
+            gatewayEndpointRepository = gatewayRepo,
+        )
+        advanceUntilIdle()
+        assertFalse(vm.uiState.value.isConfigured)
+
+        gatewayRepo.setBaseUrl("https://gateway.example.com")
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.isConfigured)
     }
 
     private suspend fun seedBoard() {

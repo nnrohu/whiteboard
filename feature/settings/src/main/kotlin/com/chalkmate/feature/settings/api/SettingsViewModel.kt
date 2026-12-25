@@ -3,6 +3,7 @@ package com.chalkmate.feature.settings.api
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.chalkmate.core.domain.api.DispatcherProvider
+import com.chalkmate.core.domain.api.GatewayEndpointRepository
 import com.chalkmate.core.domain.api.HandwritingLanguage
 import com.chalkmate.core.domain.api.HandwritingModelManager
 import com.chalkmate.core.domain.api.PreviewCacheManager
@@ -13,6 +14,7 @@ import com.chalkmate.core.domain.api.UpdateHandwritingLanguageUseCase
 import com.chalkmate.core.domain.api.UpdateStylusOnlyUseCase
 import com.chalkmate.core.domain.api.UpdateThemeModeUseCase
 import com.chalkmate.core.model.PageBackground
+import com.chalkmate.feature.settings.internal.SettingsGatewayController
 import com.chalkmate.feature.settings.internal.SettingsViewModelDependencies
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
@@ -43,6 +45,7 @@ class SettingsViewModel(
         UpdateHandwritingLanguageUseCase(sessionSettingsRepository),
     private val handwritingModelManager: HandwritingModelManager? = null,
     private val previewCacheManager: PreviewCacheManager? = null,
+    gatewayEndpointRepository: GatewayEndpointRepository? = null,
 ) : ViewModel(CoroutineScope(SupervisorJob() + dispatchers.main)) {
 
     @Inject
@@ -55,12 +58,19 @@ class SettingsViewModel(
         updateHandwritingLanguage = dependencies.updateHandwritingLanguage,
         handwritingModelManager = dependencies.handwritingModelManager,
         previewCacheManager = dependencies.previewCacheManager,
+        gatewayEndpointRepository = dependencies.gatewayEndpointRepository,
     )
 
     private val _uiState = MutableStateFlow(SettingsUiState())
 
     /** Observable state for [SettingsScreen]. */
     val uiState: StateFlow<SettingsUiState> = _uiState.asStateFlow()
+
+    private val gatewayController = SettingsGatewayController(
+        repository = gatewayEndpointRepository,
+        uiState = _uiState,
+        scope = viewModelScope,
+    )
 
     init {
         viewModelScope.launch {
@@ -83,7 +93,16 @@ class SettingsViewModel(
                 }
             }
         }
-        refreshPreviewCacheSize()
+        previewCacheManager?.let { manager ->
+            viewModelScope.launch {
+                val bytes = runCatching { manager.getCacheSizeBytes().coerceAtLeast(0L) }.getOrElse { exc ->
+                    if (exc is CancellationException) throw exc
+                    0L
+                }
+                _uiState.update { it.copy(previewCacheBytes = bytes) }
+            }
+        }
+        gatewayController.startObserving()
     }
 
     /** Persists the selected app [ThemeMode] (`ST1`, `ST2`, `Q6`). */
@@ -157,18 +176,12 @@ class SettingsViewModel(
         _uiState.update { it.copy(previewCacheStatus = null) }
     }
 
-    @Suppress("TooGenericExceptionCaught")
-    private fun refreshPreviewCacheSize() {
-        val manager = previewCacheManager ?: return
-        viewModelScope.launch {
-            val bytes = try {
-                manager.getCacheSizeBytes().coerceAtLeast(0L)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                0L
-            }
-            _uiState.update { it.copy(previewCacheBytes = bytes) }
-        }
-    }
+    /** Updates the draft Autopilot gateway URL input without persisting yet (`S18-05`). */
+    fun onGatewayUrlInputChanged(next: String) = gatewayController.onInputChanged(next)
+
+    /** Validates and persists the draft Autopilot gateway URL (`S18-05`, ADR 0003). */
+    fun onSaveGatewayUrl() = gatewayController.persist(_uiState.value.gatewayUrlInput)
+
+    /** Clears the persisted Autopilot gateway URL so the app returns to offline-only mode (`S18-05`). */
+    fun onClearGatewayUrl() = gatewayController.persist(null)
 }
