@@ -65,6 +65,7 @@ internal fun BoardPageBar(
     onPasteClipboard: () -> Unit = {},
     onDuplicatePage: () -> Unit = {},
     onClearPage: () -> Unit = {},
+    onAutopilotClick: () -> Unit = {},
     onPresentClick: () -> Unit = {},
     onShareClick: () -> Unit = {},
     onSettingsClick: () -> Unit = {},
@@ -94,6 +95,7 @@ internal fun BoardPageBar(
         onDismissBackgroundMenu = { showBackgroundMenu = false },
         onPageBackgroundSelected = onPageBackgroundSelected,
         onOpenPageList = { showPageListSheet = true },
+        onAutopilotClick = onAutopilotClick,
         onPresentClick = onPresentClick,
         onShareClick = onShareClick,
         onSettingsClick = onSettingsClick,
@@ -242,6 +244,7 @@ private data class PageBarActions(
     val onDismissBackgroundMenu: () -> Unit,
     val onPageBackgroundSelected: (PageBackground) -> Unit,
     val onOpenPageList: () -> Unit,
+    val onAutopilotClick: () -> Unit,
     val onPresentClick: () -> Unit,
     val onShareClick: () -> Unit,
     val onSettingsClick: () -> Unit,
@@ -329,6 +332,7 @@ private fun TopPageBarRow(
             PastePageBarButton(enabled = uiState.canPaste, onClick = actions.onPasteClipboard)
         }
         PageBarUtilityButtons(
+            onAutopilotClick = actions.onAutopilotClick,
             onPresentClick = actions.onPresentClick,
             onShareClick = actions.onShareClick,
             onSettingsClick = actions.onSettingsClick,
@@ -405,6 +409,7 @@ private fun BelowPageCompactRows(
             AllBoardsIconButton(onClick = actions.onAllBoardsClick)
             PageBarControls(uiState, actions, showBackgroundMenu, pageCounter = null)
             PageBarUtilityButtons(
+                onAutopilotClick = actions.onAutopilotClick,
                 onPresentClick = actions.onPresentClick,
                 onShareClick = actions.onShareClick,
                 onSettingsClick = actions.onSettingsClick,
@@ -430,6 +435,7 @@ private fun BelowPageSingleRow(uiState: BoardUiState, actions: PageBarActions, s
             PastePageBarButton(enabled = uiState.canPaste, onClick = actions.onPasteClipboard)
         }
         PageBarUtilityButtons(
+            onAutopilotClick = actions.onAutopilotClick,
             onPresentClick = actions.onPresentClick,
             onShareClick = actions.onShareClick,
             onSettingsClick = actions.onSettingsClick,
@@ -478,6 +484,7 @@ private fun EndColumnPageBar(
                 PastePageBarButton(enabled = uiState.canPaste, onClick = actions.onPasteClipboard)
             }
             PageBarUtilityButtons(
+                onAutopilotClick = actions.onAutopilotClick,
                 onPresentClick = actions.onPresentClick,
                 onShareClick = actions.onShareClick,
                 onSettingsClick = actions.onSettingsClick,

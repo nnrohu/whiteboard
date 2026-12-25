@@ -55,6 +55,7 @@ import com.chalkmate.core.domain.api.SessionSettingsRepository
 import com.chalkmate.core.domain.api.StartDestination
 import com.chalkmate.core.model.BoardId
 import com.chalkmate.core.model.PageId
+import com.chalkmate.feature.autopilot.api.AutopilotRoute
 import com.chalkmate.feature.board.api.BoardRoute
 import com.chalkmate.feature.board.api.BoardViewModel
 import com.chalkmate.feature.home.api.HomeRoute
@@ -97,6 +98,9 @@ sealed interface ChalkmateRoute : NavKey {
 
     @Serializable
     data class Share(val boardId: String, val initialPageId: String? = null) : ChalkmateRoute
+
+    @Serializable
+    data class Autopilot(val boardId: String, val pageId: String) : ChalkmateRoute
 }
 
 /**
@@ -230,6 +234,7 @@ internal fun ChalkmateNavHost(
                 onOpenShare = { boardId, initialPageId ->
                     backStack.add(ChalkmateRoute.Share(boardId, initialPageId))
                 },
+                onOpenAutopilot = { boardId, pageId -> backStack.add(ChalkmateRoute.Autopilot(boardId, pageId)) },
                 onBack = navigateBack,
             )
         },
@@ -272,6 +277,7 @@ private fun resolveChalkmateNavEntry(
     onOpenSettings: () -> Unit,
     onOpenPresent: (String, String?) -> Unit,
     onOpenShare: (String, String?) -> Unit,
+    onOpenAutopilot: (String, String) -> Unit,
     onBack: () -> Unit,
 ): NavEntry<ChalkmateRoute> = when (key) {
     is ChalkmateRoute.Home -> homeNavEntry(
@@ -292,6 +298,7 @@ private fun resolveChalkmateNavEntry(
         onAllBoardsClick = onAllBoardsClick,
         onOpenPresent = onOpenPresent,
         onOpenShare = onOpenShare,
+        onOpenAutopilot = onOpenAutopilot,
         onOpenSettings = onOpenSettings,
     )
 
@@ -307,6 +314,15 @@ private fun resolveChalkmateNavEntry(
     }
 
     is ChalkmateRoute.Share -> shareNavEntry(key = key, onBack = onBack)
+
+    is ChalkmateRoute.Autopilot -> NavEntry(key) {
+        AutopilotRoute(
+            boardId = BoardId(key.boardId),
+            pageId = PageId(key.pageId),
+            onBackClick = onBack,
+            onDraftApplied = onBack,
+        )
+    }
 }
 
 private val BACKUP_OPEN_DOCUMENT_MIME_TYPES: Array<String> =
@@ -354,6 +370,7 @@ private fun boardNavEntry(
     onAllBoardsClick: () -> Unit,
     onOpenPresent: (String, String?) -> Unit,
     onOpenShare: (String, String?) -> Unit,
+    onOpenAutopilot: (String, String) -> Unit,
     onOpenSettings: () -> Unit,
 ): NavEntry<ChalkmateRoute> = NavEntry(key) {
     val boardViewModel: BoardViewModel = hiltViewModel()
@@ -380,6 +397,11 @@ private fun boardNavEntry(
     BoardRoute(
         viewModel = boardViewModel,
         onAllBoardsClick = onAllBoardsClick,
+        onAutopilotClick = {
+            val state = boardViewModel.uiState.value
+            val targetPageId = state.activePageId?.value ?: return@BoardRoute
+            onOpenAutopilot(state.boardId?.value ?: key.boardId, targetPageId)
+        },
         onPresentClick = {
             val state = boardViewModel.uiState.value
             onOpenPresent(state.boardId?.value ?: key.boardId, state.activePageId?.value)
