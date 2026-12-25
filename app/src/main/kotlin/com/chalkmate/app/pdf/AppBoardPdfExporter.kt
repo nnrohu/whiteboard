@@ -11,12 +11,16 @@ import com.chalkmate.app.R
 import com.chalkmate.app.withExportImageProvider
 import com.chalkmate.core.designsystem.ChalkmateTheme
 import com.chalkmate.core.domain.api.BoardPdfExporter
+import com.chalkmate.core.domain.api.BoardPdfOptionsExporter
 import com.chalkmate.core.domain.api.DispatcherProvider
 import com.chalkmate.core.domain.api.ExportedPdf
 import com.chalkmate.core.domain.api.LocalImageAssetStore
+import com.chalkmate.core.domain.api.PdfExportOptions
+import com.chalkmate.core.domain.api.PdfExportScope
 import com.chalkmate.core.ink.api.InkPdfExporter
 import com.chalkmate.core.ink.api.InkPlaceholderColors
 import com.chalkmate.core.ink.api.InkSurfacePalette
+import com.chalkmate.core.ink.api.PdfPageLayoutOptions
 import com.chalkmate.core.model.Board
 import com.chalkmate.core.model.BoardId
 import com.chalkmate.core.model.PageId
@@ -38,19 +42,33 @@ internal class AppBoardPdfExporter(
     private val context: Context,
     private val dispatchers: DispatcherProvider,
     private val assetStore: LocalImageAssetStore? = null,
-) : BoardPdfExporter {
-    override suspend fun export(board: Board): ExportedPdf = withContext(dispatchers.io) {
+) : BoardPdfOptionsExporter,
+    BoardPdfExporter {
+    override suspend fun export(board: Board): ExportedPdf = export(
+        board = board,
+        options = PdfExportOptions(
+            scope = PdfExportScope.ALL_PAGES,
+            includeTitleHeader = false,
+            includePageNumbers = false,
+        ),
+    )
+
+    override suspend fun export(board: Board, options: PdfExportOptions): ExportedPdf = withContext(dispatchers.io) {
         val exportsDir = File(context.cacheDir, EXPORTS_DIR_NAME)
-        val fileName = safeExportFileName(board.id)
+        val fileName = safePdfExportFileName(board.id, options)
         val outputFile = File(exportsDir, fileName)
         pruneExports(exportsDir, keepFileName = fileName)
 
-        val result = withExportImageProvider(assetStore, board.pages) { imageProvider ->
+        val layoutOptions = toPdfPageLayoutOptions(options)
+        val pagesForAssets = layoutOptions.pageIds?.toSet()?.let { ids -> board.pages.filter { it.id in ids } }
+            ?: board.pages
+        val result = withExportImageProvider(assetStore, pagesForAssets) { imageProvider ->
             InkPdfExporter.exportBoardToPdf(
                 board = board,
                 outputFile = outputFile,
                 lightPalette = lightPaperInkPalette(),
                 imageProvider = imageProvider,
+                options = layoutOptions,
             )
         }
         val contentUri = resolveValidatedShareUri(context, outputFile)

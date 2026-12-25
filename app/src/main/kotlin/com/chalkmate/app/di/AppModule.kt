@@ -14,6 +14,7 @@ import com.chalkmate.core.domain.api.BoardBackupExporter
 import com.chalkmate.core.domain.api.BoardBackupImporter
 import com.chalkmate.core.domain.api.BoardImageExporter
 import com.chalkmate.core.domain.api.BoardPdfExporter
+import com.chalkmate.core.domain.api.BoardPdfOptionsExporter
 import com.chalkmate.core.domain.api.BoardReader
 import com.chalkmate.core.domain.api.BoardSummaryReader
 import com.chalkmate.core.domain.api.BoardThumbnailProvider
@@ -132,15 +133,23 @@ internal object AppModule {
 
     @Provides
     @Singleton
-    fun provideBoardPdfExporter(
+    fun provideAppBoardPdfExporter(
         @ApplicationContext context: Context,
         dispatcherProvider: DispatcherProvider,
         localImageAssetStore: LocalImageAssetStore,
-    ): BoardPdfExporter = AppBoardPdfExporter(
+    ): AppBoardPdfExporter = AppBoardPdfExporter(
         context = context,
         dispatchers = dispatcherProvider,
         assetStore = localImageAssetStore,
     )
+
+    @Provides
+    @Singleton
+    fun provideBoardPdfExporter(exporter: AppBoardPdfExporter): BoardPdfExporter = exporter
+
+    @Provides
+    @Singleton
+    fun provideBoardPdfOptionsExporter(exporter: AppBoardPdfExporter): BoardPdfOptionsExporter = exporter
 
     @Provides
     @Singleton
