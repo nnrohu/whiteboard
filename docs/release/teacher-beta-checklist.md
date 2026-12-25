@@ -1,28 +1,36 @@
-# Offline Teacher-Beta Release Checklist
+# Teacher-Beta Release Checklist
 
-Checklist for cutting, verifying, and sideloading an offline Chalkmate beta APK (`S9-07`, `RB1`, `S1`).
-This build contains **zero network permissions, zero accounts, zero analytics/crash SDKs, and zero
-Play Store uploads**.
+Checklist for cutting, verifying, and sideloading a Chalkmate beta APK/AAB (`S9-07`, `S12-08`, `RB1`, `RB2`, `S1`).
+Starting in `v0.4.0` (Sprint 12, [ADR 0015](../adr/0015-mlkit-digital-ink-and-network-allowlist.md) &
+[ADR 0016](../adr/0016-mlkit-workmanager-transitive-permissions.md)), the app stays local-first with
+**zero accounts, zero board uploads, and zero ad/crash SDKs**, while bundling ML Kit Digital Ink
+`19.0.0` solely for explicit, user-triggered on-device handwriting language-pack downloads (`~20 MB` each).
 
 ## 1. Automated release & least-privilege verification
 
 Run from the repository root before every beta cut:
 
 ```bash
-./gradlew :app:assembleRelease \
-  :app:checkReleaseNoInternetPermission \
+./gradlew :app:assembleRelease :app:bundleRelease \
+  :app:checkReleaseAllowedPermissions \
   :app:checkReleaseNoBenchmarkSeedProvider \
   :architecture-tests:test --no-daemon
 ```
 
-Verified on `S9-07` (2026-12-24, `app/build.gradle.kts` `versionName = "0.1.0"`, `versionCode = 1`):
+Verified on `S12-08` (2026-12-25, prior to `v0.4.0` version bump):
 
 - [x] `minifyReleaseWithR8` and `convertShrunkResourcesToBinaryRelease` succeeded with zero extra
       rules required in [`app/proguard-rules.pro`](../../app/proguard-rules.pro).
-- [x] Release artifact produced: `app/build/outputs/apk/release/app-release-unsigned.apk` (`7.8 MB`).
-- [x] `app/build/reports/manifest/release-no-internet.txt`: only
-      `com.advik.whiteboard.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` (`status: OK`).
-      `INTERNET`, `READ_EXTERNAL_STORAGE`, and `READ_MEDIA_IMAGES` are absent.
+- [x] Universal release APK: `app/build/outputs/apk/release/app-release.apk` (`37 MB`, up from `7.8 MB`
+      due to ML Kit `libdigitalink.so`: `arm64-v8a` `6.89 MB`, `armeabi-v7a` `4.47 MB`, `x86_64` `8.77 MB`,
+      `x86` `8.98 MB`). Verify `app-release.aab` per-ABI size in `sprint-12-review.md`.
+- [x] `zipalign -c -P 16 -v 4 app-release.apk`: `Verification successful`; `llvm-readelf -l` confirms
+      every `LOAD` segment across `arm64-v8a` and `x86_64` `.so` files is `0x4000` (16 KB) aligned.
+- [x] `app/build/reports/manifest/release-allowed-permissions.txt`: allows **only** the 6 approved
+      permissions under ADR 0015 & ADR 0016 (`INTERNET`, `ACCESS_NETWORK_STATE`, `WAKE_LOCK`,
+      `RECEIVE_BOOT_COMPLETED`, `FOREGROUND_SERVICE`, `com.advik.whiteboard.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`).
+      `READ_EXTERNAL_STORAGE`, `READ_MEDIA_IMAGES`, `CAMERA`, `RECORD_AUDIO`, and location remain absent
+      (`disallowed: none`, `status: OK`).
 - [x] `app/build/reports/manifest/release-no-benchmark-seed.txt`: `offenders: none` (`status: OK`).
 - [x] [`app/src/main/res/xml/file_paths.xml`](../../app/src/main/res/xml/file_paths.xml) restricts
       `FileProvider` strictly to `<cache-path name="exports" path="exports/" />`.
@@ -51,9 +59,19 @@ Verified on `S9-07` (2026-12-24, `app/build.gradle.kts` `versionName = "0.1.0"`,
       - Cold start opens a blank board on first install (or Home / last board on relaunch).
       - Zero permission prompts appear on launch, drawing, template creation, or board duplication.
 
-## 4. Privacy & DPDP verification (zero accounts)
+## 4. Privacy, Play Data safety & DPDP verification (zero accounts)
 
-- [ ] No sign-in screen, student roster, telemetry opt-in, or outbound HTTP call exists.
+- [ ] No sign-in screen, student roster, or board/stroke upload exists. Handwriting recognition runs
+      strictly on-device after explicit user download of the `~20 MB` English (`en`) or Hindi (`hi`) pack.
+- [ ] **Play Data safety disclosure draft (ML Kit Digital Ink `19.0.0`, `v0.4.0`):**
+      - Disclose **App info and performance → Diagnostics / Device or other IDs (SDK metrics)** as
+        collected by Google ML Kit Digital Ink SDK (device model, OS version, app version, error codes,
+        and model-download events) to support model delivery and performance monitoring.
+      - Handwriting strokes, board pages, titles, tags, text, and inserted images are **never** uploaded.
+      - Network permissions (`INTERNET`, `ACCESS_NETWORK_STATE`) and transitive WorkManager permissions
+        (`WAKE_LOCK`, `RECEIVE_BOOT_COMPLETED`, `FOREGROUND_SERVICE`) are documented in
+        [ADR 0015](../adr/0015-mlkit-digital-ink-and-network-allowlist.md) and
+        [ADR 0016](../adr/0016-mlkit-workmanager-transitive-permissions.md).
 - [ ] Image insertion uses Android Photo Picker (`PickVisualMedia`, `ImageOnly`) with zero storage
       permissions; `LocalImageNormalizer` re-encodes to PNG and strips EXIF/GPS metadata.
 - [ ] Deleting a board removes its op log, per-board `dry_pages/<hash>/` cache, and any image assets
@@ -91,6 +109,5 @@ Run on at least one physical device after installing the signed beta APK:
 These checks require human testers or dedicated hardware and must **not** be marked done from
 emulators or automated proxies:
 
-- [ ] Sprint 8 manual TalkBack walkthrough: [`docs/tasks/sprint-8/S8-12-results.md`](../tasks/sprint-8/S8-12-results.md) (`PENDING MANUAL`)
-- [ ] Sprint 9 manual TalkBack walkthrough: [`docs/tasks/sprint-9/S9-10-results.md`](../tasks/sprint-9/S9-10-results.md) (`PENDING MANUAL`)
+- [ ] Sprint 8–12 manual TalkBack & handwriting checklists (`S8-12`–`S12-09`) (`PENDING MANUAL`)
 - [ ] Active-stylus tablet check (`D1`), optional projector check (`C2`), and reference device selection: GitHub issue `#63`

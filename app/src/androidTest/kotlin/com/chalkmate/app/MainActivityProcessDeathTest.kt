@@ -1,8 +1,6 @@
 package com.chalkmate.app
 
-import android.Manifest
 import android.content.Context
-import android.content.pm.PackageManager
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -25,13 +23,13 @@ import org.junit.runner.RunWith
 import org.junit.runners.model.Statement
 import java.io.File
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
 import com.chalkmate.feature.board.R as BoardR
 import com.chalkmate.feature.home.R as HomeR
 
 /**
- * Verifies Navigation 3 restoration across activity recreation on both the Board and Home screens,
- * and checks the app requests no `INTERNET` permission (`S3-12`, `N4`, `SV1`).
+ * Verifies Navigation 3 restoration across activity recreation on both the Board and Home screens
+ * (`S3-12`, `N4`). Permission allow-list enforcement under ADR 0015 / ADR 0016 lives in
+ * [AppManifestSecurityTest].
  *
  * `scenario.recreate()` is a configuration-change recreate in the same process. Real process death
  * (background kill, then restore from saved state) is covered by `ProcessDeathE2eTest` in `:e2e`.
@@ -52,19 +50,6 @@ class MainActivityProcessDeathTest {
 
     @get:Rule
     val composeTestRule = createEmptyComposeRule()
-
-    @Test
-    fun appDoesNotRequestInternetPermission() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-
-        @Suppress("DEPRECATION")
-        val info = context.packageManager.getPackageInfo(
-            context.packageName,
-            PackageManager.GET_PERMISSIONS,
-        )
-        val permissions = info.requestedPermissions?.toSet().orEmpty()
-        assertFalse(Manifest.permission.INTERNET in permissions, "Chalkmate must remain offline-only (SV1)")
-    }
 
     @Test
     fun recreationAndColdRestartRestoreBoardAndHomeScreens() {

@@ -21,7 +21,7 @@ import javax.inject.Singleton
  */
 @Singleton
 internal class MlKitHandwritingModelManager @Inject constructor() : HandwritingModelManager {
-    private val remoteModelManager: RemoteModelManager = RemoteModelManager.getInstance()
+    private val remoteModelManager: RemoteModelManager by lazy { RemoteModelManager.getInstance() }
     private val modelStates = MutableStateFlow(
         HandwritingLanguage.entries.associateWith<HandwritingLanguage, HandwritingModelState> {
             HandwritingModelState.NotDownloaded
