@@ -39,7 +39,7 @@ class NonStrokeElementRendererMathTest {
     }
 
     @Test
-    fun `filterNonStrokeElements selects only shape, text, and image in order`() {
+    fun `filterNonStrokeElements selects shape, equation, text, and image in order`() {
         val stroke = Element.Stroke(
             ElementId("e_s"),
             Bounds(0.0, 0.0, 10.0, 10.0),
@@ -67,7 +67,7 @@ class NonStrokeElementRendererMathTest {
         )
 
         val filtered = filterNonStrokeElements(listOf(stroke, shape, eq, text, image))
-        assertEquals(listOf(shape.id, text.id, image.id), filtered.map(Element::id))
+        assertEquals(listOf(shape.id, eq.id, text.id, image.id), filtered.map(Element::id))
     }
 
     @Test
