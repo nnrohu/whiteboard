@@ -26,6 +26,7 @@ import com.chalkmate.core.domain.api.InMemoryElementClipboard
 import com.chalkmate.core.domain.api.LocalImageAssetStore
 import com.chalkmate.core.domain.api.OpLogWriter
 import com.chalkmate.core.domain.api.PdfPageImporter
+import com.chalkmate.core.domain.api.PdfPageStreamImporter
 import com.chalkmate.core.domain.api.ResolveStartDestinationUseCase
 import com.chalkmate.core.domain.api.SessionSettingsRepository
 import com.chalkmate.core.model.BoardId
@@ -181,13 +182,21 @@ internal object AppModule {
 
     @Provides
     @Singleton
-    fun providePdfPageImporter(
+    fun provideAppPdfPageImporter(
         @ApplicationContext context: Context,
         dispatcherProvider: DispatcherProvider,
-    ): PdfPageImporter = AppPdfPageImporter(
+    ): AppPdfPageImporter = AppPdfPageImporter(
         context = context,
         dispatchers = dispatcherProvider,
     )
+
+    @Provides
+    @Singleton
+    fun providePdfPageImporter(importer: AppPdfPageImporter): PdfPageImporter = importer
+
+    @Provides
+    @Singleton
+    fun providePdfPageStreamImporter(importer: AppPdfPageImporter): PdfPageStreamImporter = importer
 
     @Provides
     @Singleton

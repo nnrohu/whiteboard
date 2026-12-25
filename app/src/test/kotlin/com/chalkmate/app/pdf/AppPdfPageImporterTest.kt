@@ -11,15 +11,18 @@ import kotlin.test.assertTrue
 
 class AppPdfPageImporterTest {
     @Test
-    fun `isAllowedPdfImportUri allows only content URIs with non-blank authority`() {
-        assertTrue(isAllowedPdfImportUri("content", "com.android.providers.downloads.documents"))
-        assertFalse(isAllowedPdfImportUri("content", null))
-        assertFalse(isAllowedPdfImportUri("content", ""))
-        assertFalse(isAllowedPdfImportUri("content", "   "))
-        assertFalse(isAllowedPdfImportUri("file", "localhost"))
-        assertFalse(isAllowedPdfImportUri("http", "example.com"))
-        assertFalse(isAllowedPdfImportUri("https", "example.com"))
-        assertFalse(isAllowedPdfImportUri(null, "com.example.provider"))
+    fun `isAllowedExternalPdfUri allows only external content URIs and rejects self authority`() {
+        val self = "com.advik.whiteboard.fileprovider"
+        assertTrue(isAllowedExternalPdfUri("content", "com.android.providers.downloads.documents", self))
+        assertFalse(isAllowedExternalPdfUri("content", self, self))
+        assertFalse(isAllowedExternalPdfUri("content", self.uppercase(), self))
+        assertFalse(isAllowedExternalPdfUri("content", null, self))
+        assertFalse(isAllowedExternalPdfUri("content", "", self))
+        assertFalse(isAllowedExternalPdfUri("content", "   ", self))
+        assertFalse(isAllowedExternalPdfUri("file", "localhost", self))
+        assertFalse(isAllowedExternalPdfUri("http", "example.com", self))
+        assertFalse(isAllowedExternalPdfUri("https", "example.com", self))
+        assertFalse(isAllowedExternalPdfUri(null, "com.example.provider", self))
     }
 
     @Test

@@ -28,6 +28,7 @@ import com.chalkmate.core.domain.api.PageOpReader
 import com.chalkmate.core.domain.api.PageRevisionReader
 import com.chalkmate.core.domain.api.PasteElementsUseCase
 import com.chalkmate.core.domain.api.PdfPageImporter
+import com.chalkmate.core.domain.api.PdfPageStreamImporter
 import com.chalkmate.core.domain.api.RecognizeStrokesToTextUseCase
 import com.chalkmate.core.domain.api.RedoUseCase
 import com.chalkmate.core.domain.api.ReorderElementsUseCase
@@ -118,6 +119,9 @@ internal abstract class BoardHiltModule {
     abstract fun bindOptionalPdfPageImporter(): PdfPageImporter
 
     @BindsOptionalOf
+    abstract fun bindOptionalPdfPageStreamImporter(): PdfPageStreamImporter
+
+    @BindsOptionalOf
     abstract fun bindOptionalElementClipboard(): ElementClipboard
 
     @BindsOptionalOf
@@ -141,6 +145,7 @@ internal abstract class BoardHiltModule {
             optionalPageOpReader: Optional<PageOpReader>,
             optionalLocalImageAssetStore: Optional<LocalImageAssetStore>,
             optionalPdfPageImporter: Optional<PdfPageImporter>,
+            optionalPdfPageStreamImporter: Optional<PdfPageStreamImporter>,
             optionalElementClipboard: Optional<ElementClipboard>,
             optionalHandwritingModelManager: Optional<HandwritingModelManager>,
             optionalStrokeRecognizer: Optional<StrokeRecognizer>,
@@ -150,8 +155,8 @@ internal abstract class BoardHiltModule {
             val pageOpReader = optionalPageOpReader.orElse(NoOpPageOpReader)
             val extras = buildOptionalBoardExtras(
                 boardReader, opLogWriter, teacherIdProvider, ids, sessionSettingsRepository,
-                optionalLocalImageAssetStore, optionalPdfPageImporter, optionalElementClipboard,
-                optionalHandwritingModelManager, optionalStrokeRecognizer,
+                optionalLocalImageAssetStore, optionalPdfPageImporter, optionalPdfPageStreamImporter,
+                optionalElementClipboard, optionalHandwritingModelManager, optionalStrokeRecognizer,
             )
             return BoardViewModelDependencies(
                 openOrCreateBoard = OpenOrCreateBoardUseCase(boardReader, opLogWriter, ids),
@@ -238,6 +243,7 @@ private fun buildOptionalBoardExtras(
     settingsRepository: SessionSettingsRepository,
     optionalAssetStore: Optional<LocalImageAssetStore>,
     optionalImporter: Optional<PdfPageImporter>,
+    optionalStreamImporter: Optional<PdfPageStreamImporter>,
     optionalClipboard: Optional<ElementClipboard>,
     optionalModelManager: Optional<HandwritingModelManager>,
     optionalRecognizer: Optional<StrokeRecognizer>,
@@ -245,8 +251,19 @@ private fun buildOptionalBoardExtras(
     val insertImage = optionalAssetStore.map { store ->
         InsertImageUseCase(boardReader, opLogWriter, store, teacherIdProvider, ids)
     }.orElse(null)
-    val importPdfPages = if (optionalAssetStore.isPresent && optionalImporter.isPresent) {
-        ImportPdfPagesUseCase(
+    val importPdfPages = when {
+        !optionalAssetStore.isPresent -> null
+
+        optionalStreamImporter.isPresent -> ImportPdfPagesUseCase(
+            boardReader,
+            opLogWriter,
+            optionalAssetStore.get(),
+            optionalStreamImporter.get(),
+            teacherIdProvider,
+            ids,
+        )
+
+        optionalImporter.isPresent -> ImportPdfPagesUseCase(
             boardReader,
             opLogWriter,
             optionalAssetStore.get(),
@@ -254,8 +271,8 @@ private fun buildOptionalBoardExtras(
             teacherIdProvider,
             ids,
         )
-    } else {
-        null
+
+        else -> null
     }
     val elementClipboard = optionalClipboard.orElse(null)
     val pasteElements = elementClipboard?.let { clipboard ->
