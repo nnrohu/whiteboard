@@ -1,0 +1,25 @@
+<resources>
+    <string name="autopilot_title">Autopilot</string>
+    <string name="autopilot_action_back">Back to board</string>
+    <string name="autopilot_unconfigured_title">AI gateway not configured</string>
+    <string name="autopilot_unconfigured_body">Offline boards work normally without Autopilot. Connect a Chalkmate gateway endpoint in a configured build to draft lessons with AI.</string>
+    <string name="autopilot_prompt_section">Describe the lesson to draft</string>
+    <string name="autopilot_prompt_placeholder">e.g. Explain linear equations with a worked example</string>
+    <string name="autopilot_prompt_counter">%1$d / %2$d</string>
+    <string name="autopilot_privacy_note">Only text summaries and page structure are sent. Photos and raw image bytes never leave your device. Nothing changes on the board until you tap Accept &amp; apply.</string>
+    <string name="autopilot_action_generate">Draft lesson</string>
+    <string name="autopilot_action_cancel">Cancel</string>
+    <string name="autopilot_streaming_default">Drafting lesson plan…</string>
+    <string name="autopilot_preview_section">Proposed changes (%1$d)</string>
+    <string name="autopilot_preview_note">Review every proposed change below before applying it to your board.</string>
+    <string name="autopilot_action_discard">Discard</string>
+    <string name="autopilot_action_accept">Accept &amp; apply</string>
+    <string name="autopilot_applying">Applying changes…</string>
+    <string name="autopilot_applied">Changes applied to the board.</string>
+    <string name="autopilot_kind_create_page">New page</string>
+    <string name="autopilot_kind_set_background">Page background</string>
+    <string name="autopilot_kind_set_title">Page title</string>
+    <string name="autopilot_kind_add_text">Text block</string>
+    <string name="autopilot_kind_add_shape">Shape</string>
+    <string name="autopilot_kind_add_equation">Equation</string>
+</resources>

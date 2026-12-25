@@ -1,0 +1,203 @@
+package com.chalkmate.feature.autopilot.api
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.chalkmate.core.domain.api.AcceptAiDraftUseCase
+import com.chalkmate.core.domain.api.AiDraft
+import com.chalkmate.core.domain.api.AiErrorKind
+import com.chalkmate.core.domain.api.AiStreamEvent
+import com.chalkmate.core.domain.api.AiToolCall
+import com.chalkmate.core.domain.api.DispatcherProvider
+import com.chalkmate.core.domain.api.GenerateLessonPlanUseCase
+import com.chalkmate.core.domain.api.MAX_AI_PROMPT_LENGTH
+import com.chalkmate.core.model.BoardId
+import com.chalkmate.core.model.PageId
+import com.chalkmate.core.model.RunId
+import com.chalkmate.feature.autopilot.internal.AutopilotViewModelDependencies
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import javax.inject.Inject
+
+/**
+ * Coordinates the Autopilot Draft -> Preview -> Accept/Discard lifecycle (ADR 0003, ADR 0017).
+ * Never mutates the board while streaming or previewing; only [onAcceptAndApply] commits ops.
+ */
+@HiltViewModel
+class AutopilotViewModel internal constructor(
+    private val generateLessonPlan: GenerateLessonPlanUseCase,
+    private val acceptAiDraft: AcceptAiDraftUseCase,
+    private val dispatchers: DispatcherProvider,
+) : ViewModel() {
+    @Inject
+    internal constructor(dependencies: AutopilotViewModelDependencies) : this(
+        generateLessonPlan = dependencies.generateLessonPlan,
+        acceptAiDraft = dependencies.acceptAiDraft,
+        dispatchers = dependencies.dispatchers,
+    )
+
+    private val _uiState = MutableStateFlow(AutopilotUiState(isConfigured = generateLessonPlan.isConfigured()))
+    val uiState: StateFlow<AutopilotUiState> = _uiState.asStateFlow()
+
+    private var boardId: BoardId? = null
+    private var activePageId: PageId? = null
+    private var streamJob: Job? = null
+
+    fun bindBoard(boardId: BoardId, activePageId: PageId) {
+        this.boardId = boardId
+        this.activePageId = activePageId
+    }
+
+    fun onPromptChanged(next: String) {
+        val bounded = next.take(MAX_AI_PROMPT_LENGTH)
+        _uiState.update { state ->
+            state.copy(
+                prompt = bounded,
+                errorKind = if (state.phase == AutopilotPhase.ERROR) null else state.errorKind,
+                errorMessage = if (state.phase == AutopilotPhase.ERROR) null else state.errorMessage,
+                phase = if (state.phase == AutopilotPhase.ERROR) AutopilotPhase.IDLE else state.phase,
+            )
+        }
+    }
+
+    fun onGenerate() {
+        val targetBoardId = boardId
+        val targetPageId = activePageId
+        val prompt = _uiState.value.prompt.trim()
+        val hasTargets = targetBoardId != null && targetPageId != null
+        if (hasTargets && _uiState.value.isConfigured && prompt.isNotEmpty()) {
+            streamJob?.cancel()
+            _uiState.update {
+                it.copy(
+                    phase = AutopilotPhase.STREAMING,
+                    statusMessage = null,
+                    errorKind = null,
+                    errorMessage = null,
+                    draft = null,
+                    previewItems = emptyList(),
+                )
+            }
+            streamJob = viewModelScope.launch {
+                collectStream(targetBoardId, targetPageId, prompt)
+            }
+        }
+    }
+
+    fun onCancel() {
+        streamJob?.cancel()
+        streamJob = null
+        _uiState.update {
+            it.copy(
+                phase = AutopilotPhase.IDLE,
+                statusMessage = null,
+                draft = null,
+                previewItems = emptyList(),
+            )
+        }
+    }
+
+    fun onDiscard() {
+        streamJob?.cancel()
+        streamJob = null
+        _uiState.update {
+            it.copy(
+                phase = AutopilotPhase.IDLE,
+                statusMessage = null,
+                errorKind = null,
+                errorMessage = null,
+                draft = null,
+                previewItems = emptyList(),
+            )
+        }
+    }
+
+    fun onAcceptAndApply() {
+        val draft = _uiState.value.draft ?: return
+        if (_uiState.value.phase != AutopilotPhase.PREVIEW) return
+        _uiState.update { it.copy(phase = AutopilotPhase.APPLYING, errorKind = null, errorMessage = null) }
+        viewModelScope.launch {
+            try {
+                withContext(dispatchers.io) { acceptAiDraft(draft) }
+                _uiState.update {
+                    it.copy(
+                        phase = AutopilotPhase.APPLIED,
+                        statusMessage = null,
+                    )
+                }
+            } catch (exc: CancellationException) {
+                throw exc
+            } catch (exc: IllegalArgumentException) {
+                _uiState.update {
+                    it.copy(
+                        phase = AutopilotPhase.ERROR,
+                        errorKind = AiErrorKind.INVALID_RESPONSE,
+                        errorMessage = exc.message ?: "Unable to apply proposed changes.",
+                    )
+                }
+            } catch (exc: IllegalStateException) {
+                _uiState.update {
+                    it.copy(
+                        phase = AutopilotPhase.ERROR,
+                        errorKind = AiErrorKind.SERVER_ERROR,
+                        errorMessage = exc.message ?: "Unable to apply proposed changes.",
+                    )
+                }
+            }
+        }
+    }
+
+    private suspend fun collectStream(targetBoardId: BoardId, targetPageId: PageId, prompt: String) {
+        var activeRunId: RunId? = null
+        val toolCalls = mutableListOf<AiToolCall>()
+        generateLessonPlan(targetBoardId, targetPageId, prompt).collect { event ->
+            when (event) {
+                is AiStreamEvent.RunStarted -> activeRunId = event.runId
+
+                is AiStreamEvent.Status -> _uiState.update { it.copy(statusMessage = event.message) }
+
+                is AiStreamEvent.ToolCall -> {
+                    toolCalls.add(event.call)
+                    _uiState.update { state ->
+                        state.copy(previewItems = toolCalls.map(AiToolCall::toDraftItem))
+                    }
+                }
+
+                is AiStreamEvent.Completed -> {
+                    val runId = activeRunId ?: event.runId
+                    val draft = AiDraft(
+                        runId = runId,
+                        boardId = targetBoardId,
+                        prompt = prompt,
+                        toolCalls = toolCalls.toList(),
+                        summary = event.summary,
+                    )
+                    _uiState.update {
+                        it.copy(
+                            phase = AutopilotPhase.PREVIEW,
+                            statusMessage = event.summary,
+                            draft = draft,
+                            previewItems = toolCalls.map(AiToolCall::toDraftItem),
+                        )
+                    }
+                }
+
+                is AiStreamEvent.Error -> _uiState.update {
+                    it.copy(
+                        phase = AutopilotPhase.ERROR,
+                        statusMessage = null,
+                        errorKind = event.kind,
+                        errorMessage = event.message,
+                        draft = null,
+                        previewItems = emptyList(),
+                    )
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,179 @@
+package com.chalkmate.feature.autopilot.api
+
+import com.chalkmate.core.domain.api.AcceptAiDraftUseCase
+import com.chalkmate.core.domain.api.AiErrorKind
+import com.chalkmate.core.domain.api.AiStreamEvent
+import com.chalkmate.core.domain.api.AiToolCall
+import com.chalkmate.core.domain.api.GenerateLessonPlanUseCase
+import com.chalkmate.core.model.Author
+import com.chalkmate.core.model.BoardId
+import com.chalkmate.core.model.Bounds
+import com.chalkmate.core.model.CanvasOp
+import com.chalkmate.core.model.ColorToken
+import com.chalkmate.core.model.PageBackground
+import com.chalkmate.core.model.PageId
+import com.chalkmate.core.model.PageSpec
+import com.chalkmate.core.model.RunId
+import com.chalkmate.core.model.TextFont
+import com.chalkmate.core.model.TextStyle
+import com.chalkmate.core.testing.api.FakeAiProvider
+import com.chalkmate.core.testing.api.FakeBoardRepository
+import com.chalkmate.core.testing.api.FakeClock
+import com.chalkmate.core.testing.api.FakeDispatcherProvider
+import com.chalkmate.core.testing.api.FakeIdGenerator
+import com.chalkmate.core.testing.api.FakeTeacherIdProvider
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class AutopilotViewModelTest {
+    private val testDispatcher = StandardTestDispatcher()
+    private val dispatchers = FakeDispatcherProvider(testDispatcher)
+    private val clock = FakeClock()
+    private val ids = FakeIdGenerator()
+    private val teacherIds = FakeTeacherIdProvider(ids.nextUserId())
+    private lateinit var boardRepo: FakeBoardRepository
+    private lateinit var aiProvider: FakeAiProvider
+    private var boardId: BoardId = BoardId("b_autopilot01")
+    private var pageId: PageId = PageId("p_autopilot01")
+
+    @BeforeEach
+    fun setUp() {
+        Dispatchers.setMain(testDispatcher)
+        boardRepo = FakeBoardRepository()
+        aiProvider = FakeAiProvider(isConfigured = true)
+        boardId = ids.nextBoardId()
+        pageId = ids.nextPageId()
+    }
+
+    @AfterEach
+    fun tearDown() {
+        Dispatchers.resetMain()
+    }
+
+    @Test
+    fun `unconfigured provider disables generation cleanly`() = runTest(testDispatcher) {
+        seedBoard()
+        aiProvider.isConfigured = false
+        val vm = createViewModel()
+        assertFalse(vm.uiState.value.isConfigured)
+        vm.onPromptChanged("Explain fractions")
+        assertFalse(vm.uiState.value.canGenerate)
+        vm.onGenerate()
+        advanceUntilIdle()
+        assertEquals(0, aiProvider.requests.size)
+        assertEquals(AutopilotPhase.IDLE, vm.uiState.value.phase)
+    }
+
+    @Test
+    fun `streaming draft never writes to board until Accept and apply`() = runTest(testDispatcher) {
+        seedBoard()
+        val runId = RunId("run_demo01")
+        aiProvider.setEvents(
+            listOf(
+                AiStreamEvent.RunStarted(runId),
+                AiStreamEvent.Status("Drafting..."),
+                AiStreamEvent.ToolCall(
+                    AiToolCall.AddText(
+                        toolCallId = "tc_1",
+                        pageId = pageId,
+                        bounds = Bounds(80.0, 80.0, 600.0, 100.0),
+                        text = "Slope-intercept form",
+                        style = TextStyle(TextFont.PRINT, ColorToken("ink.default"), 36.0),
+                    ),
+                ),
+                AiStreamEvent.Completed(runId, "Ready to review"),
+            ),
+        )
+        val writesBefore = boardRepo.writeCount
+        val vm = createViewModel()
+        vm.bindBoard(boardId, pageId)
+        vm.onPromptChanged("Teach slope")
+        vm.onGenerate()
+        advanceUntilIdle()
+
+        assertEquals(AutopilotPhase.PREVIEW, vm.uiState.value.phase)
+        assertEquals(1, vm.uiState.value.previewItems.size)
+        assertEquals(writesBefore, boardRepo.writeCount)
+
+        vm.onAcceptAndApply()
+        advanceUntilIdle()
+
+        assertEquals(AutopilotPhase.APPLIED, vm.uiState.value.phase)
+        assertEquals(writesBefore + 1, boardRepo.writeCount)
+        val ops = boardRepo.getOps(boardId)
+        assertTrue(ops.any { it.author == Author.Ai(runId) })
+    }
+
+    @Test
+    fun `discard clears preview with zero board writes`() = runTest(testDispatcher) {
+        seedBoard()
+        val runId = RunId("run_disc01")
+        aiProvider.setEvents(
+            listOf(
+                AiStreamEvent.RunStarted(runId),
+                AiStreamEvent.ToolCall(AiToolCall.SetPageTitle("tc_t1", pageId, "Draft Title")),
+                AiStreamEvent.Completed(runId, "Summary"),
+            ),
+        )
+        val writesBefore = boardRepo.writeCount
+        val vm = createViewModel()
+        vm.bindBoard(boardId, pageId)
+        vm.onPromptChanged("Title")
+        vm.onGenerate()
+        advanceUntilIdle()
+        assertEquals(AutopilotPhase.PREVIEW, vm.uiState.value.phase)
+
+        vm.onDiscard()
+        assertEquals(AutopilotPhase.IDLE, vm.uiState.value.phase)
+        assertNull(vm.uiState.value.draft)
+        assertTrue(vm.uiState.value.previewItems.isEmpty())
+        assertEquals(writesBefore, boardRepo.writeCount)
+    }
+
+    @Test
+    fun `provider error transitions to ERROR phase with message`() = runTest(testDispatcher) {
+        seedBoard()
+        aiProvider.setEvents(listOf(AiStreamEvent.Error(AiErrorKind.QUOTA_EXCEEDED, "Daily budget reached.")))
+        val vm = createViewModel()
+        vm.bindBoard(boardId, pageId)
+        vm.onPromptChanged("Fractions")
+        vm.onGenerate()
+        advanceUntilIdle()
+
+        assertEquals(AutopilotPhase.ERROR, vm.uiState.value.phase)
+        assertEquals(AiErrorKind.QUOTA_EXCEEDED, vm.uiState.value.errorKind)
+        assertEquals("Daily budget reached.", vm.uiState.value.errorMessage)
+    }
+
+    private suspend fun seedBoard() {
+        boardRepo.append(
+            CanvasOp.CreatePage(
+                opId = ids.nextOpId(),
+                boardId = boardId,
+                pageId = pageId,
+                author = Author.Teacher(teacherIds.getOrCreateTeacherId()),
+                page = PageSpec(index = 0, background = PageBackground.PLAIN),
+                createdAt = clock.now(),
+            ),
+        )
+    }
+
+    private fun createViewModel(): AutopilotViewModel = AutopilotViewModel(
+        generateLessonPlan = GenerateLessonPlanUseCase(boardRepo, aiProvider),
+        acceptAiDraft = AcceptAiDraftUseCase(boardRepo, boardRepo, ids, clock),
+        dispatchers = dispatchers,
+    )
+}
