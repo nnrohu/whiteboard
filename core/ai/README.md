@@ -8,11 +8,9 @@ Agent client: sends a board snapshot to our backend, receives tool calls, valida
 ## Public API
 Types other modules may use live in `com.chalkmate.core.ai.api`. Everything else is `internal`.
 
-Week 0: empty scaffold. A10 fills in this table when the owner's PR that adds a type merges.
-
 | Type | What it does |
 | --- | --- |
-| | |
+| `GatewayAiProvider` (internal Hilt binding for `AiProvider`) | Serializes sanitized `AiBoardSnapshot`s (zero raw image bytes), streams SSE via `GatewayClient`, validates every `tool_call` strictly against `contracts/agent-tools.schema.json` `1.0`, and fails closed on contract errors (`S17-05`, ADR 0003, ADR 0017) |
 
 ## Allowed dependencies
 `core:domain`, `core:network`. See [docs/architecture.md](../../docs/architecture.md#modules); anything else fails the build.
