@@ -132,7 +132,10 @@ internal fun drawCachedDryPage(
         true
     }
 
-    DryPageRenderPlan.ReuseCached -> cache.blitActiveTo(nativeCanvas, dstWidthPx, dstHeightPx)
+    DryPageRenderPlan.ReuseCached -> {
+        cache.persistActiveIfNeeded(key.pageId, targetImageKey, strokesLoaded, visibleStrokes.size)
+        cache.blitActiveTo(nativeCanvas, dstWidthPx, dstHeightPx)
+    }
 
     DryPageRenderPlan.AdoptSavedImage -> {
         if (targetImageKey != null) cache.adoptSavedImage(key, targetImageKey, visibleStrokes)
@@ -200,6 +203,16 @@ internal fun buildPageToCanvasAndroidMatrix(canvasSize: IntSize): AndroidMatrix 
         )
     }
 }
+
+internal fun shouldPersistActiveDryPage(
+    activeImageKey: DryPageImageKey?,
+    targetImageKey: DryPageImageKey?,
+    strokesLoaded: Boolean,
+    strokeCount: Int,
+): Boolean = strokesLoaded &&
+    strokeCount > 0 &&
+    targetImageKey != null &&
+    activeImageKey != targetImageKey
 
 internal fun blitBitmapToCanvas(bitmap: Bitmap, nativeCanvas: AndroidCanvas, dstWidthPx: Int, dstHeightPx: Int) {
     val shouldScale = dstWidthPx > 0 &&
