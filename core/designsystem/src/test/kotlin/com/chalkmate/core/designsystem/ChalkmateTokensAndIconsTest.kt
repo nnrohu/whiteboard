@@ -125,6 +125,10 @@ class ChalkmateTokensAndIconsTest {
         ChalkmateIcons.HandwritingToText,
         ChalkmateIcons.ModelDownload,
         ChalkmateIcons.Equation,
+        ChalkmateIcons.Insert,
+        ChalkmateIcons.RotateLeft,
+        ChalkmateIcons.RotateRight,
+        ChalkmateIcons.RotateReset,
     )
 
     @Test
