@@ -18,10 +18,13 @@ import com.chalkmate.core.model.PageSpec
 import com.chalkmate.core.model.RunId
 import com.chalkmate.core.model.ShapeKind
 import com.chalkmate.core.model.ShapeStyle
+import com.chalkmate.core.model.SystemReason
 import com.chalkmate.core.model.TextFont
 import com.chalkmate.core.model.TextStyle
 import com.chalkmate.core.model.Ulid
+import com.chalkmate.core.model.UndoRedoHistory
 import com.chalkmate.core.model.UserId
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flowOf
@@ -157,13 +160,18 @@ class AutopilotUseCasesTest {
         val ops = useCase(draft)
         assertEquals(6, ops.size)
         assertEquals(ops, writer.appended)
-        assertTrue(ops.all { it.author == Author.Ai(runId) && it.revertsOpId == null && it.groupId == null })
-        assertTrue(ops[0] is CanvasOp.SetPageBackground)
-        assertTrue(ops[1] is CanvasOp.SetPageTitle)
+        assertTrue(ops.all { it.author == Author.Ai(runId) && it.revertsOpId == null })
+        assertTrue(ops[0] is CanvasOp.SetPageBackground && ops[0].groupId == null)
+        assertTrue(ops[1] is CanvasOp.SetPageTitle && ops[1].groupId == null)
+        val sharedGroupId = ops[2].groupId
+        assertTrue(sharedGroupId != null)
+        assertEquals(listOf(sharedGroupId, sharedGroupId, sharedGroupId), ops.subList(2, 5).map { it.groupId })
+        assertTrue(ops.subList(2, 5).all { it.schemaVersion == CanvasOp.SCHEMA_VERSION_1_1 })
         assertTrue((ops[2] as CanvasOp.AddElement).element is Element.Text)
         assertTrue((ops[3] as CanvasOp.AddElement).element is Element.Shape)
         assertTrue((ops[4] as CanvasOp.AddElement).element is Element.Equation)
         val createdPage = ops[5] as CanvasOp.CreatePage
+        assertNull(createdPage.groupId)
         assertEquals(PageSpec(index = 1, background = PageBackground.GRID, title = "Practice"), createdPage.page)
     }
 
@@ -213,6 +221,71 @@ class AutopilotUseCasesTest {
         }
         val cleared = AiToolCall.SetPageTitle("tc_clr", pageId, null)
         assertNull(cleared.title)
+    }
+
+    @Test
+    fun `UndoUseCase and RedoUseCase revert accepted AI element group as teacher`() = runTest {
+        val log = mutableListOf<CanvasOp>()
+        val idGen = SequentialIdGenerator()
+        val teacherId = UserId("u_teacher01")
+        val teacher = Author.Teacher(teacherId)
+        log.add(
+            CanvasOp.CreatePage(
+                idGen.nextOpId(),
+                boardId,
+                pageId,
+                Author.System(SystemReason.TEMPLATE),
+                PageSpec(0, PageBackground.PLAIN),
+                fixedInstant,
+            ),
+        )
+        val reader = object : OpLogReader {
+            override fun observeOps(boardId: BoardId): Flow<List<CanvasOp>> = flowOf(log.toList())
+            override suspend fun getOps(boardId: BoardId): List<CanvasOp> = log.toList()
+        }
+        val writer = object : OpLogWriter {
+            override suspend fun append(op: CanvasOp) {
+                log.add(op)
+            }
+            override suspend fun appendAll(ops: List<CanvasOp>) {
+                log.addAll(ops)
+            }
+        }
+        val accept = AcceptAiDraftUseCase(singleBoardReader(sampleBoard()), writer, idGen, fixedClock)
+        val style = TextStyle(TextFont.PRINT, ink, 24.0)
+        val aiOps = accept(
+            AiDraft(
+                runId,
+                boardId,
+                "Add two notes",
+                listOf(
+                    AiToolCall.AddText("tc_a", pageId, Bounds(10.0, 10.0, 200.0, 60.0), "One", style),
+                    AiToolCall.AddText("tc_b", pageId, Bounds(10.0, 90.0, 200.0, 60.0), "Two", style),
+                ),
+            ),
+        )
+        assertEquals(2, aiOps.size)
+        assertEquals(aiOps[0].groupId, aiOps[1].groupId)
+        assertTrue(aiOps[0].groupId != null)
+
+        val dispatchers = object : DispatcherProvider {
+            override val main = Dispatchers.Unconfined
+            override val io = Dispatchers.Unconfined
+            override val default = Dispatchers.Unconfined
+        }
+        val teacherProvider = object : TeacherIdProvider {
+            override suspend fun getOrCreateTeacherId(): UserId = teacherId
+        }
+        assertFailsWith<IllegalStateException> {
+            UndoUseCase(reader, writer, idGen, dispatchers, fixedClock).undoGroup(boardId)
+        }
+        val undone = UndoUseCase(reader, writer, idGen, dispatchers, fixedClock, teacherProvider).undoGroup(boardId)
+        assertTrue(undone.size == 2 && undone.all { it.author == teacher })
+        assertTrue(UndoRedoHistory.rebuild(boardId, log).aiAuthoredElementIds.isEmpty())
+
+        val redone = RedoUseCase(reader, writer, idGen, dispatchers, fixedClock, teacherProvider).redoGroup(boardId)
+        assertTrue(redone.size == 2 && redone.all { it.author == teacher })
+        assertEquals(2, UndoRedoHistory.rebuild(boardId, log).aiAuthoredElementIds.size)
     }
 
     private fun sampleBoard(): Board = Board(

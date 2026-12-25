@@ -187,22 +187,49 @@ class GroupUndoRedoHistoryTest {
         assertFailsWith<IllegalArgumentException> {
             UndoRedoHistory.validateAppend(fx.boardId, existingWithGroup, fx.add(fx.page0, s1, gTrailing))
         }
+    }
 
-        // Non-teacher grouped ops stay off stacks, preserve redo, and reject reused groupId.
+    @Test
+    fun `grouped ai ops undo and redo as one teacher step while preserving ai attribution`() {
+        val fx = GroupFixture()
+        val p1 = fx.ids.nextPageId()
+        val (s0, s1) = fx.stroke("ink.default") to fx.stroke("ink.blue")
+        val base = listOf(fx.systemPage(), fx.createPage(p1, 1))
         val gAi = fx.ids.nextGroupId()
-        val sTeacher = fx.stroke("ink.green")
-        val teacherAdd = fx.add(fx.page0, sTeacher)
         val session = UndoRedoHistory.Session(fx.boardId)
         base.forEach(session::apply)
-        session.apply(teacherAdd)
-        val undoTeacher = session.snapshot().nextUndo!!.toCanvasOp(fx.ids.nextOpId(), fx.tick())
-        session.apply(undoTeacher)
+        session.apply(fx.add(fx.page0, fx.stroke("ink.green")))
+        session.apply(session.snapshot().nextUndo!!.toCanvasOp(fx.ids.nextOpId(), fx.tick()))
         assertTrue(session.snapshot().canRedo)
+
         val aiOps = listOf(fx.add(fx.page0, s0, gAi, author = fx.ai), fx.add(fx.page0, s1, gAi, author = fx.ai))
         aiOps.forEach(session::apply)
         val afterAi = session.snapshot()
-        assertEquals(listOf(base[1].opId), afterAi.undoGroups.map { it.topOp.revertedOp.opId })
-        assertTrue(afterAi.canRedo)
+        assertEquals(gAi, afterAi.nextUndoGroup?.groupId)
+        assertEquals(2, afterAi.nextUndoGroup?.size)
+        assertEquals(setOf(s0.id, s1.id), afterAi.aiAuthoredElementIds)
+        assertTrue(!afterAi.canRedo)
+        assertFailsWith<IllegalArgumentException> {
+            afterAi.nextUndoGroup!!.toCanvasOps(fx.ids.nextGroupId(), fx.ids::nextOpId, fx.tick())
+                .forEach(session::apply)
+        }
+        val aiUndoOps = afterAi.nextUndoGroup!!.toCanvasOps(
+            groupId = fx.ids.nextGroupId(),
+            revertAuthor = fx.teacher,
+            nextOpId = fx.ids::nextOpId,
+            createdAt = fx.tick(),
+        )
+        aiUndoOps.forEach(session::apply)
+        assertTrue(session.snapshot().aiAuthoredElementIds.isEmpty())
+        assertTrue(session.snapshot().board.pages.first().elements.isEmpty())
+        val aiRedoOps = session.snapshot().nextRedoGroup!!.toCanvasOps(
+            groupId = fx.ids.nextGroupId(),
+            revertAuthor = fx.teacher,
+            nextOpId = fx.ids::nextOpId,
+            createdAt = fx.tick(),
+        )
+        aiRedoOps.forEach(session::apply)
+        assertEquals(setOf(s0.id, s1.id), session.snapshot().aiAuthoredElementIds)
         assertFailsWith<IllegalArgumentException> {
             UndoRedoHistory.validateAppendAll(
                 fx.boardId,

@@ -35,6 +35,7 @@ Types other modules may use live in `com.chalkmate.core.testing.api`. Everything
 | `FakePageThumbnailProvider` | In-memory cache-only `PageThumbnailProvider` fake recording `(BoardId, PageId)` calls with defensive byte copies and one-shot failure injection (`S15-02`, `PG1`) |
 | `FakePreviewCacheManager` | In-memory `PreviewCacheManager` fake tracking call counts with one-shot failure injection and reset (`S16-02`, `ST4`) |
 | `FakeAiProvider` | Deterministic in-memory `AiProvider` fake recording `AiRunRequest`s and emitting scripted `AiStreamEvent`s with optional delay (`S17-02`, ADR 0017) |
+| `FakeGatewayEndpointRepository` | In-memory `GatewayEndpointRepository` fake validating HTTPS/optional loopback URLs and counting token clears (`S18-02`) |
 
 ## Allowed dependencies
 `core:domain`. See [docs/architecture.md](../../docs/architecture.md#modules); anything else fails the build.

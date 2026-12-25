@@ -102,7 +102,8 @@ class AcceptAiDraftUseCase(
             backgrounds = board.pages.associate { it.id to it.background }.toMutableMap(),
             titles = board.pages.associate { it.id to it.title }.toMutableMap(),
         )
-        val ops = draft.toolCalls.mapNotNull { call -> state.toOpOrNull(call, idGenerator) }
+        val rawOps = draft.toolCalls.mapNotNull { call -> state.toOpOrNull(call, idGenerator) }
+        val ops = groupContiguousAiElementAdds(rawOps, idGenerator)
         if (ops.isNotEmpty()) {
             opLogWriter.appendAll(ops)
         }
@@ -214,4 +215,53 @@ private class DraftApplyState(
             "Page ${pageId.value} does not exist on board ${boardId.value}"
         }
     }
+}
+
+/**
+ * Assigns a shared `groupId` (`canvas-ops` 1.1) to each contiguous run of two or more
+ * `AddElement` ops targeting the same page so a teacher can undo an accepted AI draft batch in
+ * one tap while strictly honoring ADR 0008 G8 (one page per group) and `1.3`/`1.4` op schemas.
+ */
+private fun groupContiguousAiElementAdds(ops: List<CanvasOp>, idGenerator: IdGenerator): List<CanvasOp> {
+    if (ops.size < 2) return ops
+    val result = ArrayList<CanvasOp>(ops.size)
+    var index = 0
+    while (index < ops.size) {
+        val current = ops[index]
+        if (current !is CanvasOp.AddElement) {
+            result.add(current)
+            index += 1
+            continue
+        }
+        var end = index + 1
+        while (end < ops.size) {
+            val next = ops[end]
+            if (next is CanvasOp.AddElement && next.pageId == current.pageId) {
+                end += 1
+            } else {
+                break
+            }
+        }
+        if (end - index >= 2) {
+            val groupId = idGenerator.nextGroupId()
+            for (cursor in index until end) {
+                val add = ops[cursor] as CanvasOp.AddElement
+                result.add(
+                    CanvasOp.AddElement(
+                        opId = add.opId,
+                        boardId = add.boardId,
+                        pageId = add.pageId,
+                        author = add.author,
+                        element = add.element,
+                        createdAt = add.createdAt,
+                        groupId = groupId,
+                    ),
+                )
+            }
+        } else {
+            result.add(current)
+        }
+        index = end
+    }
+    return result
 }

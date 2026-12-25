@@ -12,7 +12,7 @@ In Sprint 17 ([ADR 0017](0017-autopilot-v1-gemini-gateway-and-agent-tools.md)), 
 
 ## Decision
 
-1. **One `groupId` per accepted AI run:** `AcceptAiDraftUseCase` stamps every `CanvasOp` emitted from an accepted `AiDraft` with the same fresh `groupId` and `author = Author.Ai(draft.runId)` (preserving ADR 0008 adjacent-group rules). A single `groupId` may appear in only one adjacent run.
+1. **Grouped accepted AI element runs:** `AcceptAiDraftUseCase` assigns a fresh `groupId` (`canvas-ops` `1.1`) to each contiguous run of two or more `AddElement` ops targeting the same page, preserving ADR 0008 G8 (one page per group) and `1.3`/`1.4` schemas (`SetPageBackground`, `SetPageTitle`, and single ops emit `groupId = null`). A single `groupId` may appear in only one adjacent run.
 2. **AI groups are undoable by the teacher:** `UndoRedoHistory` pushes forward `Author.Ai` groups (and single ungrouped `Author.Ai` page ops / `ReorderPages` ops) onto `undoGroups` with computed `InverseSpec`s and clears `redoGroups`, just like teacher-authored forward actions. `Author.System` ops remain non-undoable and never enter `undoGroups`.
 3. **Only teachers initiate Undo/Redo:**
    - Non-teacher ops (`Author.Ai` and `Author.System`) **cannot** carry `revertsOpId`.

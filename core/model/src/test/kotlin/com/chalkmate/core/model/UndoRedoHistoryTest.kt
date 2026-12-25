@@ -81,7 +81,7 @@ class UndoRedoHistoryTest {
         val snap = session.snapshot()
         assertFailsWith<IllegalArgumentException> { session.apply(fx.update(text.id, ElementChanges(rotation = 2.0))) }
         assertEquals(snap, session.snapshot())
-        session.apply(fx.update(text.id, ElementChanges(rotation = 2.0), author = fx.ai))
+        session.apply(fx.update(text.id, ElementChanges(rotation = 2.0), author = fx.system))
         assertEquals(text.copy(rotation = 2.0), session.snapshot().board.pages.single().elements[1])
     }
 
@@ -133,20 +133,37 @@ class UndoRedoHistoryTest {
     }
 
     @Test
-    fun `system first page and ai ops stay off stacks and fixture boards rebuild cleanly`() {
+    fun `system first page stays off stacks, ai ops are teacher-undoable, and ai attribution survives undo-redo`() {
         val empty = FixtureBoards.emptyBoardOps()
         val emptySnap = UndoRedoHistory.rebuild(empty.first().boardId, empty)
         assertFalse(emptySnap.canUndo || emptySnap.canRedo)
 
-        val aiSnap = UndoRedoHistory.rebuild(
-            fx.boardId,
-            listOf(
-                fx.createPage(fx.page0, 0, author = fx.system),
-                fx.add(fx.page0, fx.stroke("ink.blue"), author = fx.ai),
-                fx.createPage(fx.ids.nextPageId(), 1, author = fx.ai),
-            ),
-        )
-        assertFalse(aiSnap.canUndo || aiSnap.canRedo)
+        val aiStroke = fx.stroke("ink.blue")
+        val aiPage = fx.ids.nextPageId()
+        val session = UndoRedoHistory.Session(fx.boardId).apply {
+            apply(fx.createPage(fx.page0, 0, author = fx.system))
+            apply(fx.add(fx.page0, aiStroke, author = fx.ai))
+            apply(fx.createPage(aiPage, 1, author = fx.ai))
+        }
+        val aiSnap = session.snapshot()
+        assertTrue(aiSnap.canUndo && !aiSnap.canRedo)
+        assertEquals(setOf(aiStroke.id), aiSnap.aiAuthoredElementIds)
+
+        val undoPage = aiSnap.nextUndo!!.toCanvasOp(fx.ids.nextOpId(), fx.tick(), fx.teacher).also(session::apply)
+        assertTrue(undoPage is CanvasOp.RemovePage && undoPage.author == fx.teacher)
+        val undoStroke = session.snapshot().nextUndo!!
+            .toCanvasOp(fx.ids.nextOpId(), fx.tick(), fx.teacher)
+            .also(session::apply)
+        assertTrue(undoStroke is CanvasOp.RemoveElement && undoStroke.author == fx.teacher)
+        assertFalse(session.snapshot().canUndo)
+        assertTrue(session.snapshot().aiAuthoredElementIds.isEmpty())
+
+        // Redoing the teacher's undo restores the element and keeps derived AI attribution intact.
+        session.snapshot().nextRedo!!.toCanvasOp(fx.ids.nextOpId(), fx.tick(), fx.teacher).also(session::apply)
+        assertEquals(setOf(aiStroke.id), session.snapshot().aiAuthoredElementIds)
+        assertFailsWith<IllegalArgumentException> {
+            session.apply(fx.remove(fx.page0, aiStroke.id, author = fx.ai, reverts = undoStroke.opId))
+        }
 
         FixtureBoards.allNamed().values.forEach { ops ->
             assertEquals(

@@ -31,8 +31,13 @@ object UndoRedoHistory {
         }
     }
 
-    /** Reconstructed undo/redo group stacks alongside the reduced [board] state. */
-    data class Snapshot(val board: Board, val undoGroups: List<PendingGroup>, val redoGroups: List<PendingGroup>) {
+    /** Reconstructed undo/redo group stacks alongside the reduced [board] state and derived AI element IDs. */
+    data class Snapshot(
+        val board: Board,
+        val undoGroups: List<PendingGroup>,
+        val redoGroups: List<PendingGroup>,
+        val aiAuthoredElementIds: Set<ElementId> = emptySet(),
+    ) {
         val canUndo: Boolean get() = undoGroups.isNotEmpty()
         val canRedo: Boolean get() = redoGroups.isNotEmpty()
         val nextUndoGroup: PendingGroup? get() = undoGroups.lastOrNull()
@@ -71,14 +76,31 @@ object UndoRedoHistory {
          * Builds the schema-valid inverse ops in reverse log order (`ADR 0008`).
          * Single-op groups emit `groupId = null` (`1.0`); multi-op groups require a non-null [groupId] (`1.1`).
          */
-        fun toCanvasOps(groupId: GroupId?, nextOpId: () -> OpId, createdAt: Instant): List<CanvasOp> {
+        fun toCanvasOps(groupId: GroupId?, nextOpId: () -> OpId, createdAt: Instant): List<CanvasOp> =
+            toCanvasOps(groupId = groupId, revertAuthor = author, nextOpId = nextOpId, createdAt = createdAt)
+
+        /**
+         * Builds the schema-valid inverse ops in reverse log order using [revertAuthor] (`ADR 0008`, `ADR 0018`).
+         * Teacher reverts of `Author.Ai` groups pass `Author.Teacher(...)`.
+         */
+        fun toCanvasOps(
+            groupId: GroupId?,
+            revertAuthor: Author,
+            nextOpId: () -> OpId,
+            createdAt: Instant,
+        ): List<CanvasOp> {
             val effectiveGroupId = if (ops.size > 1) {
                 requireNotNull(groupId) { "Multi-op PendingGroup (size=${ops.size}) requires a non-null groupId" }
             } else {
                 null
             }
             return ops.asReversed().map { pending ->
-                pending.toCanvasOp(opId = nextOpId(), createdAt = createdAt, groupId = effectiveGroupId)
+                pending.toCanvasOp(
+                    opId = nextOpId(),
+                    createdAt = createdAt,
+                    groupId = effectiveGroupId,
+                    revertAuthor = revertAuthor,
+                )
             }
         }
 
@@ -95,8 +117,16 @@ object UndoRedoHistory {
         fun toCanvasOp(opId: OpId, createdAt: Instant): CanvasOp =
             inverse.toCanvasOp(opId, revertedOp.boardId, revertedOp.author, revertedOp.opId, createdAt)
 
-        internal fun toCanvasOp(opId: OpId, createdAt: Instant, groupId: GroupId?): CanvasOp =
-            inverse.toCanvasOp(opId, revertedOp.boardId, revertedOp.author, revertedOp.opId, createdAt, groupId)
+        /** Builds the schema-valid ungrouped inverse [CanvasOp] attributed to [revertAuthor] (`ADR 0018`). */
+        fun toCanvasOp(opId: OpId, createdAt: Instant, revertAuthor: Author): CanvasOp =
+            inverse.toCanvasOp(opId, revertedOp.boardId, revertAuthor, revertedOp.opId, createdAt)
+
+        internal fun toCanvasOp(
+            opId: OpId,
+            createdAt: Instant,
+            groupId: GroupId?,
+            revertAuthor: Author = revertedOp.author,
+        ): CanvasOp = inverse.toCanvasOp(opId, revertedOp.boardId, revertAuthor, revertedOp.opId, createdAt, groupId)
 
         internal fun matchesInverse(candidate: CanvasOp): Boolean = inverse.matches(candidate)
 
@@ -114,6 +144,7 @@ object UndoRedoHistory {
         private val seenPageIds = hashSetOf<PageId>()
         private val seenElementIds = hashSetOf<ElementId>()
         private val seenGroupIds = hashSetOf<GroupId>()
+        private val aiRunByElement = hashMapOf<ElementId, RunId>()
         private val undoGroups = mutableListOf<PendingGroup>()
         private val redoGroups = mutableListOf<PendingGroup>()
         private var pendingGroup: MutableList<CanvasOp>? = null
@@ -140,10 +171,13 @@ object UndoRedoHistory {
         }
 
         private fun commitReorderPages(op: CanvasOp.ReorderPages) {
-            if (op.author !is Author.Teacher) {
+            if (op.author is Author.System) {
                 require(op.revertsOpId == null) { "Non-teacher op ${op.opId.value} cannot carry revertsOpId" }
                 boardSession.apply(op)
                 return
+            }
+            if (op.author is Author.Ai) {
+                require(op.revertsOpId == null) { "Non-teacher op ${op.opId.value} cannot carry revertsOpId" }
             }
             if (op.revertsOpId == null) {
                 val inverse = InverseSpec.ReorderPages(boardSession.currentPageOrder)
@@ -154,9 +188,7 @@ object UndoRedoHistory {
             }
             val group = listOf(op)
             val (isUndo, targetGroup) = resolveRevertTarget(group, undoGroups.lastOrNull(), redoGroups.lastOrNull())
-            require(op.author == targetGroup.author) {
-                "Undo/redo op ${op.opId.value} must have the same teacher author as ${op.revertsOpId.value} (ADR 0013)"
-            }
+            requireValidRevertAuthor(op.author, targetGroup.author, "op ${op.opId.value}")
             require(targetGroup.ops.single().matchesInverse(op)) {
                 "Op ${op.opId.value} is not the exact inverse of ${op.revertsOpId.value} (ADR 0013)"
             }
@@ -204,14 +236,28 @@ object UndoRedoHistory {
             commitGroup(open)
         }
 
-        /** Flushes any pending group and returns an immutable [Snapshot] of the board and stacks. */
+        /** Flushes any pending group and returns an immutable [Snapshot] of the board, stacks, and AI element IDs. */
         fun snapshot(): Snapshot {
             flushPendingGroup()
+            val board = boardSession.snapshot()
             return Snapshot(
-                board = boardSession.snapshot(),
+                board = board,
                 undoGroups = undoGroups.toList(),
                 redoGroups = redoGroups.toList(),
+                aiAuthoredElementIds = aiAuthoredIdsFor(board),
             )
+        }
+
+        private fun aiAuthoredIdsFor(board: Board): Set<ElementId> = if (aiRunByElement.isEmpty()) {
+            emptySet()
+        } else {
+            buildSet {
+                board.pages.forEach { page ->
+                    page.elements.forEach { element ->
+                        if (element.id in aiRunByElement) add(element.id)
+                    }
+                }
+            }
         }
 
         private fun commitGroup(group: List<CanvasOp>) {
@@ -221,13 +267,18 @@ object UndoRedoHistory {
                     "Reused groupId ${gid.value}: a groupId may appear in only one adjacent run (ADR 0008, G3)"
                 }
             }
-            if (first.author !is Author.Teacher) {
+            if (first.author is Author.System) {
                 require(group.all { it.revertsOpId == null }) {
                     "Non-teacher op ${first.opId.value} cannot carry revertsOpId"
                 }
                 stageGroup(group, requireFreshIds = true, computeInverses = false)
                 applyCommittedOps(group)
                 return
+            }
+            if (first.author is Author.Ai) {
+                require(group.all { it.revertsOpId == null }) {
+                    "Non-teacher op ${first.opId.value} cannot carry revertsOpId"
+                }
             }
             if (first.revertsOpId == null) {
                 val inverses = stageGroup(group, requireFreshIds = true, computeInverses = true)
@@ -242,10 +293,7 @@ object UndoRedoHistory {
         private fun commitRevertGroup(group: List<CanvasOp>) {
             val first = group.first()
             val (isUndo, targetGroup) = resolveRevertTarget(group, undoGroups.lastOrNull(), redoGroups.lastOrNull())
-            val label = groupLabel(first)
-            require(first.author == targetGroup.author) {
-                "Undo/redo $label must have the same teacher author as ${first.revertsOpId?.value} (ADR 0008)"
-            }
+            requireValidRevertAuthor(first.author, targetGroup.author, groupLabel(first))
             val expectedReversed = targetGroup.ops.asReversed()
             group.forEachIndexed { index, op ->
                 require(expectedReversed[index].matchesInverse(op)) {
@@ -288,9 +336,33 @@ object UndoRedoHistory {
                     is CanvasOp.AddElement -> seenElementIds.add(op.element.id)
                     else -> Unit
                 }
+                recordAiAttribution(op)
             }
             group.first().groupId?.let(seenGroupIds::add)
         }
+
+        private fun recordAiAttribution(op: CanvasOp) {
+            val ai = op.author as? Author.Ai ?: return
+            when (op) {
+                is CanvasOp.AddElement -> aiRunByElement[op.element.id] = ai.runId
+                is CanvasOp.UpdateElement -> aiRunByElement[op.elementId] = ai.runId
+                else -> Unit
+            }
+        }
+    }
+}
+
+private fun requireValidRevertAuthor(revertAuthor: Author, targetAuthor: Author, label: String) {
+    when (targetAuthor) {
+        is Author.Teacher -> require(revertAuthor == targetAuthor) {
+            "Undo/redo $label must have the same teacher author as target (ADR 0008)"
+        }
+
+        is Author.Ai -> require(revertAuthor is Author.Teacher) {
+            "Undo/redo of AI $label must be performed by a teacher (ADR 0018)"
+        }
+
+        is Author.System -> throw IllegalArgumentException("System $label cannot be reverted (ADR 0008)")
     }
 }
 
