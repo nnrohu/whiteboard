@@ -1,0 +1,11 @@
+{
+  "schemaVersion": "1.0",
+  "toolCallId": "tc_06addeq",
+  "tool": "add_equation",
+  "args": {
+    "pageId": "p_01page",
+    "bounds": { "x": 120, "y": 480, "w": 600, "h": 100 },
+    "latex": "6CO_2 + 6H_2O \\rightarrow C_6H_{12}O_6 + 6O_2",
+    "style": { "font": "print", "size": 36, "color": "ink.default" }
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "schemaVersion": "1.0",
+  "toolCallId": "tc_05addshape",
+  "tool": "add_shape",
+  "args": {
+    "pageId": "p_01page",
+    "bounds": { "x": 120, "y": 240, "w": 360, "h": 180 },
+    "shape": "rectangle",
+    "style": { "stroke": "ink.blue", "fill": "highlight.yellow", "strokeWidth": 4 }
+  }
+}

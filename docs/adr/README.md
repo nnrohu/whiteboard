@@ -22,6 +22,7 @@ always list what was considered and why it lost.
 | [0014](0014-reorder-elements-and-canvas-ops-1-6.md) | `reorder_elements` and `canvas-ops` 1.6 | Accepted |
 | [0015](0015-mlkit-digital-ink-and-network-allowlist.md) | ML Kit Digital Ink and release network permission allow-list | Accepted |
 | [0016](0016-mlkit-workmanager-transitive-permissions.md) | Allow ML Kit WorkManager transitive permissions in release allow-list | Accepted |
+| [0017](0017-autopilot-v1-gemini-gateway-and-agent-tools.md) | Autopilot v1 — Google Gemini gateway, beta JWT auth, and `agent-tools` 1.0 | Accepted |
 
 ## Process
 

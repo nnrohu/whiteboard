@@ -1,0 +1,9 @@
+{
+  "schemaVersion": "1.0",
+  "toolCallId": "tc_02setbg",
+  "tool": "set_page_background",
+  "args": {
+    "pageId": "p_01page",
+    "background": "grid"
+  }
+}

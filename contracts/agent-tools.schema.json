@@ -1,0 +1,173 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:chalkmate:contracts:agent-tools:1.0",
+  "title": "AgentToolCall",
+  "description": "One untrusted tool call streamed from backend/agent-gateway to core:ai (ADR 0003, ADR 0017). Validated against this schema on both server and client before mapping to Author.Ai CanvasOps.",
+  "type": "object",
+  "required": ["schemaVersion", "toolCallId", "tool", "args"],
+  "properties": {
+    "schemaVersion": {
+      "const": "1.0"
+    },
+    "toolCallId": {
+      "type": "string",
+      "pattern": "^tc_[A-Za-z0-9]{1,40}$"
+    },
+    "tool": {
+      "enum": ["create_page", "set_page_background", "set_page_title", "add_text", "add_shape", "add_equation"]
+    },
+    "args": {
+      "type": "object"
+    }
+  },
+  "oneOf": [
+    {
+      "title": "create_page",
+      "properties": {
+        "tool": { "const": "create_page" },
+        "args": {
+          "type": "object",
+          "required": ["background"],
+          "properties": {
+            "background": { "$ref": "#/$defs/pageBackground" },
+            "title": { "$ref": "#/$defs/boardTitle" }
+          },
+          "additionalProperties": false
+        }
+      }
+    },
+    {
+      "title": "set_page_background",
+      "properties": {
+        "tool": { "const": "set_page_background" },
+        "args": {
+          "type": "object",
+          "required": ["pageId", "background"],
+          "properties": {
+            "pageId": { "$ref": "#/$defs/pageId" },
+            "background": { "$ref": "#/$defs/pageBackground" }
+          },
+          "additionalProperties": false
+        }
+      }
+    },
+    {
+      "title": "set_page_title",
+      "properties": {
+        "tool": { "const": "set_page_title" },
+        "args": {
+          "type": "object",
+          "required": ["pageId", "title"],
+          "properties": {
+            "pageId": { "$ref": "#/$defs/pageId" },
+            "title": { "$ref": "#/$defs/pageTitle" }
+          },
+          "additionalProperties": false
+        }
+      }
+    },
+    {
+      "title": "add_text",
+      "properties": {
+        "tool": { "const": "add_text" },
+        "args": {
+          "type": "object",
+          "required": ["pageId", "bounds", "text", "style"],
+          "properties": {
+            "pageId": { "$ref": "#/$defs/pageId" },
+            "bounds": { "$ref": "#/$defs/bounds" },
+            "text": { "type": "string", "minLength": 1, "maxLength": 5000 },
+            "style": { "$ref": "#/$defs/textStyle" }
+          },
+          "additionalProperties": false
+        }
+      }
+    },
+    {
+      "title": "add_shape",
+      "properties": {
+        "tool": { "const": "add_shape" },
+        "args": {
+          "type": "object",
+          "required": ["pageId", "bounds", "shape", "style"],
+          "properties": {
+            "pageId": { "$ref": "#/$defs/pageId" },
+            "bounds": { "$ref": "#/$defs/bounds" },
+            "shape": { "enum": ["line", "arrow", "rectangle", "ellipse", "triangle"] },
+            "style": { "$ref": "#/$defs/shapeStyle" }
+          },
+          "additionalProperties": false
+        }
+      }
+    },
+    {
+      "title": "add_equation",
+      "properties": {
+        "tool": { "const": "add_equation" },
+        "args": {
+          "type": "object",
+          "required": ["pageId", "bounds", "latex", "style"],
+          "properties": {
+            "pageId": { "$ref": "#/$defs/pageId" },
+            "bounds": { "$ref": "#/$defs/bounds" },
+            "latex": { "type": "string", "minLength": 1, "maxLength": 5000 },
+            "style": { "$ref": "#/$defs/textStyle" }
+          },
+          "additionalProperties": false
+        }
+      }
+    }
+  ],
+  "unevaluatedProperties": false,
+  "$defs": {
+    "pageId": { "type": "string", "pattern": "^p_[A-Za-z0-9]{1,40}$" },
+    "pageBackground": { "enum": ["plain", "ruled", "grid", "dots"] },
+    "boardTitle": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80,
+      "pattern": "^[^\\s\\u0000-\\u001F\\u007F](?:[^\\u0000-\\u001F\\u007F\\u2028\\u2029]*[^\\s\\u0000-\\u001F\\u007F])?$"
+    },
+    "pageTitle": {
+      "oneOf": [
+        { "type": "null" },
+        { "$ref": "#/$defs/boardTitle" }
+      ]
+    },
+    "colorToken": {
+      "type": "string",
+      "pattern": "^[a-z][a-zA-Z0-9]*(\\.[a-z][a-zA-Z0-9]*)+$"
+    },
+    "bounds": {
+      "type": "object",
+      "properties": {
+        "x": { "type": "number", "minimum": 0, "maximum": 1600 },
+        "y": { "type": "number", "minimum": 0, "maximum": 900 },
+        "w": { "type": "number", "minimum": 0, "maximum": 1600 },
+        "h": { "type": "number", "minimum": 0, "maximum": 900 }
+      },
+      "required": ["x", "y", "w", "h"],
+      "additionalProperties": false
+    },
+    "textStyle": {
+      "type": "object",
+      "properties": {
+        "font": { "enum": ["hand", "print"] },
+        "size": { "type": "number", "exclusiveMinimum": 0, "maximum": 400 },
+        "color": { "$ref": "#/$defs/colorToken" }
+      },
+      "required": ["font", "color"],
+      "additionalProperties": false
+    },
+    "shapeStyle": {
+      "type": "object",
+      "properties": {
+        "stroke": { "$ref": "#/$defs/colorToken" },
+        "fill": { "$ref": "#/$defs/colorToken" },
+        "strokeWidth": { "type": "number", "exclusiveMinimum": 0, "maximum": 100 }
+      },
+      "required": ["stroke"],
+      "additionalProperties": false
+    }
+  }
+}
