@@ -41,6 +41,15 @@ class BoardScreenHandwritingScreenshotTest {
     fun `handwriting model missing prompt compact dark`() =
         capture("board_handwriting_model_missing_dark", true, missingModelState())
 
+    @Config(qualifiers = "w360dp-h800dp-port-xhdpi")
+    @Test
+    fun `handwriting checking pill compact light`() =
+        capture("board_handwriting_checking_light", false, checkingState())
+
+    @Config(qualifiers = "w360dp-h800dp-port-xhdpi")
+    @Test
+    fun `handwriting checking pill compact dark`() = capture("board_handwriting_checking_dark", true, checkingState())
+
     private fun convertedState(): BoardUiState {
         val base = BoardScreenTestFixtures.sampleUiState(isLassoActive = true)
         return base.copy(
@@ -54,6 +63,14 @@ class BoardScreenHandwritingScreenshotTest {
         return base.copy(
             selectedElementIds = base.currentStrokes.take(2).map { it.id },
             handwritingFeedback = HandwritingFeedback.ModelNotDownloaded(HandwritingLanguage.HINDI),
+        )
+    }
+
+    private fun checkingState(): BoardUiState {
+        val base = BoardScreenTestFixtures.sampleUiState(isLassoActive = true)
+        return base.copy(
+            selectedElementIds = base.currentStrokes.take(2).map { it.id },
+            isCheckingHandwritingModel = true,
         )
     }
 

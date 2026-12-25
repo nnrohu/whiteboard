@@ -134,6 +134,15 @@ class BoardScreenHandwritingUiTest {
                 composeTestRule.onAllNodes(isRoot()).tryPerformAccessibilityChecks()
             }
         }
+
+        val checkingText = res.getString(R.string.board_handwriting_checking_model_announcement)
+        listOf(false, true).forEach { dark ->
+            state = base.copy(selectedElementIds = twoStrokes, isCheckingHandwritingModel = true)
+            darkTheme = dark
+            composeTestRule.waitForIdle()
+            composeTestRule.onNodeWithText(checkingText).assertIsDisplayed()
+            composeTestRule.onAllNodes(isRoot()).tryPerformAccessibilityChecks()
+        }
     }
 
     private fun sampleShape(): Element.Shape = Element.Shape(

@@ -29,6 +29,7 @@
     <string name="board_snap_success_announcement">Snapped to %1$s</string>
     <string name="board_snap_unrecognized_announcement">Couldn\'t recognize a shape</string>
     <string name="board_lasso_convert_to_text">Convert to text</string>
+    <string name="board_handwriting_checking_model_announcement">Checking language model…</string>
     <string name="board_handwriting_converted_announcement">Converted to text</string>
     <string name="board_handwriting_unrecognized_announcement">Couldn\'t recognize handwriting</string>
     <string name="board_handwriting_model_missing_prompt">Download %1$s model in Settings</string>
