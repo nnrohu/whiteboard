@@ -31,8 +31,18 @@ class ElementRotationMatrixInstrumentedTest {
     fun pdfPageRectReservesHeaderAndFooterSpaceWithoutClipping() {
         val plainRect = InkPdfExporter.computePdfPageRect(hasHeader = false, hasFooter = false)
         val metaRect = InkPdfExporter.computePdfPageRect(hasHeader = true, hasFooter = true)
-        assertTrue(metaRect.top > plainRect.top)
-        assertTrue(metaRect.bottom < plainRect.bottom)
-        assertTrue(metaRect.height() < plainRect.height())
+        assertTrue(metaRect.top >= InkPdfExporter.MARGIN_PT + HEADER_RESERVE_PT)
+        assertTrue(
+            metaRect.bottom <= InkPdfExporter.A4_LANDSCAPE_HEIGHT_PT - InkPdfExporter.MARGIN_PT - FOOTER_RESERVE_PT,
+        )
+        assertEquals(plainRect.width() / plainRect.height(), metaRect.width() / metaRect.height(), FLOAT_TOLERANCE)
+        assertEquals(EXPECTED_ASPECT, metaRect.width() / metaRect.height(), FLOAT_TOLERANCE)
+    }
+
+    private companion object {
+        const val HEADER_RESERVE_PT = 20f
+        const val FOOTER_RESERVE_PT = 18f
+        const val FLOAT_TOLERANCE = 0.01f
+        const val EXPECTED_ASPECT = 16f / 9f
     }
 }

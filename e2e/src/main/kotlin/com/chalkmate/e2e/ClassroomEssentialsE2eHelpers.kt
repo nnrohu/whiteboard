@@ -4,6 +4,7 @@ import android.os.Build
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.Direction
+import androidx.test.uiautomator.StaleObjectException
 import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
 import androidx.test.uiautomator.textAsString
@@ -29,6 +30,8 @@ internal const val SHARE_WAIT_MS = 10_000L
 private const val PROBE_MS = 400L
 private const val MAX_SCROLL_ATTEMPTS = 6
 private const val SCROLL_RATIO = 0.8f
+private const val SCROLL_SWIPE_STEPS = 12
+private const val SWIPE_INSET_FRACTION = 0.15f
 
 internal fun BoardE2eDriver.selectPageBackground(label: String) {
     findActionScrollable(ACTION_PAGE_BACKGROUND).click()
@@ -120,48 +123,79 @@ internal fun BoardE2eDriver.scrollDownToText(label: String): UiObject2? {
     if (found == null) {
         val containers = scope.device.findObjects(By.scrollable(true))
         for (container in containers) {
-            found = scrollAndProbe(container, Direction.DOWN) { scope.device.findObject(By.text(label)) }
-                ?: scrollAndProbe(container, Direction.UP) { scope.device.findObject(By.text(label)) }
+            val b = try {
+                container.visibleBounds
+            } catch (_: StaleObjectException) {
+                null
+            }
+            if (b != null) {
+                found = scrollAndProbe(container, b, Direction.DOWN) { scope.device.findObject(By.text(label)) }
+                    ?: scrollAndProbe(container, b, Direction.UP) { scope.device.findObject(By.text(label)) }
+            }
             if (found != null) break
         }
     }
     return found ?: scope.device.wait(Until.findObject(By.text(label)), PROBE_MS)
 }
 
-internal fun BoardE2eDriver.findActionScrollable(label: String): UiObject2 {
-    val matcher: AccessibilityNodeInfo.() -> Boolean = {
-        isClickable && isEnabled && (
-            contentDescription?.toString() == label ||
-                (0 until childCount).any { index -> getChild(index)?.contentDescription?.toString() == label }
-            )
-    }
-    val match = scope.onElementOrNull(timeoutMs = PROBE_MS, block = matcher)
-        ?: findScrollableMatch { scope.onElementOrNull(timeoutMs = PROBE_MS, block = matcher) }
-    return requireNotNull(match) { "Expected enabled action '$label'" }
-}
+internal fun BoardE2eDriver.findActionScrollable(label: String): UiObject2 =
+    requireNotNull(findActionScrollableOrNull(label)) { "Expected enabled action '$label'" }
 
 internal fun BoardE2eDriver.findScrollableMatch(find: () -> UiObject2?): UiObject2? {
     var match: UiObject2? = null
     val containers = scope.device.findObjects(By.scrollable(true))
     for (container in containers) {
-        val b = container.visibleBounds
-        val dirs = if (b.height() > b.width()) {
-            listOf(Direction.DOWN, Direction.UP)
-        } else {
-            listOf(Direction.RIGHT, Direction.LEFT)
+        val b = try {
+            container.visibleBounds
+        } catch (_: StaleObjectException) {
+            null
         }
-        match = dirs.firstNotNullOfOrNull { dir -> scrollAndProbe(container, dir, find) }
+        if (b != null) {
+            val dirs = if (b.height() > b.width()) {
+                listOf(Direction.DOWN, Direction.UP)
+            } else {
+                listOf(Direction.RIGHT, Direction.LEFT)
+            }
+            match = dirs.firstNotNullOfOrNull { dir -> scrollAndProbe(container, b, dir, find) }
+        }
         if (match != null) break
     }
     return match ?: find()
 }
 
-private fun scrollAndProbe(container: UiObject2, direction: Direction, find: () -> UiObject2?): UiObject2? {
+private fun BoardE2eDriver.scrollAndProbe(
+    container: UiObject2,
+    b: android.graphics.Rect,
+    direction: Direction,
+    find: () -> UiObject2?,
+): UiObject2? {
     var match = find()
-    var canScroll = true
     var attempts = 0
-    while (match == null && canScroll && attempts < MAX_SCROLL_ATTEMPTS) {
-        canScroll = container.scroll(direction, SCROLL_RATIO)
+    while (match == null && attempts < MAX_SCROLL_ATTEMPTS) {
+        val scrolled = try {
+            container.scroll(direction, SCROLL_RATIO)
+        } catch (_: StaleObjectException) {
+            false
+        }
+        if (!scrolled) {
+            // UiObject2.scroll can return false on Compose horizontalScroll on some devices even when content remains.
+            val dx = (b.width() * SWIPE_INSET_FRACTION).toInt()
+            val dy = (b.height() * SWIPE_INSET_FRACTION).toInt()
+            when (direction) {
+                Direction.RIGHT ->
+                    scope.device.swipe(b.right - dx, b.centerY(), b.left + dx, b.centerY(), SCROLL_SWIPE_STEPS)
+
+                Direction.LEFT ->
+                    scope.device.swipe(b.left + dx, b.centerY(), b.right - dx, b.centerY(), SCROLL_SWIPE_STEPS)
+
+                Direction.DOWN ->
+                    scope.device.swipe(b.centerX(), b.bottom - dy, b.centerX(), b.top + dy, SCROLL_SWIPE_STEPS)
+
+                Direction.UP ->
+                    scope.device.swipe(b.centerX(), b.top + dy, b.centerX(), b.bottom - dy, SCROLL_SWIPE_STEPS)
+            }
+        }
+        scope.device.waitForIdle()
         match = find()
         attempts++
     }

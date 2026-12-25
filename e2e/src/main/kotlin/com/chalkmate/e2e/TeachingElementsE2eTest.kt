@@ -34,7 +34,7 @@ class TeachingElementsE2eTest {
 
     @Test
     fun textCreateEditPersistAndLassoMoveDuplicateDelete() = runCleanBoardSession {
-        selectTool(TOOL_TEXT)
+        selectTextToolAdaptive()
         val b = pageBoundsRect()
         scope.device.click(b.centerX(), b.centerY())
 
@@ -122,7 +122,7 @@ class TeachingElementsE2eTest {
     }
 
     private fun BoardE2eDriver.openShapePickerAndSelect(shapeLabel: String, toggleFilled: Boolean) {
-        findActionScrollable(TOOL_SHAPES).click()
+        clickInsertAction(TOOL_SHAPES)
         if (toggleFilled) {
             val filled = waitText(SHAPE_FILLED)
             assertNotNull("Expected '$SHAPE_FILLED' toggle", filled)
@@ -172,7 +172,6 @@ class TeachingElementsE2eTest {
 
     private companion object {
         const val TOOL_SHAPES = "Shapes"
-        const val TOOL_TEXT = "Text"
         const val TOOL_LASSO = "Lasso"
         const val SHAPE_RECTANGLE = "Rectangle"
         const val SHAPE_FILLED = "Filled"

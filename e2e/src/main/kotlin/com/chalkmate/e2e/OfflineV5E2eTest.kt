@@ -23,7 +23,7 @@ import org.junit.runner.RunWith
 class OfflineV5E2eTest {
     @Test
     fun equationInsertEditUndoAndPersistAcrossForceStop() = runCleanBoardSession {
-        findActionScrollable(ACTION_EQUATION).click()
+        clickInsertAction(ACTION_EQUATION)
         assertNotNull("Expected '$DIALOG_ADD_EQUATION'", waitV5Text(DIALOG_ADD_EQUATION))
 
         val field = scope.device.wait(Until.findObject(By.clazz(EDIT_TEXT_CLASS)), UI_WAIT_MS)

@@ -167,7 +167,7 @@ private const val POWER_PALETTE_SCROLL_ATTEMPTS = 4
 private const val POWER_PALETTE_SCROLL_PERCENT = 0.8f
 
 private fun BoardE2eDriver.openShapePickerAndSelectRectangle() {
-    findActionScrollable(POWER_TOOL_SHAPES).click()
+    clickInsertAction(POWER_TOOL_SHAPES)
     val option = waitPowerText(POWER_SHAPE_RECTANGLE)
     assertNotNull("Expected shape option '$POWER_SHAPE_RECTANGLE'", option)
     option!!.click()
