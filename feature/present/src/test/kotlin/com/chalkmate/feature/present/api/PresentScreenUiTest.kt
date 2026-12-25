@@ -192,6 +192,75 @@ class PresentScreenUiTest {
         assertEquals(1, exitCount)
     }
 
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun `clicker keys drive slide stepping, laser toggle, and sheet dismiss`() {
+        var prevCount = 0
+        var nextCount = 0
+        var laserCount = 0
+        var dismissCount = 0
+        var exitCount = 0
+        var state by mutableStateOf(readyState(activePageIndex = 1))
+
+        composeTestRule.setContent {
+            ChalkmateTheme(darkTheme = false) {
+                PresentScreen(
+                    uiState = state,
+                    onPreviousPage = { prevCount++ },
+                    onNextPage = { nextCount++ },
+                    onJumpToPage = {},
+                    onToggleChrome = {},
+                    onToggleLaser = { laserCount++ },
+                    onOpenPageList = {},
+                    onDismissPageList = { dismissCount++ },
+                    onRetryClick = {},
+                    onExitClick = { exitCount++ },
+                    pageSurface = { _, slotMod ->
+                        Box(modifier = slotMod.background(ChalkmateTheme.colors.board.page))
+                    },
+                )
+            }
+        }
+
+        composeTestRule.onRoot().performKeyInput {
+            pressKey(Key.PageUp)
+            pressKey(Key.PageDown)
+            pressKey(Key.Spacebar)
+            pressKey(Key.Enter)
+            pressKey(Key.L)
+        }
+        assertEquals(1, prevCount)
+        assertEquals(3, nextCount)
+        assertEquals(1, laserCount)
+        assertEquals(0, dismissCount)
+        assertEquals(0, exitCount)
+
+        // When page list is open, clicker/laser keys are ignored and Escape only dismisses the sheet.
+        state = readyState(activePageIndex = 1, isPageListOpen = true)
+        composeTestRule.waitForIdle()
+        composeTestRule.onAllNodes(isRoot()).onFirst().performKeyInput {
+            pressKey(Key.PageUp)
+            pressKey(Key.PageDown)
+            pressKey(Key.Spacebar)
+            pressKey(Key.Enter)
+            pressKey(Key.L)
+            pressKey(Key.Escape)
+        }
+        assertEquals(1, prevCount)
+        assertEquals(3, nextCount)
+        assertEquals(1, laserCount)
+        assertEquals(1, dismissCount)
+        assertEquals(0, exitCount)
+
+        // Closing the sheet restores Escape -> exit.
+        state = readyState(activePageIndex = 1, isPageListOpen = false)
+        composeTestRule.waitForIdle()
+        composeTestRule.onRoot().performKeyInput {
+            pressKey(Key.Escape)
+        }
+        assertEquals(1, exitCount)
+    }
+
     @Test
     fun `error states disable retry for corrupt and missing boards and show retry for load failed`() {
         var state by mutableStateOf(PresentUiState(isLoading = false, errorKind = PresentErrorKind.CORRUPT_BOARD))

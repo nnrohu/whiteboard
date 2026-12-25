@@ -60,6 +60,7 @@ fun PresentRoute(
     viewModel: PresentViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val pageThumbnails by viewModel.pageThumbnails.collectAsStateWithLifecycle()
     KeepScreenAwakeEffect()
     SystemBarsVisibilityEffect(isChromeVisible = uiState.isChromeVisible)
 
@@ -87,6 +88,7 @@ fun PresentRoute(
         onToggleCurtain = viewModel::onToggleCurtain,
         onToggleQuickMarkup = viewModel::onToggleQuickMarkup,
         onClearQuickMarkup = viewModel::onClearQuickMarkup,
+        pageThumbnails = pageThumbnails,
     )
 }
 
@@ -119,6 +121,7 @@ fun PresentScreen(
     onToggleCurtain: () -> Unit = {},
     onToggleQuickMarkup: () -> Unit = {},
     onClearQuickMarkup: () -> Unit = {},
+    pageThumbnails: Map<PageId, ByteArray> = emptyMap(),
 ) {
     val colors = ChalkmateTheme.colors
     val focusRequester = remember { FocusRequester() }
@@ -126,10 +129,10 @@ fun PresentScreen(
     val boardId = uiState.boardId
     val activePage = uiState.activePage
     val showCanvas = !uiState.isLoading && errorKind == null && boardId != null && activePage != null
-
-    LaunchedEffect(Unit) {
-        focusRequester.requestFocus()
+    val keyHandlers = remember(onPreviousPage, onNextPage, onToggleLaser, onDismissPageList, onExitClick) {
+        PresentKeyHandlers(onPreviousPage, onNextPage, onToggleLaser, onDismissPageList, onExitClick)
     }
+    LaunchedEffect(Unit) { focusRequester.requestFocus() }
 
     Box(
         modifier = modifier
@@ -137,20 +140,9 @@ fun PresentScreen(
             .background(colors.board.surround)
             .focusRequester(focusRequester)
             .focusable()
-            .onKeyEvent { event ->
-                handlePresentKeyEvent(
-                    eventType = event.type,
-                    key = event.key,
-                    uiState = uiState,
-                    onPreviousPage = onPreviousPage,
-                    onNextPage = onNextPage,
-                    onExitClick = onExitClick,
-                )
-            }
+            .onKeyEvent { event -> handlePresentKeyEvent(event.type, event.key, uiState, keyHandlers) }
             .pointerInput(showCanvas) {
-                if (showCanvas) {
-                    detectTapGestures { onToggleChrome() }
-                }
+                if (showCanvas) detectTapGestures { onToggleChrome() }
             },
     ) {
         PresentStageContent(
@@ -174,6 +166,7 @@ fun PresentScreen(
         PresentPageListSheet(
             pages = uiState.pages,
             currentPageId = activePage.id,
+            pageThumbnails = pageThumbnails,
             onSelectPage = onJumpToPage,
             onDismiss = onDismissPageList,
         )
@@ -241,39 +234,56 @@ private fun PresentStageContent(
     }
 }
 
-@Suppress("LongParameterList")
+private class PresentKeyHandlers(
+    val onPreviousPage: () -> Unit,
+    val onNextPage: () -> Unit,
+    val onToggleLaser: () -> Unit,
+    val onDismissPageList: () -> Unit,
+    val onExitClick: () -> Unit,
+)
+
 private fun handlePresentKeyEvent(
     eventType: KeyEventType,
     key: Key,
     uiState: PresentUiState,
-    onPreviousPage: () -> Unit,
-    onNextPage: () -> Unit,
-    onExitClick: () -> Unit,
-): Boolean {
-    if (eventType != KeyEventType.KeyDown || uiState.isPageListOpen) return false
-    val canNavigate = !uiState.isLoading && uiState.errorKind == null
-    return when (key) {
-        Key.DirectionLeft -> if (canNavigate) {
-            if (uiState.canGoPrevious) onPreviousPage()
-            true
-        } else {
-            false
-        }
+    handlers: PresentKeyHandlers,
+): Boolean = when {
+    eventType != KeyEventType.KeyDown -> false
 
-        Key.DirectionRight -> if (canNavigate) {
-            if (uiState.canGoNext) onNextPage()
-            true
-        } else {
-            false
-        }
-
-        Key.Escape -> {
-            onExitClick()
-            true
-        }
-
-        else -> false
+    uiState.isPageListOpen -> if (key == Key.Escape) {
+        handlers.onDismissPageList()
+        true
+    } else {
+        false
     }
+
+    else -> {
+        val canNavigate = !uiState.isLoading && uiState.errorKind == null
+        when (key) {
+            Key.DirectionLeft, Key.PageUp -> runIfCanNavigate(canNavigate) {
+                if (uiState.canGoPrevious) handlers.onPreviousPage()
+            }
+
+            Key.DirectionRight, Key.PageDown, Key.Spacebar, Key.Enter -> runIfCanNavigate(canNavigate) {
+                if (uiState.canGoNext) handlers.onNextPage()
+            }
+
+            Key.L -> runIfCanNavigate(canNavigate, handlers.onToggleLaser)
+
+            Key.Escape -> {
+                handlers.onExitClick()
+                true
+            }
+
+            else -> false
+        }
+    }
+}
+
+private inline fun runIfCanNavigate(canNavigate: Boolean, action: () -> Unit): Boolean {
+    if (!canNavigate) return false
+    action()
+    return true
 }
 
 @Composable
