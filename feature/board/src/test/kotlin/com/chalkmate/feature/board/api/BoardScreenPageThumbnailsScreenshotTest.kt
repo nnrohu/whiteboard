@@ -10,8 +10,8 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.chalkmate.core.designsystem.ChalkmateTheme
+import com.chalkmate.core.ui.api.LocalThumbnailDecodeDispatcher
 import com.chalkmate.feature.board.R
-import com.chalkmate.feature.board.internal.LocalPageThumbnailDecodeDispatcher
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import com.github.takahirom.roborazzi.roborazziSystemPropertyOutputDirectory
@@ -50,7 +50,7 @@ class BoardScreenPageThumbnailsScreenshotTest {
             state.pages[1].id to samplePng(bgColor = Color.rgb(255, 249, 230), strokeColor = Color.rgb(180, 83, 9)),
         )
         composeTestRule.setContent {
-            CompositionLocalProvider(LocalPageThumbnailDecodeDispatcher provides Dispatchers.Unconfined) {
+            CompositionLocalProvider(LocalThumbnailDecodeDispatcher provides Dispatchers.Unconfined) {
                 ChalkmateTheme(darkTheme = darkTheme) {
                     BoardScreen(
                         uiState = state,

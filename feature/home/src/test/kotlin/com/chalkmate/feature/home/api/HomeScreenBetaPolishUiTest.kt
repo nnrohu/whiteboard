@@ -20,8 +20,8 @@ import com.chalkmate.core.designsystem.ChalkmateTheme
 import com.chalkmate.core.domain.api.BoardTemplate
 import com.chalkmate.core.model.BoardId
 import com.chalkmate.core.testing.api.BetaPolishFixtures
+import com.chalkmate.core.ui.api.LocalThumbnailDecodeDispatcher
 import com.chalkmate.feature.home.R
-import com.chalkmate.feature.home.internal.LocalThumbnailDecodeDispatcher
 import kotlinx.coroutines.Dispatchers
 import org.junit.Rule
 import org.junit.Test

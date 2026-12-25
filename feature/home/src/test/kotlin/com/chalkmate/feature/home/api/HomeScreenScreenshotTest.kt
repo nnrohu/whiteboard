@@ -10,8 +10,8 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import com.chalkmate.core.designsystem.ChalkmateTheme
 import com.chalkmate.core.testing.api.BetaPolishFixtures
+import com.chalkmate.core.ui.api.LocalThumbnailDecodeDispatcher
 import com.chalkmate.feature.home.R
-import com.chalkmate.feature.home.internal.LocalThumbnailDecodeDispatcher
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import com.github.takahirom.roborazzi.roborazziSystemPropertyOutputDirectory

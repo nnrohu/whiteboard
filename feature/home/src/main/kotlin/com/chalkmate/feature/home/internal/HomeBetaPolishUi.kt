@@ -1,16 +1,11 @@
 package com.chalkmate.feature.home.internal
 
-import android.graphics.BitmapFactory
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -22,46 +17,26 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetValue
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.compositionLocalOf
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.stringResource
 import com.chalkmate.core.designsystem.ChalkmateDimensions
 import com.chalkmate.core.designsystem.ChalkmateIcons
 import com.chalkmate.core.domain.api.BoardTemplate
+import com.chalkmate.core.ui.api.CachedThumbnailPreview
 import com.chalkmate.feature.home.R
-import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-
-/** Dispatcher used to decode cached board thumbnail PNG bytes off the main thread (`HT1`). */
-internal val LocalThumbnailDecodeDispatcher = compositionLocalOf<CoroutineDispatcher> { Dispatchers.Default }
 
 /**
- * Compact 16:9 board preview thumbnail decoded off the main thread from cached dry-page PNG
- * bytes (`HT1`). Falls back to a calm paper placeholder on cache miss or decode failure.
+ * Compact 16:9 board preview thumbnail delegating off-main-thread decoding to `core:ui`'s
+ * [CachedThumbnailPreview] (`HT1`, `PG2`, `S16-05`).
  */
 @Composable
 internal fun BoardThumbnailPreview(pngBytes: ByteArray?, modifier: Modifier = Modifier, fillWidth: Boolean = false) {
-    val decodeDispatcher = LocalThumbnailDecodeDispatcher.current
-    val bitmap by produceState<ImageBitmap?>(initialValue = null, key1 = pngBytes, key2 = decodeDispatcher) {
-        value = if (pngBytes == null) {
-            null
-        } else {
-            withContext(decodeDispatcher) { decodeThumbnailBitmap(pngBytes) }
-        }
-    }
     val borderStroke = dimensionResource(R.dimen.home_card_border_stroke)
     val iconSize = dimensionResource(R.dimen.home_icon_size)
     val shape = RoundedCornerShape(ChalkmateDimensions.ThumbnailCornerRadius)
@@ -76,41 +51,18 @@ internal fun BoardThumbnailPreview(pngBytes: ByteArray?, modifier: Modifier = Mo
         )
     }
 
-    Surface(
+    CachedThumbnailPreview(
+        pngBytes = pngBytes,
+        fallbackIcon = ChalkmateIcons.BackgroundPlain,
         modifier = sizeModifier,
         shape = shape,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(borderStroke, MaterialTheme.colorScheme.outlineVariant),
-    ) {
-        val decoded = bitmap
-        if (decoded != null) {
-            Image(
-                bitmap = decoded,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
-            )
-        } else {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(MaterialTheme.colorScheme.surfaceContainerLow),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = ChalkmateIcons.BackgroundPlain,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(iconSize),
-                )
-            }
-        }
-    }
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        borderColor = MaterialTheme.colorScheme.outlineVariant,
+        borderWidth = borderStroke,
+        placeholderIconTint = MaterialTheme.colorScheme.onSurfaceVariant,
+        placeholderIconSize = iconSize,
+    )
 }
-
-private fun decodeThumbnailBitmap(pngBytes: ByteArray): ImageBitmap? = runCatching {
-    BitmapFactory.decodeByteArray(pngBytes, 0, pngBytes.size)?.asImageBitmap()
-}.getOrNull()
 
 @Composable
 internal fun HomeTemplatesIconButton(enabled: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
