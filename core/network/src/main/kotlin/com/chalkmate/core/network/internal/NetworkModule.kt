@@ -5,7 +5,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.preferencesDataStore
 import com.chalkmate.core.network.api.GatewayClient
-import com.chalkmate.core.network.api.GatewayConfig
+import com.chalkmate.core.network.api.GatewayConfigProvider
 import com.chalkmate.core.network.api.GatewayTokenStore
 import dagger.Module
 import dagger.Provides
@@ -30,10 +30,6 @@ internal annotation class GatewayTokenPreferences
 internal object NetworkModule {
     @Provides
     @Singleton
-    fun provideGatewayConfig(): GatewayConfig = GatewayConfig(baseUrl = null, allowDebugLoopback = false)
-
-    @Provides
-    @Singleton
     @GatewayTokenPreferences
     fun provideGatewayTokenDataStore(@ApplicationContext context: Context): DataStore<Preferences> =
         context.gatewayTokenDataStore
@@ -56,8 +52,8 @@ internal object NetworkModule {
     @Provides
     @Singleton
     fun provideGatewayClient(
-        config: GatewayConfig,
+        configProvider: GatewayConfigProvider,
         tokenStore: GatewayTokenStore,
         engine: HttpClientEngine,
-    ): GatewayClient = KtorGatewayClient(config, tokenStore, engine)
+    ): GatewayClient = KtorGatewayClient(configProvider, tokenStore, engine)
 }

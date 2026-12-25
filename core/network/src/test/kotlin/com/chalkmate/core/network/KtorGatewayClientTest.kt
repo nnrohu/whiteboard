@@ -1,6 +1,7 @@
 package com.chalkmate.core.network
 
 import com.chalkmate.core.network.api.GatewayConfig
+import com.chalkmate.core.network.api.GatewayConfigProvider
 import com.chalkmate.core.network.api.GatewayErrorKind
 import com.chalkmate.core.network.api.GatewaySseEvent
 import com.chalkmate.core.network.api.GatewayStreamItem
@@ -33,6 +34,48 @@ class KtorGatewayClientTest {
         assertFailsWith<IllegalArgumentException> {
             GatewayConfig("http://10.0.2.2:8080", allowDebugLoopback = false).validatedBaseUrl()
         }
+        assertFailsWith<IllegalArgumentException> {
+            GatewayConfig("https://user:pass@api.example.com").validatedBaseUrl()
+        }
+        assertFailsWith<IllegalArgumentException> {
+            GatewayConfig("https://api.example.com?token=leak").validatedBaseUrl()
+        }
+    }
+
+    @Test
+    fun `dynamic GatewayConfigProvider updates isConfigured and target URL`() = runTest {
+        var currentConfig = GatewayConfig(null)
+        val seenHosts = mutableListOf<String>()
+        val engine = MockEngine { request ->
+            seenHosts.add(request.url.host)
+            when (request.url.encodedPath) {
+                "/v1/auth/beta-token" -> respond(
+                    content = """{"token":"jwt_dyn","tokenType":"bearer","expiresInSeconds":900}""",
+                    status = HttpStatusCode.OK,
+                    headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()),
+                )
+
+                else -> respond(
+                    content = buildString {
+                        append("event: completed\n")
+                        append("""data: {"runId":"run_d"}""")
+                        append("\n\n")
+                    },
+                    status = HttpStatusCode.OK,
+                    headers = headersOf(HttpHeaders.ContentType, ContentType.Text.EventStream.toString()),
+                )
+            }
+        }
+        val provider = object : GatewayConfigProvider {
+            override fun current(): GatewayConfig = currentConfig
+        }
+        val client = KtorGatewayClient(provider, InMemoryTokenStore(), engine)
+        assertTrue(!client.isConfigured)
+        currentConfig = GatewayConfig("https://staging.chalkmate.test")
+        assertTrue(client.isConfigured)
+        val items = client.streamAgentRun("{}").toList()
+        assertEquals(1, items.size)
+        assertTrue(seenHosts.all { it == "staging.chalkmate.test" })
     }
 
     @Test

@@ -35,6 +35,9 @@ data class GatewayConfig(val baseUrl: String? = null, val allowDebugLoopback: Bo
         val scheme = uri.scheme?.lowercase().orEmpty()
         val host = uri.host?.lowercase().orEmpty()
         require(host.isNotEmpty()) { "Gateway base URL must include a host." }
+        require(uri.userInfo == null && uri.query == null && uri.fragment == null) {
+            "Gateway base URL must not contain credentials, query parameters, or fragments."
+        }
         val allowed = scheme == "https" || (allowDebugLoopback && scheme == "http" && host in DEBUG_LOOPBACK_HOSTS)
         require(allowed) {
             "Gateway requires HTTPS (got scheme='$scheme', host='$host')."
@@ -72,6 +75,18 @@ interface GatewayTokenStore {
     suspend fun saveToken(token: String)
     suspend fun clearToken()
     suspend fun getOrCreateDeviceId(): String
+}
+
+/** Policy wrapper controlling whether explicit loopback HTTP URLs are accepted (never `true` in release). */
+data class GatewayLoopbackPolicy(val allowDebugLoopback: Boolean = false)
+
+/** Supplies live [GatewayConfig] updates to `KtorGatewayClient` without exposing HTTP internals. */
+interface GatewayConfigProvider {
+    /** Non-blocking snapshot of the latest known gateway configuration. */
+    fun current(): GatewayConfig
+
+    /** Awaits the authoritative persisted gateway configuration (e.g., on cold launch before a network call). */
+    suspend fun awaitCurrent(): GatewayConfig = current()
 }
 
 /** HTTP + SSE gateway client owned exclusively by `core:network` (ADR 0003, ADR 0004). */
