@@ -77,6 +77,8 @@ private const val TRAVERSAL_INDEX_PAGE_AREA = 2f
 private const val CHILD_INDEX_PAGE_BAR = 0
 private const val CHILD_INDEX_TOOLBAR = 1
 private const val CHILD_INDEX_PAGE = 2
+private const val ROTATE_STEP_DEGREES = 15.0
+private const val ROTATE_QUARTER_TURN_DEGREES = 90.0
 
 /**
  * Default palette version folded into revision-keyed saved page images (`F6`), matching `core:ink`
@@ -161,6 +163,11 @@ fun BoardRoute(
         onClipboardFeedbackShown = viewModel::onClipboardFeedbackShown,
         onSnapToShape = viewModel::onSnapSelectionToShape,
         onShapeSnapFeedbackShown = viewModel::onShapeSnapFeedbackShown,
+        onRotateLeft = { viewModel.onRotateSelection(-ROTATE_STEP_DEGREES) },
+        onRotateRight = { viewModel.onRotateSelection(ROTATE_STEP_DEGREES) },
+        onRotate90 = { viewModel.onRotateSelection(ROTATE_QUARTER_TURN_DEGREES) },
+        onResetRotation = viewModel::onResetSelectionRotation,
+        onRotationFeedbackShown = viewModel::onRotationFeedbackShown,
         onConvertToText = viewModel::onConvertSelectionToText,
         onHandwritingFeedbackShown = viewModel::onHandwritingFeedbackShown,
         onDeleteSelection = viewModel::onDeleteSelection, onClearSelection = viewModel::onClearSelection,
@@ -222,6 +229,11 @@ fun BoardScreen(
     onClipboardFeedbackShown: () -> Unit = {},
     onSnapToShape: () -> Unit = {},
     onShapeSnapFeedbackShown: () -> Unit = {},
+    onRotateLeft: () -> Unit = {},
+    onRotateRight: () -> Unit = {},
+    onRotate90: () -> Unit = {},
+    onResetRotation: () -> Unit = {},
+    onRotationFeedbackShown: () -> Unit = {},
     onConvertToText: () -> Unit = {},
     onHandwritingFeedbackShown: () -> Unit = {},
     onDeleteSelection: () -> Unit = {},
@@ -304,7 +316,9 @@ fun BoardScreen(
             onZoomOut, onFitPage, onZoomIn, onMovePage,
             onCopySelection, onPasteClipboard, onImportPdfClick,
             onPdfImportFeedbackShown, onClipboardFeedbackShown,
-            onSnapToShape, onShapeSnapFeedbackShown, onConvertToText, onHandwritingFeedbackShown,
+            onSnapToShape, onShapeSnapFeedbackShown,
+            onRotateLeft, onRotateRight, onRotate90, onResetRotation, onRotationFeedbackShown,
+            onConvertToText, onHandwritingFeedbackShown,
         ),
         modifier = modifier,
         pageContent = pageContent,
@@ -369,6 +383,11 @@ private data class BoardScreenActions(
     val onClipboardFeedbackShown: () -> Unit,
     val onSnapToShape: () -> Unit,
     val onShapeSnapFeedbackShown: () -> Unit,
+    val onRotateLeft: () -> Unit,
+    val onRotateRight: () -> Unit,
+    val onRotate90: () -> Unit,
+    val onResetRotation: () -> Unit,
+    val onRotationFeedbackShown: () -> Unit,
     val onConvertToText: () -> Unit,
     val onHandwritingFeedbackShown: () -> Unit,
 )
@@ -461,6 +480,7 @@ private fun BoardScreenContent(
                 onInsertImageClick = actions.onInsertImageClick,
                 onSelectPenWidthPreset = actions.onSelectPenWidthPreset,
                 onSelectHighlighterWidthPreset = actions.onSelectHighlighterWidthPreset,
+                compactInsertMenu = layoutConfig.compactInsertMenu,
             )
         },
         page = {
@@ -664,6 +684,8 @@ private fun BoardPageSurfaceFrame(
             handwritingFeedback = uiState.handwritingFeedback,
             onHandwritingFeedbackShown = actions.onHandwritingFeedbackShown,
             onOpenSettingsClick = actions.onSettingsClick,
+            rotationFeedback = uiState.rotationFeedback,
+            onRotationFeedbackShown = actions.onRotationFeedbackShown,
             modifier = Modifier.align(Alignment.TopCenter),
         )
     }
@@ -712,6 +734,12 @@ private fun androidx.compose.foundation.layout.BoxScope.BoardPageSurfaceBody(
             onBringToFront = actions.onBringSelectionToFront,
             onSendToBack = actions.onSendSelectionToBack,
             onCopy = actions.onCopySelection,
+            showRotate = uiState.singleSelectedElementId != null,
+            canResetRotation = uiState.canResetSelectedElementRotation,
+            onRotateLeft = actions.onRotateLeft,
+            onRotateRight = actions.onRotateRight,
+            onRotate90 = actions.onRotate90,
+            onResetRotation = actions.onResetRotation,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .padding(ChalkmateDimensions.AnnouncementMargin),

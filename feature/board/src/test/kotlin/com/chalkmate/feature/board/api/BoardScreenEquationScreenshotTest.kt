@@ -71,8 +71,11 @@ class BoardScreenEquationScreenshotTest {
         }
         composeTestRule.waitForIdle()
         val res = composeTestRule.activity.resources
-        val trigger = composeTestRule.onNodeWithContentDescription(res.getString(R.string.board_action_insert_equation))
+        composeTestRule.onNodeWithContentDescription(res.getString(R.string.board_action_insert_menu))
             .performScrollTo()
+            .performClick()
+        composeTestRule.waitForIdle()
+        val trigger = composeTestRule.onNodeWithText(res.getString(R.string.board_action_insert_equation))
         composeTestRule.mainClock.autoAdvance = false
         try {
             trigger.performClick()

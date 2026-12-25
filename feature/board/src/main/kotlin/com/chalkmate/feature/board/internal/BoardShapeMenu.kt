@@ -118,7 +118,7 @@ internal fun ShapesToolPickerButton(
 }
 
 @Composable
-private fun ShapesPickerMenu(
+internal fun ShapesPickerMenu(
     expanded: Boolean,
     activeShapeKind: ShapeKind?,
     shapeFilled: Boolean,

@@ -89,13 +89,14 @@ internal fun BoardToolbar(
     onInsertImageClick: () -> Unit = {},
     onSelectPenWidthPreset: (PenWidthPreset) -> Unit = {},
     onSelectHighlighterWidthPreset: (HighlighterWidthPreset) -> Unit = {},
+    compactInsertMenu: Boolean = false,
 ) {
     var isPopupOpen by remember { mutableStateOf(false) }
     var isShapeMenuOpen by remember { mutableStateOf(false) }
-    LaunchedEffect(inlinePalette) {
+    var isInsertMenuOpen by remember { mutableStateOf(false) }
+    LaunchedEffect(inlinePalette, compactInsertMenu, uiState.isCorrupt, uiState.isReady) {
         if (inlinePalette) isPopupOpen = false
-    }
-    LaunchedEffect(uiState.isCorrupt, uiState.isReady) {
+        if (!compactInsertMenu || uiState.isCorrupt || !uiState.isReady) isInsertMenuOpen = false
         if (uiState.isCorrupt || !uiState.isReady) isShapeMenuOpen = false
     }
 
@@ -106,7 +107,7 @@ internal fun BoardToolbar(
             traversalIndex = TRAVERSAL_INDEX_TOOLBAR
         }
     val safeSides = toolbarSafeSides(placement = placement, hasTopBar = hasTopBar)
-    val content: @Composable () -> Unit = {
+    ToolbarChromeLayout(placement = placement, safeSides = safeSides, modifier = barModifier) {
         ToolbarItemsContent(
             uiState = uiState,
             placement = placement,
@@ -129,6 +130,10 @@ internal fun BoardToolbar(
             isShapeMenuOpen = isShapeMenuOpen,
             onToggleShapeMenu = { isShapeMenuOpen = !isShapeMenuOpen },
             onDismissShapeMenu = { isShapeMenuOpen = false },
+            compactInsertMenu = compactInsertMenu,
+            isInsertMenuOpen = isInsertMenuOpen,
+            onToggleInsertMenu = { isInsertMenuOpen = !isInsertMenuOpen },
+            onDismissInsertMenu = { isInsertMenuOpen = false },
             onSelectShape = onSelectShape,
             onToggleShapeFilled = onToggleShapeFilled,
             onSelectTextTool = onSelectTextTool,
@@ -138,13 +143,6 @@ internal fun BoardToolbar(
             onSelectHighlighterWidthPreset = onSelectHighlighterWidthPreset,
         )
     }
-
-    ToolbarChromeLayout(
-        placement = placement,
-        safeSides = safeSides,
-        modifier = barModifier,
-        content = content,
-    )
 }
 
 @Composable
@@ -226,6 +224,10 @@ private fun ToolbarItemsContent(
     isShapeMenuOpen: Boolean,
     onToggleShapeMenu: () -> Unit,
     onDismissShapeMenu: () -> Unit,
+    compactInsertMenu: Boolean,
+    isInsertMenuOpen: Boolean,
+    onToggleInsertMenu: () -> Unit,
+    onDismissInsertMenu: () -> Unit,
     onSelectShape: (ShapeKind) -> Unit,
     onToggleShapeFilled: () -> Unit,
     onSelectTextTool: () -> Unit,
@@ -245,6 +247,10 @@ private fun ToolbarItemsContent(
         isShapeMenuOpen = isShapeMenuOpen,
         onToggleShapeMenu = onToggleShapeMenu,
         onDismissShapeMenu = onDismissShapeMenu,
+        compactInsertMenu = compactInsertMenu,
+        isInsertMenuOpen = isInsertMenuOpen,
+        onToggleInsertMenu = onToggleInsertMenu,
+        onDismissInsertMenu = onDismissInsertMenu,
         onSelectTool = onSelectTool,
         onSelectLasso = onSelectLasso,
         onSelectShape = onSelectShape,
@@ -298,6 +304,10 @@ private fun ToolSelectionGroup(
     isShapeMenuOpen: Boolean,
     onToggleShapeMenu: () -> Unit,
     onDismissShapeMenu: () -> Unit,
+    compactInsertMenu: Boolean,
+    isInsertMenuOpen: Boolean,
+    onToggleInsertMenu: () -> Unit,
+    onDismissInsertMenu: () -> Unit,
     onSelectTool: (DrawingTool) -> Unit,
     onSelectLasso: () -> Unit,
     onSelectShape: (ShapeKind) -> Unit,
@@ -314,6 +324,10 @@ private fun ToolSelectionGroup(
             isShapeMenuOpen = isShapeMenuOpen,
             onToggleShapeMenu = onToggleShapeMenu,
             onDismissShapeMenu = onDismissShapeMenu,
+            compactInsertMenu = compactInsertMenu,
+            isInsertMenuOpen = isInsertMenuOpen,
+            onToggleInsertMenu = onToggleInsertMenu,
+            onDismissInsertMenu = onDismissInsertMenu,
             onSelectTool = onSelectTool,
             onSelectLasso = onSelectLasso,
             onSelectShape = onSelectShape,
@@ -350,6 +364,10 @@ private fun ToolButtonsList(
     isShapeMenuOpen: Boolean,
     onToggleShapeMenu: () -> Unit,
     onDismissShapeMenu: () -> Unit,
+    compactInsertMenu: Boolean,
+    isInsertMenuOpen: Boolean,
+    onToggleInsertMenu: () -> Unit,
+    onDismissInsertMenu: () -> Unit,
     onSelectTool: (DrawingTool) -> Unit,
     onSelectLasso: () -> Unit,
     onSelectShape: (ShapeKind) -> Unit,
@@ -383,37 +401,25 @@ private fun ToolButtonsList(
         selected = uiState.isLassoActive,
         onClick = onSelectLasso,
     )
-    ShapesToolPickerButton(
-        activeShapeKind = uiState.activeShapeKind,
-        shapeFilled = uiState.shapeFilled,
-        expanded = isShapeMenuOpen,
-        onToggleMenu = onToggleShapeMenu,
-        onDismissMenu = onDismissShapeMenu,
+    ToolInsertControls(
+        uiState = uiState,
+        compactInsertMenu = compactInsertMenu,
+        isInsertMenuOpen = isInsertMenuOpen,
+        isShapeMenuOpen = isShapeMenuOpen,
+        onToggleInsertMenu = onToggleInsertMenu,
+        onDismissInsertMenu = onDismissInsertMenu,
+        onToggleShapeMenu = onToggleShapeMenu,
+        onDismissShapeMenu = onDismissShapeMenu,
         onSelectShape = onSelectShape,
-        onToggleFilled = onToggleShapeFilled,
-    )
-    ToolToggleButton(
-        icon = ChalkmateIcons.TextTool,
-        label = stringResource(R.string.board_tool_text),
-        selected = uiState.isTextToolActive,
-        onClick = onSelectTextTool,
-    )
-    ToolbarActionIconButton(
-        icon = ChalkmateIcons.Equation,
-        label = stringResource(R.string.board_action_insert_equation),
-        enabled = uiState.isReady && !uiState.isCorrupt,
-        onClick = onInsertEquationClick,
-    )
-    ToolbarActionIconButton(
-        icon = ChalkmateIcons.InsertImage,
-        label = stringResource(R.string.board_action_insert_image),
-        enabled = uiState.isReady && !uiState.isCorrupt,
-        onClick = onInsertImageClick,
+        onToggleShapeFilled = onToggleShapeFilled,
+        onSelectTextTool = onSelectTextTool,
+        onInsertEquationClick = onInsertEquationClick,
+        onInsertImageClick = onInsertImageClick,
     )
 }
 
 @Composable
-private fun ToolbarActionIconButton(icon: ImageVector, label: String, enabled: Boolean, onClick: () -> Unit) {
+internal fun ToolbarActionIconButton(icon: ImageVector, label: String, enabled: Boolean, onClick: () -> Unit) {
     val targetMin = ChalkmateDimensions.TouchTargetMin
     val onSurface = MaterialTheme.colorScheme.onSurface
     IconButton(
@@ -431,7 +437,7 @@ private fun ToolbarActionIconButton(icon: ImageVector, label: String, enabled: B
 }
 
 @Composable
-private fun ToolToggleButton(icon: ImageVector, label: String, selected: Boolean, onClick: () -> Unit) {
+internal fun ToolToggleButton(icon: ImageVector, label: String, selected: Boolean, onClick: () -> Unit) {
     val colors = ChalkmateTheme.colors
     val targetMin = ChalkmateDimensions.TouchTargetMin
     val containerSize = dimensionResource(R.dimen.board_tool_container_size)

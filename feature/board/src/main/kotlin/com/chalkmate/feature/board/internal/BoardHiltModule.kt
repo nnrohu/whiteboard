@@ -35,6 +35,7 @@ import com.chalkmate.core.domain.api.RedoUseCase
 import com.chalkmate.core.domain.api.ReorderElementsUseCase
 import com.chalkmate.core.domain.api.ReorderPagesUseCase
 import com.chalkmate.core.domain.api.ResizeElementsUseCase
+import com.chalkmate.core.domain.api.RotateSelectionUseCase
 import com.chalkmate.core.domain.api.SessionSettingsRepository
 import com.chalkmate.core.domain.api.SetPageBackgroundUseCase
 import com.chalkmate.core.domain.api.SetPageTitleUseCase
@@ -102,6 +103,7 @@ internal class BoardViewModelDependencies(
     val pasteElements: PasteElementsUseCase? = null,
     val snapSelectionToShape: SnapSelectionToShapeUseCase? = null,
     val recognizeStrokesToText: RecognizeStrokesToTextUseCase? = null,
+    val rotateSelection: RotateSelectionUseCase? = null,
 )
 
 @Module
@@ -197,6 +199,7 @@ internal abstract class BoardHiltModule {
                 pasteElements = extras.pasteElements,
                 snapSelectionToShape = SnapSelectionToShapeUseCase(boardReader, opLogWriter, teacherIdProvider, ids),
                 recognizeStrokesToText = extras.recognizeStrokesToText,
+                rotateSelection = RotateSelectionUseCase(boardReader, opLogWriter, teacherIdProvider, ids),
             )
         }
     }
