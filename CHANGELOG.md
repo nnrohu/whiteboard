@@ -6,11 +6,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-25
+
 ### Added
-- Sprint 15 (`Offline Classroom v0.7`, targeting `v0.7.0` / `versionCode = 6`): circular `RotateLeft`/`RotateRight` icons, `Arrange` icon, `PageThumbnailProvider` port/fake, and Play Store listing draft (`docs/release/play-store-listing.md`).
+- Compact Board `"Arrange"` dropdown menu (`LS7`) on widths `< 600 dp`, collapsing z-order (`Bring to front`, `Send to back`) and rotation (`-15°`, `+15°`, `90°`, `Reset`) behind a `>= 48 x 48 dp` layers button while keeping `Delete`/`Clear` quickly reachable (tablets keep flat inline buttons).
+- Cache-only `16:9` bordered page mini-thumbnails (`PG1`) inside the `"Pages"` jump sheet via `PageThumbnailProvider` and opaque per-page dry-page cache keys (`pg_<16-hex>_`), with calm paper-background placeholders and zero op-log decode.
+- Play Store listing and Data safety draft in `docs/release/play-store-listing.md` (`DOC1`).
 
 ### Changed
-- Synced `CHANGELOG.md` and `README.md` with shipped `v0.1.0`–`v0.6.0` releases, exact 6 allow-listed permissions (`ADR 0015` + `ADR 0016`), and `docs/security/threat-model.md`.
+- Redrew `ChalkmateIcons.RotateLeft`/`RotateRight` as circular arrows with centered mini-square, visually distinct from `Undo`/`Redo` (`LS7`).
+- Regenerated `baseline-prof.txt` (`32,873` rules) and `startup-prof.txt` (`24,105` rules) covering Board, `"Pages"`, Present, Share, and Home hot paths (`BP1`, dropping `coldStartupHomeFiftyBoardsProfile` TTFD to `369.2 ms` on `SM-M526B`).
+- Synced `CHANGELOG.md` and `README.md` with shipped releases, exact 6 allow-listed permissions (`ADR 0015` + `ADR 0016`), and `docs/security/threat-model.md`.
 
 ## [0.6.0] - 2026-12-25
 
