@@ -8,6 +8,7 @@ import android.view.MotionEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.Direction
+import androidx.test.uiautomator.StaleObjectException
 import androidx.test.uiautomator.UiAutomatorTestScope
 import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
@@ -195,12 +196,15 @@ internal class BoardE2eDriver(val scope: UiAutomatorTestScope) {
         assertStylusOnly(expectedOn)
     }
 
-    fun assertStylusOnly(expectedOn: Boolean) = assertTrue(
-        "Expected '${BoardLabels.TOOL_STYLUS_ONLY}' checked=$expectedOn",
-        awaitCondition(UI_TIMEOUT_MS) {
-            findStylusOnlyToggleOrNull()?.isChecked == expectedOn
-        },
-    )
+    fun assertStylusOnly(expectedOn: Boolean) {
+        findStylusOnlyToggle()
+        assertTrue(
+            "Expected '${BoardLabels.TOOL_STYLUS_ONLY}' checked=$expectedOn",
+            awaitCondition(UI_TIMEOUT_MS) {
+                findStylusOnlyToggleOrNull()?.isChecked == expectedOn
+            },
+        )
+    }
 
     fun assertHintVisible(text: String) = assertNotNull(
         "Expected hint '$text'",
@@ -310,7 +314,11 @@ internal class BoardE2eDriver(val scope: UiAutomatorTestScope) {
     private fun scrollAnyContainerFor(probe: () -> UiObject2?): UiObject2? =
         scope.device.findObjects(By.scrollable(true)).firstNotNullOfOrNull { container ->
             // On compact phones (360-411 dp), toolbar/page-bar buttons (Undo/Redo/Zoom/Colour) can scroll off-screen.
-            val bounds = container.visibleBounds
+            val bounds = try {
+                container.visibleBounds
+            } catch (_: StaleObjectException) {
+                return@firstNotNullOfOrNull probe()
+            }
             val dirs = if (bounds.height() > bounds.width()) {
                 listOf(Direction.DOWN, Direction.UP)
             } else {
@@ -324,7 +332,11 @@ internal class BoardE2eDriver(val scope: UiAutomatorTestScope) {
         var canScroll = true
         var attempts = 0
         while (found == null && canScroll && attempts < MAX_ACTION_SCROLLS) {
-            canScroll = container.scroll(direction, SCROLL_PERCENT)
+            canScroll = try {
+                container.scroll(direction, SCROLL_PERCENT)
+            } catch (_: StaleObjectException) {
+                false
+            }
             scope.device.waitForIdle()
             found = probe()
             attempts++
@@ -347,15 +359,7 @@ internal class BoardE2eDriver(val scope: UiAutomatorTestScope) {
     }.visibleBounds
 
     private fun findStylusOnlyToggle(): UiObject2 {
-        val found = findStylusOnlyToggleOrNull() ?: scope.device.findObjects(By.scrollable(true))
-            .firstNotNullOfOrNull { container ->
-                // On compact layouts the toolbar scrolls horizontally or vertically; probe scrollables.
-                container.scroll(Direction.RIGHT, SCROLL_PERCENT)
-                findStylusOnlyToggleOrNull() ?: run {
-                    container.scroll(Direction.DOWN, SCROLL_PERCENT)
-                    findStylusOnlyToggleOrNull()
-                }
-            }
+        val found = findStylusOnlyToggleOrNull() ?: scrollAnyContainerFor(::findStylusOnlyToggleOrNull)
         return found ?: scope.onElement(timeoutMs = UI_TIMEOUT_MS) {
             isCheckable && hasDesc(BoardLabels.TOOL_STYLUS_ONLY)
         }

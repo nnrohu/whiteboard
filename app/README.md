@@ -22,6 +22,7 @@ None: nothing depends on `app`.
 | `BoardInkPageSlot` / `PresentInkSurface` | Maps `BoardPageSlotState` (including elements, shapes, text-tap callbacks, lasso selection, resize-handle style tokens, placeholder colours, pen/highlighter width presets, and `AppInkImageProvider`) into `core:ink`'s `InkDrawingSurface` and `PresentPageSlotState` (including laser tokens, widths, placeholder colours, and `AppInkImageProvider`) into `InkPresentSurface` (`ADR 0007`, `S2-13`, `S3-10`, `S3-12`, `S6-10`, `S7-09`, `S8-10`) |
 | `BenchmarkSeedProvider` / `BenchmarkBoardSeeder` / `BenchmarkManyBoardsSeeder` | `benchmark`-build-only exported `ContentProvider` (`com.advik.whiteboard.benchmark.seed`) supporting `seed` (1,000-stroke board, `S1-21`) and `seed_boards` (50 boards × 20 strokes with `startOnHome = true`, `S3-14`); guarded from leaking into `debug`, `release`, `nonMinifiedRelease`, and `benchmarkRelease` manifests by `CheckNoBenchmarkSeedProviderTask` (`R3`, `S3-03`) |
 | `src/main/generated/baselineProfiles/` | Checked-in `baseline-prof.txt` and `startup-prof.txt` generated on `SM-M526B` (Android 13) by `:baselineprofile` (`S3-15`, PR #110) |
+| `src/debug/` (`TestPdfFileProvider`) | Debug-only non-exported `FileProvider` subclass (`${applicationId}.testpdfprovider`, `@xml/file_paths`) used by `AppPdfPageImporterInstrumentedTest` to test external-authority PDF imports without leaking into `release` or `benchmark` (`PI2`, `S13-09`) |
 
 ## Allowed dependencies
 Everything. See [docs/architecture.md](../docs/architecture.md#modules); anything else fails the build.

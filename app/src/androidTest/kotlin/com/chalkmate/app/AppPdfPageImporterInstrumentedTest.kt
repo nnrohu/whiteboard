@@ -50,7 +50,7 @@ class AppPdfPageImporterInstrumentedTest {
     @Test
     fun rendersValidTwoPagePdfOntoWhitePngWithinPageCap(): Unit = runBlocking {
         val pdfFile = writeSyntheticPdf(name = "two_pages.pdf", pageCount = 2, widthPt = 640, heightPt = 360)
-        val uri = FileProvider.getUriForFile(context, testExternalAuthority(), pdfFile)
+        val uri = externalTestUri(pdfFile)
 
         val imported = importer.renderPdfPages(uri.toString(), MAX_IMPORT_PDF_PAGES).getOrThrow()
 
@@ -71,7 +71,7 @@ class AppPdfPageImporterInstrumentedTest {
     @Test
     fun streamsPagesSequentiallyAndAbortsOnConsumerError(): Unit = runBlocking {
         val pdfFile = writeSyntheticPdf(name = "stream_three.pdf", pageCount = 3, widthPt = 640, heightPt = 360)
-        val uri = FileProvider.getUriForFile(context, testExternalAuthority(), pdfFile)
+        val uri = externalTestUri(pdfFile)
         val indices = mutableListOf<Int>()
         val summary = importer.renderPdfPagesStream(uri.toString(), MAX_IMPORT_PDF_PAGES) { index, pngBytes ->
             indices += index
@@ -94,7 +94,7 @@ class AppPdfPageImporterInstrumentedTest {
     @Test
     fun capsImportAtTwentyPagesAndMarksTruncated(): Unit = runBlocking {
         val pdfFile = writeSyntheticPdf(name = "twenty_two_pages.pdf", pageCount = 22, widthPt = 320, heightPt = 180)
-        val uri = FileProvider.getUriForFile(context, testExternalAuthority(), pdfFile)
+        val uri = externalTestUri(pdfFile)
 
         val imported = importer.renderPdfPages(uri.toString(), MAX_IMPORT_PDF_PAGES).getOrThrow()
 
@@ -113,7 +113,7 @@ class AppPdfPageImporterInstrumentedTest {
         assertTrue(selfResult.isFailure)
         assertIs<IllegalArgumentException>(selfResult.exceptionOrNull())
 
-        val externalCorruptUri = FileProvider.getUriForFile(context, testExternalAuthority(), corruptFile)
+        val externalCorruptUri = externalTestUri(corruptFile)
         val corruptResult = importer.renderPdfPages(externalCorruptUri.toString(), MAX_IMPORT_PDF_PAGES)
         assertTrue(corruptResult.isFailure)
 
@@ -126,7 +126,8 @@ class AppPdfPageImporterInstrumentedTest {
         assertIs<IllegalArgumentException>(blankResult.exceptionOrNull())
     }
 
-    private fun testExternalAuthority(): String = "${context.packageName}.testpdfprovider"
+    private fun externalTestUri(file: File): Uri =
+        FileProvider.getUriForFile(context, "${context.packageName}.testpdfprovider", file)
 
     private fun writeSyntheticPdf(name: String, pageCount: Int, widthPt: Int, heightPt: Int): File {
         val output = File(exportsDir, name)
