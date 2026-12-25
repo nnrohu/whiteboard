@@ -3,6 +3,7 @@ package com.chalkmate.app.di
 import android.content.Context
 import com.chalkmate.app.AppBoardThumbnailProvider
 import com.chalkmate.app.AppInkImageProvider
+import com.chalkmate.app.AppPageThumbnailProvider
 import com.chalkmate.app.pdf.AppBoardBackupExporter
 import com.chalkmate.app.pdf.AppBoardBackupImporter
 import com.chalkmate.app.pdf.AppBoardImageExporter
@@ -26,6 +27,7 @@ import com.chalkmate.core.domain.api.IdGenerator
 import com.chalkmate.core.domain.api.InMemoryElementClipboard
 import com.chalkmate.core.domain.api.LocalImageAssetStore
 import com.chalkmate.core.domain.api.OpLogWriter
+import com.chalkmate.core.domain.api.PageThumbnailProvider
 import com.chalkmate.core.domain.api.PdfPageImporter
 import com.chalkmate.core.domain.api.PdfPageStreamImporter
 import com.chalkmate.core.domain.api.ResolveStartDestinationUseCase
@@ -130,6 +132,20 @@ internal object AppModule {
     @Provides
     @Singleton
     fun provideBoardThumbnailProvider(provider: AppBoardThumbnailProvider): BoardThumbnailProvider = provider
+
+    @Provides
+    @Singleton
+    fun provideAppPageThumbnailProvider(
+        @ApplicationContext context: Context,
+        dispatcherProvider: DispatcherProvider,
+    ): AppPageThumbnailProvider = AppPageThumbnailProvider(
+        cacheDir = context.cacheDir,
+        dispatchers = dispatcherProvider,
+    )
+
+    @Provides
+    @Singleton
+    fun providePageThumbnailProvider(provider: AppPageThumbnailProvider): PageThumbnailProvider = provider
 
     @Provides
     @Singleton

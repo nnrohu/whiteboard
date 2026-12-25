@@ -94,4 +94,34 @@ class DryPageThumbnailLookupTest {
         assertEquals(File(cache.dir, "$keyA.png").absolutePath, hitA?.absolutePath)
         assertNull(findLatestDryPageThumbnail(cacheDir, BoardId("b_boardC")))
     }
+
+    @Test
+    fun `page lookup isolates pages on the same board and returns newest revision`(@TempDir dir: Path) {
+        val cacheDir = dir.toFile()
+        val board = BoardId("b_pages01")
+        val page1 = PageId("p_one")
+        val page2 = PageId("p_two")
+        val page3 = PageId("p_missing")
+        val cache = DryPageFileCache(cacheDir)
+
+        val p1Old = computeRevisionImageKey(dryPageImageKey(board, page1, 1L, 640, 360, lightPalette))
+        val p1New = computeRevisionImageKey(dryPageImageKey(board, page1, 2L, 640, 360, lightPalette))
+        val p2Key = computeRevisionImageKey(dryPageImageKey(board, page2, 1L, 640, 360, lightPalette))
+        assertEquals(true, cache.save(p1Old) { out -> out.write(byteArrayOf(1)).let { true } })
+        File(cache.dir, "$p1Old.png").setLastModified(1_000L)
+        assertEquals(true, cache.save(p1New) { out -> out.write(byteArrayOf(2)).let { true } })
+        File(cache.dir, "$p1New.png").setLastModified(5_000L)
+        assertEquals(true, cache.save(p2Key) { out -> out.write(byteArrayOf(3)).let { true } })
+        File(cache.dir, "$p2Key.png").setLastModified(9_000L)
+
+        assertEquals(
+            File(cache.dir, "$p1New.png").absolutePath,
+            findLatestDryPageThumbnailForPage(cacheDir, board, page1)?.absolutePath,
+        )
+        assertEquals(
+            File(cache.dir, "$p2Key.png").absolutePath,
+            findLatestDryPageThumbnailForPage(cacheDir, board, page2)?.absolutePath,
+        )
+        assertNull(findLatestDryPageThumbnailForPage(cacheDir, board, page3))
+    }
 }

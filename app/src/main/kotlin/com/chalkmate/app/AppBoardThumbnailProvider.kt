@@ -93,7 +93,7 @@ internal class AppBoardThumbnailProvider(
     internal fun cachedSizeBytes(): Int = cache.size()
 }
 
-private fun encodeDownscaledThumbnailPng(file: File): ByteArray? {
+internal fun encodeDownscaledThumbnailPng(file: File): ByteArray? {
     var decoded: Bitmap? = null
     var scaled: Bitmap? = null
     return try {

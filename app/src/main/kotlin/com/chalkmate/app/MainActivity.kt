@@ -50,6 +50,9 @@ class MainActivity : ComponentActivity() {
     internal lateinit var thumbnailProvider: AppBoardThumbnailProvider
 
     @Inject
+    internal lateinit var pageThumbnailProvider: AppPageThumbnailProvider
+
+    @Inject
     internal lateinit var dispatchers: DispatcherProvider
 
     override val fullyDrawnReporter: FullyDrawnReporter by lazy {
@@ -95,6 +98,9 @@ class MainActivity : ComponentActivity() {
         }
         if (::thumbnailProvider.isInitialized) {
             thumbnailProvider.clear()
+        }
+        if (::pageThumbnailProvider.isInitialized) {
+            pageThumbnailProvider.clear()
         }
     }
 }

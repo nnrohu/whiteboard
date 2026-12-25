@@ -154,7 +154,7 @@ class DryPageDiskCacheTest {
         val base = dryPageImageKey(board1, page1, pageRevision = 42L, 1280, 720, lightPalette, paletteVersion = "1")
         val baseKey = computeRevisionImageKey(base)
         assertEquals(baseKey, computeRevisionImageKey(base.copy()))
-        assertTrue(baseKey.matches(Regex("b_[0-9a-f]{32}/rev_[0-9a-f]{16}_[0-9a-f]{16}")))
+        assertTrue(baseKey.matches(Regex("b_[0-9a-f]{32}/pg_[0-9a-f]{16}_rev_[0-9a-f]{16}_[0-9a-f]{16}")))
         assertTrue(baseKey.startsWith("${board1.derivedFilesFolderName()}/"))
         assertTrue(
             computeRevisionImageKey(dryPageImageKey(null, page1, 42L, 1280, 720, lightPalette, "1"))
