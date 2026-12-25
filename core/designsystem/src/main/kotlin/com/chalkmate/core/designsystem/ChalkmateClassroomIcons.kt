@@ -25,8 +25,9 @@ private val rotateLeftIcon: ImageVector by lazy {
     classroomStrokedIcon(
         name = "ChalkmateRotateLeft",
         paths = listOf(
-            "M9,5L5,9L9,13",
-            "M5,9H14A5,5 0 0,1 14,19H11",
+            "M7,7.2A7,7 0 1,1 5,12",
+            "M7,3V7.2H11.2",
+            "M10,10H14V14H10Z",
         ),
     )
 }
@@ -35,8 +36,20 @@ private val rotateRightIcon: ImageVector by lazy {
     classroomStrokedIcon(
         name = "ChalkmateRotateRight",
         paths = listOf(
-            "M15,5L19,9L15,13",
-            "M19,9H10A5,5 0 0,0 10,19H13",
+            "M17,7.2A7,7 0 1,0 19,12",
+            "M17,3V7.2H12.8",
+            "M10,10H14V14H10Z",
+        ),
+    )
+}
+
+private val arrangeIcon: ImageVector by lazy {
+    classroomStrokedIcon(
+        name = "ChalkmateArrange",
+        paths = listOf(
+            "M12,3L20,7.5L12,12L4,7.5Z",
+            "M4,12L12,16.5L20,12",
+            "M4,16.5L12,21L20,16.5",
         ),
     )
 }
@@ -66,6 +79,10 @@ val ChalkmateIcons.RotateRight: ImageVector
 /** Reset element rotation to 0° icon (`RT1`, `S14-01`). */
 val ChalkmateIcons.RotateReset: ImageVector
     get() = rotateResetIcon
+
+/** Compact selection bar `"Arrange"` layers icon (`LS7`, `S15-01`). */
+val ChalkmateIcons.Arrange: ImageVector
+    get() = arrangeIcon
 
 private fun classroomStrokedIcon(name: String, paths: List<String>): ImageVector = ImageVector.Builder(
     name = name,

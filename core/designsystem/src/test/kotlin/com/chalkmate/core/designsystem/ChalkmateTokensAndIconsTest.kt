@@ -129,6 +129,7 @@ class ChalkmateTokensAndIconsTest {
         ChalkmateIcons.RotateLeft,
         ChalkmateIcons.RotateRight,
         ChalkmateIcons.RotateReset,
+        ChalkmateIcons.Arrange,
     )
 
     @Test
