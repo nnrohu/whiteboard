@@ -638,6 +638,15 @@ object ChalkmateIcons {
         )
     }
 
+    val Equation: ImageVector by lazy {
+        strokedIcon(
+            name = "ChalkmateEquation",
+            paths = listOf(
+                "M18,6V4H6L13,12L6,20H18V18",
+            ),
+        )
+    }
+
     private fun filledIcon(name: String, pathData: String): ImageVector = ImageVector.Builder(
         name = name,
         defaultWidth = ChalkmateDimensions.IconSize,
