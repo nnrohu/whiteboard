@@ -19,6 +19,8 @@ rules CI enforces. The reasons behind the big choices are in the ADRs:
 - [ADR 0014: `reorder_elements` and `canvas-ops` 1.6](adr/0014-reorder-elements-and-canvas-ops-1-6.md)
 - [ADR 0015: ML Kit Digital Ink and release network permission allow-list](adr/0015-mlkit-digital-ink-and-network-allowlist.md)
 - [ADR 0016: Allow ML Kit WorkManager transitive permissions in release allow-list](adr/0016-mlkit-workmanager-transitive-permissions.md)
+- [ADR 0017: Autopilot v1 — Google Gemini gateway, beta JWT auth, and `agent-tools` 1.0](adr/0017-autopilot-v1-gemini-gateway-and-agent-tools.md)
+- [ADR 0018: Teacher undo/redo for `Author.Ai` op groups and derived AI attribution](adr/0018-ai-group-undo-redo-and-attribution.md)
 
 Words in *italics* are defined in the [glossary](glossary.md).
 
