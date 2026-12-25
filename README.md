@@ -8,7 +8,7 @@
 
 A local-first Android whiteboard for classroom teachers, built with Kotlin, Jetpack Compose, Jetpack Ink, and Clean Architecture — designed around a single auditable `CanvasOp` operation log that will also govern a future AI teaching assistant.
 
-> **Status:** Signed offline beta releases live on [GitHub Releases](https://github.com/nnrohu/whiteboard/releases) (latest shipped: **`v0.8.0`**, `versionCode = 7`; `applicationId = com.advik.whiteboard`). Cloud/AI Autopilot (`core:network`, `core:ai`, `feature:autopilot`, `backend/`) is planned and not yet shipped.
+> **Status:** Signed beta releases live on [GitHub Releases](https://github.com/nnrohu/whiteboard/releases) (latest shipped: **`v0.9.0`**, `versionCode = 8`; `applicationId = com.advik.whiteboard`). Autopilot v1 (Vertical Slice 1) is implemented end-to-end and ships **unconfigured/offline-first** by default (`baseUrl = null`, zero API keys in the APK); live Cloud Run gateway hosting follows later.
 
 ## Features
 
@@ -21,7 +21,7 @@ A local-first Android whiteboard for classroom teachers, built with Kotlin, Jetp
 | On-device handwriting (`core:recognition`) | Implemented | Opt-in English & Hindi ML Kit Digital Ink `19.0.0` (pack downloaded only on explicit teacher tap; inference runs offline on-device) |
 | Single write path & fast open | Implemented | Append-only `CanvasOp` op log in Room (`canvas-ops` `1.6`), dry-page PNG cache, saved-image-first open, Baseline Profile & Macrobenchmarks |
 | Security & permissions | Verified | Exact 6 allow-listed release permissions ([ADR 0015](docs/adr/0015-mlkit-digital-ink-and-network-allowlist.md), [ADR 0016](docs/adr/0016-mlkit-workmanager-transitive-permissions.md)), `android:allowBackup="false"` with explicit XML exclude rules, zero storage/camera/mic/location permissions, zero accounts, zero board uploads; see [threat-model.md](docs/security/threat-model.md) |
-| AI lesson assistant (`core:ai`, `backend/`) | Planned | Future backend gateway + validated tool calls mapped to `CanvasOp`s (no API keys in APK) |
+| AI lesson assistant (`core:network`, `core:ai`, `feature:autopilot`, `backend/agent-gateway/`) | Vertical Slice 1 implemented | Strict `agent-tools` `1.0` contract, FastAPI gateway (`MockLlmProvider` + `GeminiLlmProvider`, beta JWT, `$1/day` cap), Ktor `3.6.3` + Keystore AES-GCM, draft preview + explicit `Accept & apply` / `Discard`; ships unconfigured by default (no API keys in APK) |
 
 ## Prerequisites
 

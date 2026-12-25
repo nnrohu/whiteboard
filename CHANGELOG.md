@@ -6,6 +6,22 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-25
+
+### Added
+- `contracts/agent-tools.schema.json` `1.0` (Draft 2020-12 strict schema covering `create_page`, `set_page_background`, `set_page_title`, `add_text`, `add_shape`, and `add_equation` bounded to `1600×900` page units and design-token colors; zero destructive tools or raw image bytes), with 6 valid + 7 invalid shared fixtures, `AgentToolsSchemaTest`, [ADR 0017](docs/adr/0017-autopilot-v1-gemini-gateway-and-agent-tools.md), and [autopilot-v1.md](docs/specs/autopilot-v1.md).
+- Pure-Kotlin Autopilot ports & use cases in `core:domain` (`AiProvider`, `AiRunRequest`, `AiBoardSnapshot`, `Board.toAiSnapshot()`, `AiToolCall`, `AiStreamEvent`, `AiErrorKind`, `AiDraft`, `GenerateLessonPlanUseCase`, `AcceptAiDraftUseCase`) and `FakeAiProvider` in `core:testing`.
+- `backend/agent-gateway/` (FastAPI, Python `>=3.12` via `uv`, non-root read-only `Dockerfile` + `compose.yaml`): `GET /healthz`, `POST /v1/auth/beta-token` (short-lived HS256 JWT + sliding-window rate limit), `POST /v1/agent/run` (native FastAPI `EventSourceResponse` SSE with pre-stream auth/rate-limit/`$1.00/device/UTC day` cost cap dependency), deterministic `MockLlmProvider` (default), `GeminiLlmProvider` (`google-genai`, manual function calling), server-side Draft 2020-12 validation, and a dedicated `CI/Backend` GitHub Actions job (`ruff`, `mypy`, `pytest`).
+- `core:network` Ktor `3.6.3` OkHttp client (`GatewayClient`, `GatewayConfig` enforcing HTTPS outside explicit debug loopback, single 401 refresh retry, SSE parser via `ByteReadChannel.readLine()`) and `KeystoreTokenStore` (Android Keystore AES-256-GCM + DataStore Preferences, zero deprecated `EncryptedSharedPreferences`).
+- `core:ai` `GatewayAiProvider` serializing sanitized text/bounds snapshots (zero raw image bytes/asset IDs) and strictly re-validating every streamed `tool_call` before surfacing it.
+- `feature:autopilot` stateless review screen (`AutopilotRoute`, `AutopilotScreen`, `AutopilotViewModel`), wired from Board's new `ChalkmateIcons.Autopilot` sparkle button via `ChalkmateRoute.Autopilot(boardId, pageId)` — calm offline/unconfigured banner by default (`baseUrl = null`), zero unreviewed board writes before explicit **`Accept & apply`**.
+- `OfflineV9AutopilotE2eTest` verifying unconfigured offline UX, privacy note, disabled `Draft lesson`, and stroke preservation.
+
+### Changed
+- `S17-00` E2E menu helper fast-path (`BoardInsertMenuE2eHelpers`, `BoardArrangeMenuE2eHelpers`) eliminated ~45 s wasted container scroll loops on compact phones (`< 600 dp`) and added a 3-retry `By.desc` + `waitForIdle()` stale guard for API 24, cutting `:e2e` on `SM-M526B` from **`2,022.2 s` (`33.7 min`, 50 tests)** to **`1,182.2 s` (`19.7 min`, 52 tests)** (`-41.5%`).
+- Synced `docs/security/threat-model.md` (`T11`), `docs/release/teacher-beta-checklist.md`, and `docs/release/play-store-listing.md` to `v0.9.0`.
+- Release APK size: `38,804,752 B` (`+187 KB` vs `v0.8.0`), exact 6 allow-listed permissions (`status: OK`), `allowBackup="false"`, `testpdfprovider = 0`, zero secrets in APK DEX/properties.
+
 ## [0.8.0] - 2026-12-25
 
 ### Added
