@@ -1,0 +1,11 @@
+{
+  "schemaVersion": "1.0",
+  "toolCallId": "tc_bad04color",
+  "tool": "add_text",
+  "args": {
+    "pageId": "p_01page",
+    "bounds": { "x": 80, "y": 60, "w": 200, "h": 100 },
+    "text": "Raw hex",
+    "style": { "font": "print", "color": "#FF0000" }
+  }
+}

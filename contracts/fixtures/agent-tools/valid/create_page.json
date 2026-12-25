@@ -1,0 +1,9 @@
+{
+  "schemaVersion": "1.0",
+  "toolCallId": "tc_01createpage",
+  "tool": "create_page",
+  "args": {
+    "background": "ruled",
+    "title": "Light Reactions"
+  }
+}

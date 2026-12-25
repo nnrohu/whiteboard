@@ -1,0 +1,11 @@
+{
+  "schemaVersion": "1.0",
+  "toolCallId": "tc_bad03bounds",
+  "tool": "add_text",
+  "args": {
+    "pageId": "p_01page",
+    "bounds": { "x": 1800, "y": 60, "w": 200, "h": 100 },
+    "text": "Off canvas",
+    "style": { "font": "print", "color": "ink.default" }
+  }
+}

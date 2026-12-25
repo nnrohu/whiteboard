@@ -1,0 +1,11 @@
+{
+  "schemaVersion": "1.0",
+  "toolCallId": "tc_04addtext",
+  "tool": "add_text",
+  "args": {
+    "pageId": "p_01page",
+    "bounds": { "x": 80, "y": 60, "w": 640, "h": 120 },
+    "text": "Photosynthesis converts sunlight into chemical energy.",
+    "style": { "font": "print", "size": 32, "color": "ink.default" }
+  }
+}

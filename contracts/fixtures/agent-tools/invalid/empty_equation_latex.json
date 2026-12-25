@@ -1,0 +1,11 @@
+{
+  "schemaVersion": "1.0",
+  "toolCallId": "tc_bad07empty",
+  "tool": "add_equation",
+  "args": {
+    "pageId": "p_01page",
+    "bounds": { "x": 80, "y": 60, "w": 400, "h": 100 },
+    "latex": "",
+    "style": { "font": "print", "color": "ink.default" }
+  }
+}

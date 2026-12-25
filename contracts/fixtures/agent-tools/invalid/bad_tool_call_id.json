@@ -1,0 +1,8 @@
+{
+  "schemaVersion": "1.0",
+  "toolCallId": "bad_id",
+  "tool": "create_page",
+  "args": {
+    "background": "plain"
+  }
+}
