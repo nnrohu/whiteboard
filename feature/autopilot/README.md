@@ -10,9 +10,9 @@ Types other modules may use live in `com.chalkmate.feature.autopilot.api`. Every
 
 | Type | What it does |
 | --- | --- |
-| `AutopilotRoute`, `AutopilotScreen` | Stateless Compose prompt -> streaming status -> draft preview -> explicit `Accept & apply` / `Discard` UI, with `Open Settings` action on the unconfigured banner (`S17-06`, `S18-05`, ADR 0017) |
-| `AutopilotViewModel` | Hilt ViewModel coordinating `GenerateLessonPlanUseCase`, `AcceptAiDraftUseCase`, and optional `GatewayEndpointRepository` live configuration observation with zero unreviewed board writes |
-| `AutopilotUiState`, `AutopilotPhase`, `AutopilotDraftItem`, `AutopilotDraftKind` | Immutable state and human-readable preview models |
+| `AutopilotRoute`, `AutopilotScreen` | Stateless Compose prompt -> streaming status -> page-grouped draft preview with per-item checkboxes (`create_page` cascades to dependent `tempPageId` items) -> explicit `Accept & apply` / `Discard` UI, with `Open Settings` action on the unconfigured banner (`S17-06`, `S18-05`, `S19-05`, ADR 0017, ADR 0019) |
+| `AutopilotViewModel` | Hilt ViewModel coordinating `GenerateLessonPlanUseCase`, `AcceptAiDraftUseCase` (with `selectedToolCallIds`), and optional `GatewayEndpointRepository` live configuration observation with zero unreviewed board writes |
+| `AutopilotUiState`, `AutopilotPhase`, `AutopilotDraftItem`, `AutopilotPreviewGroup`, `AutopilotDraftKind` | Immutable state and page-grouped preview models |
 
 ## Allowed dependencies
 `core:domain`, `core:ui`, `core:designsystem`. Never another feature. See [docs/architecture.md](../../docs/architecture.md#modules); anything else fails the build.

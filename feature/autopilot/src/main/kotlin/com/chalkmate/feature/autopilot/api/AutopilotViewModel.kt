@@ -95,6 +95,7 @@ class AutopilotViewModel internal constructor(
                     errorMessage = null,
                     draft = null,
                     previewItems = emptyList(),
+                    selectedToolCallIds = emptySet(),
                 )
             }
             streamJob = viewModelScope.launch {
@@ -112,6 +113,7 @@ class AutopilotViewModel internal constructor(
                 statusMessage = null,
                 draft = null,
                 previewItems = emptyList(),
+                selectedToolCallIds = emptySet(),
             )
         }
     }
@@ -127,17 +129,44 @@ class AutopilotViewModel internal constructor(
                 errorMessage = null,
                 draft = null,
                 previewItems = emptyList(),
+                selectedToolCallIds = emptySet(),
             )
         }
     }
 
+    fun onToggleItem(toolCallId: String) {
+        _uiState.update { state ->
+            val items = state.previewItems
+            val target = items.firstOrNull { it.toolCallId == toolCallId } ?: return@update state
+            val next = state.selectedToolCallIds.toMutableSet()
+            if (toolCallId in next) {
+                next.remove(toolCallId)
+                val tempPage = target.createsTempPageId
+                if (tempPage != null) {
+                    items.filter { it.dependsOnTempPageId == tempPage }.forEach { next.remove(it.toolCallId) }
+                }
+            } else {
+                val parentTemp = target.dependsOnTempPageId
+                val parentSelected = parentTemp == null || items.any {
+                    it.createsTempPageId == parentTemp && it.toolCallId in next
+                }
+                if (parentSelected) {
+                    next.add(toolCallId)
+                }
+            }
+            state.copy(selectedToolCallIds = next)
+        }
+    }
+
     fun onAcceptAndApply() {
-        val draft = _uiState.value.draft ?: return
-        if (_uiState.value.phase != AutopilotPhase.PREVIEW) return
+        val state = _uiState.value
+        val draft = state.draft ?: return
+        if (state.phase != AutopilotPhase.PREVIEW || state.selectedCount == 0) return
+        val selectedIds = state.selectedToolCallIds
         _uiState.update { it.copy(phase = AutopilotPhase.APPLYING, errorKind = null, errorMessage = null) }
         viewModelScope.launch {
             try {
-                withContext(dispatchers.io) { acceptAiDraft(draft) }
+                withContext(dispatchers.io) { acceptAiDraft(draft, selectedToolCallIds = selectedIds) }
                 _uiState.update {
                     it.copy(
                         phase = AutopilotPhase.APPLIED,
@@ -178,7 +207,10 @@ class AutopilotViewModel internal constructor(
                 is AiStreamEvent.ToolCall -> {
                     toolCalls.add(event.call)
                     _uiState.update { state ->
-                        state.copy(previewItems = toolCalls.map(AiToolCall::toDraftItem))
+                        state.copy(
+                            previewItems = buildDraftItems(toolCalls, targetPageId),
+                            selectedToolCallIds = state.selectedToolCallIds + event.call.toolCallId,
+                        )
                     }
                 }
 
@@ -191,12 +223,16 @@ class AutopilotViewModel internal constructor(
                         toolCalls = toolCalls.toList(),
                         summary = event.summary,
                     )
-                    _uiState.update {
-                        it.copy(
+                    _uiState.update { state ->
+                        val items = buildDraftItems(toolCalls, targetPageId)
+                        state.copy(
                             phase = AutopilotPhase.PREVIEW,
                             statusMessage = event.summary,
                             draft = draft,
-                            previewItems = toolCalls.map(AiToolCall::toDraftItem),
+                            previewItems = items,
+                            selectedToolCallIds = state.selectedToolCallIds.ifEmpty {
+                                items.mapTo(linkedSetOf()) { it.toolCallId }
+                            },
                         )
                     }
                 }
@@ -209,6 +245,7 @@ class AutopilotViewModel internal constructor(
                         errorMessage = event.message,
                         draft = null,
                         previewItems = emptyList(),
+                        selectedToolCallIds = emptySet(),
                     )
                 }
             }
