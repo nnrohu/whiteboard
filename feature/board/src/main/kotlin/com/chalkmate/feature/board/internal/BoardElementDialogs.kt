@@ -42,11 +42,13 @@ import com.chalkmate.core.designsystem.ChalkmateDimensions
 import com.chalkmate.core.designsystem.ChalkmateTheme
 import com.chalkmate.core.domain.api.DEFAULT_EQUATION_SIZE
 import com.chalkmate.core.domain.api.DEFAULT_TEXT_FONT_SIZE
+import com.chalkmate.core.domain.api.MathOperation
 import com.chalkmate.core.model.ColorToken
 import com.chalkmate.core.model.Element
 import com.chalkmate.core.model.TextFont
 import com.chalkmate.feature.board.R
 import com.chalkmate.feature.board.api.BoardUiState
+import com.chalkmate.feature.board.api.EquationSolverUiState
 
 private val TEXT_SIZE_OPTIONS: List<Double> = listOf(24.0, 36.0, 48.0, 64.0)
 private const val HALF_DIVISOR = 2f
@@ -62,6 +64,10 @@ internal fun BoardElementDialogHost(
     onDismissEquationDialog: () -> Unit,
     onConfirmImageAlt: (String) -> Unit,
     onDismissImageAltDialog: () -> Unit,
+    onSelectSolverOperation: (MathOperation) -> Unit = {},
+    onSolveExpression: (String) -> Unit = {},
+    onSolverInputChanged: () -> Unit = {},
+    onInsertSolvedSteps: (ColorToken, Double) -> Unit = { _, _ -> },
 ) {
     if (uiState.isCorrupt || !uiState.isReady) return
     val editingText = uiState.editingTextElement
@@ -84,8 +90,13 @@ internal fun BoardElementDialogHost(
         editingEquation = editingEquation,
         insertBounds = insertEquationBounds,
         defaultColor = uiState.penColor,
+        solverState = uiState.equationSolver,
         onSave = onSaveEquation,
         onDismiss = onDismissEquationDialog,
+        onSelectSolverOperation = onSelectSolverOperation,
+        onSolveExpression = onSolveExpression,
+        onSolverInputChanged = onSolverInputChanged,
+        onInsertSolvedSteps = onInsertSolvedSteps,
     )
     val editingImage = uiState.editingImageElement
     if (editingImage != null || uiState.hasPendingImageInsert) {
@@ -99,13 +110,19 @@ internal fun BoardElementDialogHost(
     }
 }
 
+@Suppress("LongParameterList")
 @Composable
 private fun EquationDialogHostSlot(
     editingEquation: Element.Equation?,
     insertBounds: com.chalkmate.core.model.Bounds?,
     defaultColor: ColorToken,
+    solverState: EquationSolverUiState,
     onSave: (String, ColorToken, Double) -> Unit,
     onDismiss: () -> Unit,
+    onSelectSolverOperation: (MathOperation) -> Unit,
+    onSolveExpression: (String) -> Unit,
+    onSolverInputChanged: () -> Unit,
+    onInsertSolvedSteps: (ColorToken, Double) -> Unit,
 ) {
     if (editingEquation != null || insertBounds != null) {
         EquationElementDialog(
@@ -116,6 +133,11 @@ private fun EquationDialogHostSlot(
             dialogKey = editingEquation?.id ?: insertBounds ?: Unit,
             onSave = onSave,
             onDismiss = onDismiss,
+            solverState = solverState,
+            onSelectSolverOperation = onSelectSolverOperation,
+            onSolveExpression = onSolveExpression,
+            onSolverInputChanged = onSolverInputChanged,
+            onInsertSolvedSteps = onInsertSolvedSteps,
         )
     }
 }

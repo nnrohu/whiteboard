@@ -18,7 +18,9 @@ import com.chalkmate.core.domain.api.HandwritingModelManager
 import com.chalkmate.core.domain.api.IdGenerator
 import com.chalkmate.core.domain.api.ImportPdfPagesUseCase
 import com.chalkmate.core.domain.api.InsertImageUseCase
+import com.chalkmate.core.domain.api.InsertSolvedStepsUseCase
 import com.chalkmate.core.domain.api.LocalImageAssetStore
+import com.chalkmate.core.domain.api.MathSolver
 import com.chalkmate.core.domain.api.MoveElementsUseCase
 import com.chalkmate.core.domain.api.ObserveBoardHistoryUseCase
 import com.chalkmate.core.domain.api.OpLogReader
@@ -106,6 +108,8 @@ internal class BoardViewModelDependencies(
     val recognizeStrokesToText: RecognizeStrokesToTextUseCase? = null,
     val rotateSelection: RotateSelectionUseCase? = null,
     val pageThumbnailProvider: PageThumbnailProvider? = null,
+    val mathSolver: MathSolver? = null,
+    val insertSolvedSteps: InsertSolvedStepsUseCase? = null,
 )
 
 @Module
@@ -141,6 +145,9 @@ internal abstract class BoardHiltModule {
     @BindsOptionalOf
     abstract fun bindOptionalPageThumbnailProvider(): PageThumbnailProvider
 
+    @BindsOptionalOf
+    abstract fun bindOptionalMathSolver(): MathSolver
+
     companion object {
         @Suppress("LongParameterList") // Hilt factory method assembling domain use cases from bound interfaces.
         @Provides
@@ -161,6 +168,7 @@ internal abstract class BoardHiltModule {
             optionalHandwritingModelManager: Optional<HandwritingModelManager>,
             optionalStrokeRecognizer: Optional<StrokeRecognizer>,
             optionalPageThumbnailProvider: Optional<PageThumbnailProvider>,
+            optionalMathSolver: Optional<MathSolver>,
         ): BoardViewModelDependencies {
             val dispatchers = optionalDispatchers.orElse(DefaultBoardDispatchers)
             val ids = optionalIdGenerator.orElseGet { DefaultBoardIdGenerator }
@@ -207,6 +215,8 @@ internal abstract class BoardHiltModule {
                 recognizeStrokesToText = extras.recognizeStrokesToText,
                 rotateSelection = RotateSelectionUseCase(boardReader, opLogWriter, teacherIdProvider, ids),
                 pageThumbnailProvider = optionalPageThumbnailProvider.orElse(null),
+                mathSolver = optionalMathSolver.orElse(null),
+                insertSolvedSteps = InsertSolvedStepsUseCase(boardReader, opLogWriter, teacherIdProvider, ids),
             )
         }
     }

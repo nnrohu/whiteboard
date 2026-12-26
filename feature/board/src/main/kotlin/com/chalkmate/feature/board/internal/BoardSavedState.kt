@@ -22,6 +22,7 @@ import com.chalkmate.core.model.UndoRedoHistory
 import com.chalkmate.core.model.Viewport
 import com.chalkmate.feature.board.api.BoardUiState
 import com.chalkmate.feature.board.api.ClipboardFeedback
+import com.chalkmate.feature.board.api.EquationSolverUiState
 import com.chalkmate.feature.board.api.HandwritingFeedback
 import com.chalkmate.feature.board.api.PdfImportFeedback
 import com.chalkmate.feature.board.api.RotationFeedback
@@ -212,6 +213,7 @@ internal fun projectBoardUiState(
     isCheckingHandwritingModel: Boolean = false,
     handwritingFeedback: HandwritingFeedback? = null,
     rotationFeedback: RotationFeedback? = null,
+    equationSolver: EquationSolverUiState = EquationSolverUiState(),
 ): BoardUiState {
     val showPreview = snapshot == null && pageFirstPreview != null && !isCorrupt
     val (pages, resolvedIndex) = resolveVisiblePages(snapshot, pageFirstPreview, showPreview, selectedPageId)
@@ -262,6 +264,7 @@ internal fun projectBoardUiState(
         handwritingFeedback = handwritingFeedback,
         rotationFeedback = rotationFeedback,
         aiAuthoredElementIds = snapshot?.aiAuthoredElementIds.orEmpty(),
+        equationSolver = equationSolver,
     )
 }
 
