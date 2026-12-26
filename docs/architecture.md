@@ -22,6 +22,7 @@ rules CI enforces. The reasons behind the big choices are in the ADRs:
 - [ADR 0017: Autopilot v1 — Google Gemini gateway, beta JWT auth, and `agent-tools` 1.0](adr/0017-autopilot-v1-gemini-gateway-and-agent-tools.md)
 - [ADR 0018: Teacher undo/redo for `Author.Ai` op groups and derived AI attribution](adr/0018-ai-group-undo-redo-and-attribution.md)
 - [ADR 0019: `agent-tools` 1.1 `tempPageId` multi-page draft linking and per-item review selection](adr/0019-agent-tools-1-1-temp-page-id-and-draft-selection.md)
+- [ADR 0020: Deterministic SymPy maths solver in `backend/tools/` and `MathSolver` domain port](adr/0020-sympy-math-solver-and-backend-tools.md)
 
 Words in *italics* are defined in the [glossary](glossary.md).
 
