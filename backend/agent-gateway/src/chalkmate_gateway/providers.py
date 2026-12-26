@@ -3,25 +3,37 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import secrets
 from dataclasses import dataclass
-from typing import Any, Protocol
+from typing import Any, Literal, Protocol, cast
 
-from chalkmate_tools import solve_math
+from chalkmate_tools import MathSolveError, solve_math
 
 from chalkmate_gateway.config import GatewaySettings
+from chalkmate_gateway.logging_utils import log_event
 from chalkmate_gateway.models import AgentRunRequest
+
+logger = logging.getLogger("chalkmate_gateway")
 
 SCHEMA_VERSION = "1.0"
 SCHEMA_VERSION_1_1 = "1.1"
 GEMINI_INPUT_USD_PER_M = 0.30
 GEMINI_OUTPUT_USD_PER_M = 2.50
+MAX_VERIFY_MATH_CALLS = 4
+VERIFY_MATH_TOOL_NAME = "verify_math"
+MathOp = Literal["evaluate", "simplify", "solve", "differentiate", "integrate"]
+ALLOWED_MATH_OPS: frozenset[str] = frozenset(
+    {"evaluate", "simplify", "solve", "differentiate", "integrate"}
+)
 
 SYSTEM_INSTRUCTION = (
     "You are Chalkmate Autopilot, an assistant helping teachers draft clear, structured whiteboard lessons. "
     "Use ONLY the provided tools to propose lesson content inside a 1600x900 page coordinate space. "
     "Keep layout legible with generous spacing, never overlap text boxes, and use only design-token colors "
     "such as ink.default, accent.primary, ink.muted, or highlight.blue. "
+    "When drafting arithmetic, algebra, or calculus answers, call verify_math first to compute exact "
+    "steps deterministically before writing add_equation or add_text. "
     "For multi-page lessons, assign a unique tempPageId like 'tmp_page2' on create_page and pass that "
     "exact tempPageId as pageId in subsequent calls targeting the new page."
 )
@@ -289,6 +301,162 @@ def _gemini_tool_declarations() -> list[dict[str, Any]]:
     ]
 
 
+def _verify_math_declaration() -> dict[str, Any]:
+    return {
+        "name": VERIFY_MATH_TOOL_NAME,
+        "description": (
+            "Server-only deterministic SymPy solver. Call before writing computed answers or steps "
+            "into add_equation or add_text. Never emitted directly to the board."
+        ),
+        "parameters": {
+            "type": "OBJECT",
+            "properties": {
+                "expression": {"type": "STRING"},
+                "operation": {
+                    "type": "STRING",
+                    "enum": ["evaluate", "simplify", "solve", "differentiate", "integrate"],
+                },
+                "variable": {"type": "STRING"},
+            },
+            "required": ["expression", "operation"],
+        },
+    }
+
+
+def _execute_verify_math(args: dict[str, Any], run_id: str) -> dict[str, Any]:
+    raw_expr = args.get("expression")
+    raw_op = args.get("operation", "solve")
+    raw_var = args.get("variable")
+    if not isinstance(raw_expr, str) or not raw_expr.strip():
+        return {"ok": False, "error": "Expression must be a non-empty string."}
+    op_str = str(raw_op).lower() if isinstance(raw_op, str) else "solve"
+    if op_str not in ALLOWED_MATH_OPS:
+        return {"ok": False, "error": "Unsupported math operation."}
+    variable = raw_var.strip() if isinstance(raw_var, str) and raw_var.strip() else None
+    try:
+        solved = solve_math(raw_expr, operation=cast(MathOp, op_str), variable=variable)
+    except MathSolveError as exc:
+        log_event(
+            logger,
+            logging.WARNING,
+            "verify_math_rejected",
+            run_id=run_id,
+            operation=op_str,
+            expression_len=len(raw_expr),
+        )
+        return {"ok": False, "error": str(exc)}
+    log_event(
+        logger,
+        logging.INFO,
+        "verify_math_completed",
+        run_id=run_id,
+        operation=solved.operation,
+        expression_len=len(raw_expr),
+    )
+    return {
+        "ok": True,
+        "operation": solved.operation,
+        "variable": solved.variable,
+        "result": solved.result,
+        "latex": solved.latex,
+        "steps": list(solved.steps),
+    }
+
+
+def _sum_usage_cost(responses: list[Any]) -> float:
+    input_tokens = 0
+    output_tokens = 0
+    for resp in responses:
+        usage = getattr(resp, "usage_metadata", None)
+        input_tokens += int(getattr(usage, "prompt_token_count", 0) or 0)
+        output_tokens += int(getattr(usage, "candidates_token_count", 0) or 0)
+    return (
+        (input_tokens / 1_000_000.0) * GEMINI_INPUT_USD_PER_M
+        + (output_tokens / 1_000_000.0) * GEMINI_OUTPUT_USD_PER_M
+    )
+
+
+def _extract_board_tool_calls(raw_calls: list[Any], max_calls: int) -> list[dict[str, Any]]:
+    board_calls: list[dict[str, Any]] = []
+    for fc in raw_calls:
+        name = getattr(fc, "name", None)
+        args = getattr(fc, "args", None)
+        if not isinstance(name, str) or name == VERIFY_MATH_TOOL_NAME or not isinstance(args, dict):
+            continue
+        call_args = dict(args)
+        board_calls.append(
+            {
+                "schemaVersion": _schema_version_for_call(name, call_args),
+                "toolCallId": _new_tool_call_id(len(board_calls) + 1),
+                "tool": name,
+                "args": call_args,
+            }
+        )
+        if len(board_calls) >= max_calls:
+            break
+    return board_calls
+
+
+def _run_gemini_with_math_verification(
+    client: Any,
+    types: Any,
+    model: str,
+    prompt_text: str,
+    request: AgentRunRequest,
+    run_id: str,
+) -> ProviderResult:
+    board_decls = [types.FunctionDeclaration.model_validate(spec) for spec in _gemini_tool_declarations()]
+    turn1_decls = [*board_decls, types.FunctionDeclaration.model_validate(_verify_math_declaration())]
+    responses: list[Any] = []
+    first = client.models.generate_content(
+        model=model,
+        contents=prompt_text,
+        config=types.GenerateContentConfig(
+            system_instruction=SYSTEM_INSTRUCTION,
+            tools=[types.Tool(function_declarations=turn1_decls)],
+            automatic_function_calling=types.AutomaticFunctionCallingConfig(disable=True),
+            temperature=0.3,
+        ),
+    )
+    responses.append(first)
+    raw_calls = list(getattr(first, "function_calls", None) or [])
+    verify_calls = [
+        fc for fc in raw_calls if getattr(fc, "name", None) == VERIFY_MATH_TOOL_NAME
+    ][:MAX_VERIFY_MATH_CALLS]
+    if verify_calls:
+        verified_lines: list[str] = []
+        for idx, vc in enumerate(verify_calls, start=1):
+            vc_args = getattr(vc, "args", None)
+            payload = _execute_verify_math(dict(vc_args) if isinstance(vc_args, dict) else {}, run_id)
+            verified_lines.append(f"verify_math#{idx}: {payload}")
+        followup_prompt = (
+            f"{prompt_text}\n\n"
+            "Deterministic SymPy verification results (use these exact values/steps):\n"
+            + "\n".join(verified_lines)
+        )
+        second = client.models.generate_content(
+            model=model,
+            contents=followup_prompt,
+            config=types.GenerateContentConfig(
+                system_instruction=SYSTEM_INSTRUCTION,
+                tools=[types.Tool(function_declarations=board_decls)],
+                automatic_function_calling=types.AutomaticFunctionCallingConfig(disable=True),
+                temperature=0.3,
+            ),
+        )
+        responses.append(second)
+        raw_calls = list(getattr(second, "function_calls", None) or [])
+
+    tool_calls = _extract_board_tool_calls(raw_calls, request.maxToolCalls)
+    last_text = getattr(responses[-1], "text", None)
+    summary_text = last_text or f"Prepared {len(tool_calls)} proposed changes."
+    return ProviderResult(
+        tool_calls=tool_calls,
+        summary=str(summary_text).strip()[:300],
+        estimated_cost_usd=_sum_usage_cost(responses),
+    )
+
+
 class GeminiLlmProvider:
     """Google Gemini provider via the official `google-genai` SDK (manual function calling)."""
 
@@ -314,46 +482,13 @@ class GeminiLlmProvider:
             f"Sanitized board snapshot JSON:\n{snapshot_json}\n\n"
             f"Teacher request:\n{request.prompt}"
         )
-        declarations = [
-            types.FunctionDeclaration.model_validate(spec) for spec in _gemini_tool_declarations()
-        ]
-        response = client.models.generate_content(
+        return _run_gemini_with_math_verification(
+            client=client,
+            types=types,
             model=self._model,
-            contents=prompt_text,
-            config=types.GenerateContentConfig(
-                system_instruction=SYSTEM_INSTRUCTION,
-                tools=[types.Tool(function_declarations=declarations)],
-                automatic_function_calling=types.AutomaticFunctionCallingConfig(disable=True),
-                temperature=0.3,
-            ),
-        )
-        raw_calls = getattr(response, "function_calls", None) or []
-        tool_calls: list[dict[str, Any]] = []
-        for idx, fc in enumerate(raw_calls[: request.maxToolCalls], start=1):
-            name = getattr(fc, "name", None)
-            args = getattr(fc, "args", None)
-            if isinstance(name, str) and isinstance(args, dict):
-                call_args = dict(args)
-                tool_calls.append(
-                    {
-                        "schemaVersion": _schema_version_for_call(name, call_args),
-                        "toolCallId": _new_tool_call_id(idx),
-                        "tool": name,
-                        "args": call_args,
-                    }
-                )
-        usage = getattr(response, "usage_metadata", None)
-        input_tokens = int(getattr(usage, "prompt_token_count", 0) or 0)
-        output_tokens = int(getattr(usage, "candidates_token_count", 0) or 0)
-        estimated_cost = (
-            (input_tokens / 1_000_000.0) * GEMINI_INPUT_USD_PER_M
-            + (output_tokens / 1_000_000.0) * GEMINI_OUTPUT_USD_PER_M
-        )
-        summary_text = getattr(response, "text", None) or f"Prepared {len(tool_calls)} proposed changes."
-        return ProviderResult(
-            tool_calls=tool_calls,
-            summary=str(summary_text).strip()[:300],
-            estimated_cost_usd=estimated_cost,
+            prompt_text=prompt_text,
+            request=request,
+            run_id=run_id,
         )
 
 
