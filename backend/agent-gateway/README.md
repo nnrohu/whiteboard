@@ -46,3 +46,15 @@ uv run ruff check .
 uv run mypy
 uv run pytest
 ```
+
+## Lightsail production beta (`deploy/`)
+
+The beta gateway runs over Let's Encrypt HTTPS at `https://3.6.120.164.sslip.io` (`ap-south-1`, `uv` + hardened `systemd` + Caddy, zero secrets in git; secrets live strictly in `/etc/chalkmate-gateway/gateway.env` with `GEMINI_MODEL=gemini-3.5-flash-lite`).
+
+- [`deploy/Caddyfile.lightsail`](deploy/Caddyfile.lightsail) — unbuffered SSE (`flush_interval -1`), HSTS, `nosniff`, and scanner-path blocking (`/.env*`, `/.ssh*`, `/.git*`, `*.php`, `*.sql`, etc.).
+- [`deploy/chalkmate-gateway.service`](deploy/chalkmate-gateway.service) — unprivileged `chalkmate` user, `MemoryMax=384M`, `ProtectSystem=strict`, bound strictly to `127.0.0.1:8080`.
+- [`deploy/deploy-lightsail.sh`](deploy/deploy-lightsail.sh) — repeatable code-only redeploy script (leaves `/etc/chalkmate-gateway/gateway.env` untouched).
+- [`deploy/backup-gateway-state.sh`](deploy/backup-gateway-state.sh) — online SQLite WAL backup via Python `sqlite3.backup()` with 14-day retention (`cron` daily on host).
+- [`deploy/healthcheck.sh`](deploy/healthcheck.sh) — verifies local/public `/healthz`, systemd state, and scanner `404` rule.
+
+> Before public Google Play GA (`1.0.0`), migrate off `sslip.io` to a publisher-owned custom domain (see [docs/release/play-v1-readiness-checklist.md](../../docs/release/play-v1-readiness-checklist.md)).
