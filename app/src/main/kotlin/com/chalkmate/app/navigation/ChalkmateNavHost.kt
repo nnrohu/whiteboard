@@ -321,6 +321,7 @@ private fun resolveChalkmateNavEntry(
             pageId = PageId(key.pageId),
             onBackClick = onBack,
             onDraftApplied = onBack,
+            onOpenSettingsClick = onOpenSettings,
         )
     }
 }
