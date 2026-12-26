@@ -80,6 +80,7 @@ fun AutopilotRoute(
         onCancelClick = viewModel::onCancel,
         onDiscardClick = viewModel::onDiscard,
         onAcceptAndApplyClick = viewModel::onAcceptAndApply,
+        onToggleItem = viewModel::onToggleItem,
         onBackClick = onBackClick,
         onOpenSettingsClick = onOpenSettingsClick,
         modifier = modifier,
@@ -102,6 +103,7 @@ fun AutopilotScreen(
     onAcceptAndApplyClick: () -> Unit,
     onBackClick: () -> Unit,
     modifier: Modifier = Modifier,
+    onToggleItem: (String) -> Unit = {},
     onOpenSettingsClick: () -> Unit = {},
 ) {
     Scaffold(
@@ -139,8 +141,11 @@ fun AutopilotScreen(
             if (uiState.previewItems.isNotEmpty()) {
                 PreviewSection(
                     items = uiState.previewItems,
+                    selectedIds = uiState.selectedToolCallIds,
                     summary = uiState.draft?.summary,
                     showActions = uiState.phase == AutopilotPhase.PREVIEW,
+                    canAccept = uiState.canAccept,
+                    onToggleItem = onToggleItem,
                     onDiscardClick = onDiscardClick,
                     onAcceptAndApplyClick = onAcceptAndApplyClick,
                 )

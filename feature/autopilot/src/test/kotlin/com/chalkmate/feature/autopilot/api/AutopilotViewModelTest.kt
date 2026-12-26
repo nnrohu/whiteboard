@@ -6,6 +6,7 @@ import com.chalkmate.core.domain.api.AiPageTarget
 import com.chalkmate.core.domain.api.AiStreamEvent
 import com.chalkmate.core.domain.api.AiToolCall
 import com.chalkmate.core.domain.api.GenerateLessonPlanUseCase
+import com.chalkmate.core.domain.api.TempPageId
 import com.chalkmate.core.model.Author
 import com.chalkmate.core.model.BoardId
 import com.chalkmate.core.model.Bounds
@@ -158,6 +159,73 @@ class AutopilotViewModelTest {
         assertEquals(AutopilotPhase.ERROR, vm.uiState.value.phase)
         assertEquals(AiErrorKind.QUOTA_EXCEEDED, vm.uiState.value.errorKind)
         assertEquals("Daily budget reached.", vm.uiState.value.errorMessage)
+    }
+
+    @Test
+    fun `toggling create_page cascades to dependents and filters Accept and apply`() = runTest(testDispatcher) {
+        seedBoard()
+        val runId = RunId("run_mp01")
+        val tmp = TempPageId("tmp_page2")
+        val style = TextStyle(TextFont.PRINT, ColorToken("ink.default"), 36.0)
+        aiProvider.setEvents(
+            listOf(
+                AiStreamEvent.RunStarted(runId),
+                AiStreamEvent.ToolCall(
+                    AiToolCall.AddText(
+                        "tc_keep",
+                        AiPageTarget.Existing(pageId),
+                        Bounds(20.0, 20.0, 300.0, 60.0),
+                        "Keep",
+                        style,
+                    ),
+                ),
+                AiStreamEvent.ToolCall(
+                    AiToolCall.CreatePage("tc_new", PageBackground.RULED, "Practice", tempPageId = tmp),
+                ),
+                AiStreamEvent.ToolCall(
+                    AiToolCall.AddText(
+                        "tc_child",
+                        AiPageTarget.Temp(tmp),
+                        Bounds(20.0, 20.0, 300.0, 60.0),
+                        "Child",
+                        style,
+                    ),
+                ),
+                AiStreamEvent.Completed(runId, "Multi-page ready"),
+            ),
+        )
+        val vm = createViewModel()
+        vm.bindBoard(boardId, pageId)
+        vm.onPromptChanged("Multi-page lesson")
+        vm.onGenerate()
+        advanceUntilIdle()
+
+        assertEquals(setOf("tc_keep", "tc_new", "tc_child"), vm.uiState.value.selectedToolCallIds)
+        assertEquals(2, groupDraftItems(vm.uiState.value.previewItems).size)
+
+        // Unchecking create_page cascades to its dependent child and blocks re-enabling child alone.
+        vm.onToggleItem("tc_new")
+        assertEquals(setOf("tc_keep"), vm.uiState.value.selectedToolCallIds)
+        vm.onToggleItem("tc_child")
+        assertEquals(setOf("tc_keep"), vm.uiState.value.selectedToolCallIds)
+
+        // Unchecking the last item disables Accept.
+        vm.onToggleItem("tc_keep")
+        assertFalse(vm.uiState.value.canAccept)
+        vm.onAcceptAndApply()
+        advanceUntilIdle()
+        assertEquals(AutopilotPhase.PREVIEW, vm.uiState.value.phase)
+
+        // Re-check only the existing-page item and apply.
+        vm.onToggleItem("tc_keep")
+        assertTrue(vm.uiState.value.canAccept)
+        vm.onAcceptAndApply()
+        advanceUntilIdle()
+
+        assertEquals(AutopilotPhase.APPLIED, vm.uiState.value.phase)
+        val aiOps = boardRepo.getOps(boardId).filter { it.author == Author.Ai(runId) }
+        assertEquals(1, aiOps.size)
+        assertTrue(aiOps.single() is CanvasOp.AddElement)
     }
 
     @Test

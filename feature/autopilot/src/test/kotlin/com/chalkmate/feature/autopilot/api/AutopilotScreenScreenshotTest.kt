@@ -54,6 +54,51 @@ class AutopilotScreenScreenshotTest {
         state = samplePreviewState(),
     )
 
+    @Config(qualifiers = "w360dp-h1120dp-port-xhdpi")
+    @Test
+    fun `autopilot multipage preview light`() = capture(
+        name = "autopilot_multipage_preview_light",
+        darkTheme = false,
+        state = sampleMultiPagePreviewState(),
+    )
+
+    @Config(qualifiers = "w360dp-h1120dp-port-xhdpi")
+    @Test
+    fun `autopilot multipage preview dark`() = capture(
+        name = "autopilot_multipage_preview_dark",
+        darkTheme = true,
+        state = sampleMultiPagePreviewState(),
+    )
+
+    private fun sampleMultiPagePreviewState() = AutopilotUiState(
+        isConfigured = true,
+        prompt = "Two-page linear equations lesson",
+        phase = AutopilotPhase.PREVIEW,
+        previewItems = listOf(
+            AutopilotDraftItem("tc_1", AutopilotDraftKind.SET_TITLE, "Linear Equations"),
+            AutopilotDraftItem("tc_2", AutopilotDraftKind.ADD_TEXT, "Lesson Overview: Slope and intercept"),
+            AutopilotDraftItem(
+                toolCallId = "tc_3",
+                kind = AutopilotDraftKind.CREATE_PAGE,
+                detail = "ruled · Practice",
+                pageKey = "tmp_page2",
+                pageLabel = "Practice",
+                isNewPage = true,
+                createsTempPageId = "tmp_page2",
+            ),
+            AutopilotDraftItem(
+                toolCallId = "tc_4",
+                kind = AutopilotDraftKind.ADD_EQUATION,
+                detail = "2x + 5 = 17",
+                pageKey = "tmp_page2",
+                pageLabel = "Practice",
+                isNewPage = true,
+                dependsOnTempPageId = "tmp_page2",
+            ),
+        ),
+        selectedToolCallIds = setOf("tc_1", "tc_2", "tc_3"),
+    )
+
     private fun samplePreviewState() = AutopilotUiState(
         isConfigured = true,
         prompt = "Explain linear equations to grade 8",

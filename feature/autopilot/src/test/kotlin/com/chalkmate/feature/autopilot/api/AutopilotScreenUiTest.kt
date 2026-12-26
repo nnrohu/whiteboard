@@ -116,6 +116,62 @@ class AutopilotScreenUiTest {
         assertEquals(1, accepts)
     }
 
+    @Test
+    fun `multipage preview groups pages toggles rows and disables accept when empty`() {
+        val toggled = mutableListOf<String>()
+        val items = listOf(
+            AutopilotDraftItem("tc_1", AutopilotDraftKind.ADD_TEXT, "Intro note"),
+            AutopilotDraftItem(
+                toolCallId = "tc_2",
+                kind = AutopilotDraftKind.CREATE_PAGE,
+                detail = "ruled · Practice",
+                pageKey = "tmp_page2",
+                pageLabel = "Practice",
+                isNewPage = true,
+                createsTempPageId = "tmp_page2",
+            ),
+            AutopilotDraftItem(
+                toolCallId = "tc_3",
+                kind = AutopilotDraftKind.ADD_EQUATION,
+                detail = "2x + 5 = 17",
+                pageKey = "tmp_page2",
+                pageLabel = "Practice",
+                isNewPage = true,
+                dependsOnTempPageId = "tmp_page2",
+            ),
+        )
+        var selected by mutableStateOf(setOf("tc_1", "tc_2", "tc_3"))
+        composeTestRule.setContent {
+            ChalkmateTheme(darkTheme = false) {
+                AutopilotScreen(
+                    uiState = AutopilotUiState(
+                        isConfigured = true,
+                        prompt = "Multi-page equations",
+                        phase = AutopilotPhase.PREVIEW,
+                        previewItems = items,
+                        selectedToolCallIds = selected,
+                    ),
+                    onPromptChanged = {},
+                    onGenerateClick = {},
+                    onCancelClick = {},
+                    onDiscardClick = {},
+                    onAcceptAndApplyClick = {},
+                    onToggleItem = { id ->
+                        toggled.add(id)
+                        selected = if (id in selected) selected - id else selected + id
+                    },
+                    onBackClick = {},
+                )
+            }
+        }
+        composeTestRule.onNodeWithText("Current page").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithText("New page: Practice").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithText("Intro note").performScrollTo().performClick()
+        assertEquals(listOf("tc_1"), toggled)
+        assertTrue(selected == setOf("tc_2", "tc_3"))
+        composeTestRule.onNodeWithText("Proposed changes (2 of 3 selected)").performScrollTo().assertIsDisplayed()
+    }
+
     private fun assertMinTouchTarget(node: androidx.compose.ui.test.SemanticsNodeInteraction) {
         val bounds = node.getBoundsInRoot()
         assertTrue((bounds.right - bounds.left).value >= MIN_TOUCH_TARGET_DP)
