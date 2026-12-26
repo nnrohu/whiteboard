@@ -14,8 +14,17 @@ import com.chalkmate.core.model.ShapeStyle
 import com.chalkmate.core.model.TextStyle
 import kotlinx.coroutines.flow.Flow
 
-/** Schema version for `contracts/agent-tools.schema.json`. */
+/** Schema version `1.0` for `contracts/agent-tools.schema.json`. */
 const val AGENT_TOOLS_SCHEMA_VERSION: String = "1.0"
+
+/** Additive schema version `1.1` supporting `tempPageId` multi-page draft linking (ADR 0019). */
+const val AGENT_TOOLS_SCHEMA_VERSION_1_1: String = "1.1"
+
+/** Supported `contracts/agent-tools.schema.json` versions. */
+val SUPPORTED_AGENT_TOOLS_SCHEMA_VERSIONS: Set<String> = setOf(
+    AGENT_TOOLS_SCHEMA_VERSION,
+    AGENT_TOOLS_SCHEMA_VERSION_1_1,
+)
 
 /** Default maximum number of tool calls requested per Autopilot run. */
 const val DEFAULT_MAX_TOOL_CALLS: Int = 12
@@ -39,9 +48,37 @@ const val MAX_AI_CONTENT_LENGTH: Int = 5_000
 const val MAX_AI_TITLE_LENGTH: Int = 80
 
 private val TOOL_CALL_ID_REGEX = Regex("^tc_[A-Za-z0-9]{1,40}$")
+private val TEMP_PAGE_ID_REGEX = Regex("^tmp_[A-Za-z0-9]{1,36}$")
 private val BOARD_TITLE_REGEX = Regex(
     """^[^\s\u0000-\u001F\u007F](?:[^\u0000-\u001F\u007F\u2028\u2029]*[^\s\u0000-\u001F\u007F])?$""",
 )
+
+/** Transient draft page identifier (`tmp_<id>`) used inside `agent-tools` `1.1` runs (ADR 0019). */
+@JvmInline
+value class TempPageId(val value: String) {
+    init {
+        require(isValid(value)) { "Invalid tempPageId: $value" }
+    }
+
+    companion object {
+        const val PREFIX: String = "tmp_"
+
+        fun isValid(value: String): Boolean = TEMP_PAGE_ID_REGEX.matches(value)
+    }
+}
+
+/** Target page referenced by an [AiToolCall]: either an existing [PageId] or a draft [TempPageId]. */
+sealed interface AiPageTarget {
+    val rawId: String
+
+    data class Existing(val pageId: PageId) : AiPageTarget {
+        override val rawId: String get() = pageId.value
+    }
+
+    data class Temp(val tempPageId: TempPageId) : AiPageTarget {
+        override val rawId: String get() = tempPageId.value
+    }
+}
 
 /** Typed failure categories emitted by [AiProvider] implementations (ADR 0003, ADR 0017). */
 enum class AiErrorKind {
@@ -155,8 +192,8 @@ data class AiRunRequest(
 }
 
 /**
- * Validated untrusted tool call matching `contracts/agent-tools.schema.json` `1.0` (ADR 0017).
- * Destructive operations and raw image bytes are excluded in `1.0`.
+ * Validated untrusted tool call matching `contracts/agent-tools.schema.json` `1.0` / `1.1`
+ * (ADR 0017, ADR 0019). Destructive operations and raw image bytes are excluded.
  */
 sealed interface AiToolCall {
     val toolCallId: String
@@ -166,47 +203,58 @@ sealed interface AiToolCall {
         override val toolCallId: String,
         val background: PageBackground,
         val title: String? = null,
-        override val schemaVersion: String = AGENT_TOOLS_SCHEMA_VERSION,
+        val tempPageId: TempPageId? = null,
+        override val schemaVersion: String = if (tempPageId != null) {
+            AGENT_TOOLS_SCHEMA_VERSION_1_1
+        } else {
+            AGENT_TOOLS_SCHEMA_VERSION
+        },
     ) : AiToolCall {
         init {
             requireValidToolEnvelope(toolCallId, schemaVersion)
+            require(tempPageId == null || schemaVersion == AGENT_TOOLS_SCHEMA_VERSION_1_1) {
+                "tempPageId requires agent-tools schemaVersion '$AGENT_TOOLS_SCHEMA_VERSION_1_1'"
+            }
             if (title != null) requireValidAiTitle(title)
         }
     }
 
     data class SetPageBackground(
         override val toolCallId: String,
-        val pageId: PageId,
+        val target: AiPageTarget,
         val background: PageBackground,
-        override val schemaVersion: String = AGENT_TOOLS_SCHEMA_VERSION,
+        override val schemaVersion: String = defaultVersionFor(target),
     ) : AiToolCall {
         init {
             requireValidToolEnvelope(toolCallId, schemaVersion)
+            requireValidTargetVersion(target, schemaVersion)
         }
     }
 
     data class SetPageTitle(
         override val toolCallId: String,
-        val pageId: PageId,
+        val target: AiPageTarget,
         val title: String?,
-        override val schemaVersion: String = AGENT_TOOLS_SCHEMA_VERSION,
+        override val schemaVersion: String = defaultVersionFor(target),
     ) : AiToolCall {
         init {
             requireValidToolEnvelope(toolCallId, schemaVersion)
+            requireValidTargetVersion(target, schemaVersion)
             if (title != null) requireValidAiTitle(title)
         }
     }
 
     data class AddText(
         override val toolCallId: String,
-        val pageId: PageId,
+        val target: AiPageTarget,
         val bounds: Bounds,
         val text: String,
         val style: TextStyle,
-        override val schemaVersion: String = AGENT_TOOLS_SCHEMA_VERSION,
+        override val schemaVersion: String = defaultVersionFor(target),
     ) : AiToolCall {
         init {
             requireValidToolEnvelope(toolCallId, schemaVersion)
+            requireValidTargetVersion(target, schemaVersion)
             requireValidAiBounds(bounds)
             require(text.length in 1..MAX_AI_CONTENT_LENGTH) {
                 "Text length must be in 1..$MAX_AI_CONTENT_LENGTH, got ${text.length}"
@@ -216,28 +264,30 @@ sealed interface AiToolCall {
 
     data class AddShape(
         override val toolCallId: String,
-        val pageId: PageId,
+        val target: AiPageTarget,
         val bounds: Bounds,
         val shape: ShapeKind,
         val style: ShapeStyle,
-        override val schemaVersion: String = AGENT_TOOLS_SCHEMA_VERSION,
+        override val schemaVersion: String = defaultVersionFor(target),
     ) : AiToolCall {
         init {
             requireValidToolEnvelope(toolCallId, schemaVersion)
+            requireValidTargetVersion(target, schemaVersion)
             requireValidAiBounds(bounds)
         }
     }
 
     data class AddEquation(
         override val toolCallId: String,
-        val pageId: PageId,
+        val target: AiPageTarget,
         val bounds: Bounds,
         val latex: String,
         val style: TextStyle,
-        override val schemaVersion: String = AGENT_TOOLS_SCHEMA_VERSION,
+        override val schemaVersion: String = defaultVersionFor(target),
     ) : AiToolCall {
         init {
             requireValidToolEnvelope(toolCallId, schemaVersion)
+            requireValidTargetVersion(target, schemaVersion)
             requireValidAiBounds(bounds)
             require(latex.length in 1..MAX_AI_CONTENT_LENGTH) {
                 "Equation latex length must be in 1..$MAX_AI_CONTENT_LENGTH, got ${latex.length}"
@@ -245,6 +295,17 @@ sealed interface AiToolCall {
         }
     }
 }
+
+/** Returns the target page for page-scoped calls, or `null` for [AiToolCall.CreatePage]. */
+val AiToolCall.pageTargetOrNull: AiPageTarget?
+    get() = when (this) {
+        is AiToolCall.CreatePage -> null
+        is AiToolCall.SetPageBackground -> target
+        is AiToolCall.SetPageTitle -> target
+        is AiToolCall.AddText -> target
+        is AiToolCall.AddShape -> target
+        is AiToolCall.AddEquation -> target
+    }
 
 /** Streamed events produced by an [AiProvider] during one Autopilot run. */
 sealed interface AiStreamEvent {
@@ -278,9 +339,20 @@ interface AiProvider {
     fun streamRun(request: AiRunRequest): Flow<AiStreamEvent>
 }
 
+private fun defaultVersionFor(target: AiPageTarget): String = when (target) {
+    is AiPageTarget.Existing -> AGENT_TOOLS_SCHEMA_VERSION
+    is AiPageTarget.Temp -> AGENT_TOOLS_SCHEMA_VERSION_1_1
+}
+
+private fun requireValidTargetVersion(target: AiPageTarget, schemaVersion: String) {
+    require(target !is AiPageTarget.Temp || schemaVersion == AGENT_TOOLS_SCHEMA_VERSION_1_1) {
+        "tempPageId target '${target.rawId}' requires agent-tools schemaVersion '$AGENT_TOOLS_SCHEMA_VERSION_1_1'"
+    }
+}
+
 private fun requireValidToolEnvelope(toolCallId: String, schemaVersion: String) {
-    require(schemaVersion == AGENT_TOOLS_SCHEMA_VERSION) {
-        "Expected agent-tools schemaVersion '$AGENT_TOOLS_SCHEMA_VERSION', got '$schemaVersion'"
+    require(schemaVersion in SUPPORTED_AGENT_TOOLS_SCHEMA_VERSIONS) {
+        "Unsupported agent-tools schemaVersion '$schemaVersion'"
     }
     require(TOOL_CALL_ID_REGEX.matches(toolCallId)) { "Invalid toolCallId: $toolCallId" }
 }

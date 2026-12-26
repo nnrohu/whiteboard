@@ -1,9 +1,14 @@
 package com.chalkmate.core.ai.internal
 
 import com.chalkmate.core.domain.api.AiErrorKind
+import com.chalkmate.core.domain.api.AiPageTarget
 import com.chalkmate.core.domain.api.AiProvider
 import com.chalkmate.core.domain.api.AiRunRequest
 import com.chalkmate.core.domain.api.AiStreamEvent
+import com.chalkmate.core.domain.api.AiToolCall
+import com.chalkmate.core.domain.api.TempPageId
+import com.chalkmate.core.domain.api.pageTargetOrNull
+import com.chalkmate.core.model.PageId
 import com.chalkmate.core.model.RunId
 import com.chalkmate.core.network.api.GatewayClient
 import com.chalkmate.core.network.api.GatewayErrorKind
@@ -28,6 +33,8 @@ internal class GatewayAiProvider @Inject constructor(private val gatewayClient: 
 
     override fun streamRun(request: AiRunRequest): Flow<AiStreamEvent> = flow {
         val payload = AgentRequestSerializer.encode(request)
+        val knownPageIds = request.snapshot.pages.mapTo(mutableSetOf()) { it.pageId }
+        val declaredTempPages = mutableSetOf<TempPageId>()
         var failed = false
         gatewayClient.streamAgentRun(payload).collect { item ->
             if (failed) return@collect
@@ -38,7 +45,7 @@ internal class GatewayAiProvider @Inject constructor(private val gatewayClient: 
                 }
 
                 is GatewayStreamItem.Event -> {
-                    val mapped = mapSseEvent(item.sse)
+                    val mapped = mapSseEvent(item.sse, knownPageIds, declaredTempPages)
                     if (mapped != null) {
                         if (mapped is AiStreamEvent.Error) failed = true
                         emit(mapped)
@@ -48,13 +55,17 @@ internal class GatewayAiProvider @Inject constructor(private val gatewayClient: 
         }
     }
 
-    private fun mapSseEvent(sse: GatewaySseEvent): AiStreamEvent? = when (sse.event) {
+    private fun mapSseEvent(
+        sse: GatewaySseEvent,
+        knownPageIds: Set<PageId>,
+        declaredTempPages: MutableSet<TempPageId>,
+    ): AiStreamEvent? = when (sse.event) {
         "run_started" -> parseRunStarted(sse.data)
 
         "status" -> parseStatus(sse.data)
 
         "tool_call" -> AgentToolCallParser.parse(sse.data).fold(
-            onSuccess = { AiStreamEvent.ToolCall(it) },
+            onSuccess = { call -> validateAndRegisterToolCall(call, knownPageIds, declaredTempPages) },
             onFailure = { exc ->
                 AiStreamEvent.Error(
                     AiErrorKind.INVALID_RESPONSE,
@@ -68,6 +79,44 @@ internal class GatewayAiProvider @Inject constructor(private val gatewayClient: 
         "error" -> parseError(sse.data)
 
         else -> null
+    }
+
+    private fun validateAndRegisterToolCall(
+        call: AiToolCall,
+        knownPageIds: Set<PageId>,
+        declaredTempPages: MutableSet<TempPageId>,
+    ): AiStreamEvent {
+        val error = when (call) {
+            is AiToolCall.CreatePage -> {
+                val tempId = call.tempPageId
+                if (tempId != null && !declaredTempPages.add(tempId)) {
+                    "Duplicate tempPageId '${tempId.value}' in gateway stream."
+                } else {
+                    null
+                }
+            }
+
+            else -> when (val target = call.pageTargetOrNull) {
+                is AiPageTarget.Existing -> if (target.pageId !in knownPageIds) {
+                    "Tool call references unknown pageId '${target.pageId.value}'."
+                } else {
+                    null
+                }
+
+                is AiPageTarget.Temp -> if (target.tempPageId !in declaredTempPages) {
+                    "Tool call references undeclared or forward tempPageId '${target.tempPageId.value}'."
+                } else {
+                    null
+                }
+
+                null -> null
+            }
+        }
+        return if (error != null) {
+            AiStreamEvent.Error(AiErrorKind.INVALID_RESPONSE, error)
+        } else {
+            AiStreamEvent.ToolCall(call)
+        }
     }
 
     private fun parseRunStarted(data: String): AiStreamEvent = runCatching {

@@ -129,26 +129,26 @@ class AutopilotUseCasesTest {
             boardId = boardId,
             prompt = "Teach quadratics",
             toolCalls = listOf(
-                AiToolCall.SetPageBackground("tc_1", pageId, PageBackground.PLAIN),
-                AiToolCall.SetPageBackground("tc_2", pageId, PageBackground.RULED),
-                AiToolCall.SetPageTitle("tc_3", pageId, "Quadratic Formula"),
+                AiToolCall.SetPageBackground("tc_1", AiPageTarget.Existing(pageId), PageBackground.PLAIN),
+                AiToolCall.SetPageBackground("tc_2", AiPageTarget.Existing(pageId), PageBackground.RULED),
+                AiToolCall.SetPageTitle("tc_3", AiPageTarget.Existing(pageId), "Quadratic Formula"),
                 AiToolCall.AddText(
                     "tc_4",
-                    pageId,
+                    AiPageTarget.Existing(pageId),
                     Bounds(80.0, 80.0, 600.0, 100.0),
                     "Solve ax^2 + bx + c = 0",
                     TextStyle(TextFont.PRINT, ink, 36.0),
                 ),
                 AiToolCall.AddShape(
                     "tc_5",
-                    pageId,
+                    AiPageTarget.Existing(pageId),
                     Bounds(80.0, 200.0, 300.0, 120.0),
                     ShapeKind.RECTANGLE,
                     ShapeStyle(stroke = accent, strokeWidth = 4.0),
                 ),
                 AiToolCall.AddEquation(
                     "tc_6",
-                    pageId,
+                    AiPageTarget.Existing(pageId),
                     Bounds(80.0, 360.0, 500.0, 100.0),
                     """x = \frac{-b \pm \sqrt{b^2-4ac}}{2a}""",
                     TextStyle(TextFont.PRINT, ink, 40.0),
@@ -187,7 +187,7 @@ class AutopilotUseCasesTest {
             toolCalls = listOf(
                 AiToolCall.AddText(
                     "tc_bad",
-                    PageId("p_missing"),
+                    AiPageTarget.Existing(PageId("p_missing")),
                     Bounds(10.0, 10.0, 100.0, 50.0),
                     "Hello",
                     TextStyle(TextFont.PRINT, ink, 24.0),
@@ -204,7 +204,7 @@ class AutopilotUseCasesTest {
         assertFailsWith<IllegalArgumentException> {
             AiToolCall.AddText(
                 "bad_id",
-                pageId,
+                AiPageTarget.Existing(pageId),
                 Bounds(0.0, 0.0, 100.0, 50.0),
                 "Hi",
                 TextStyle(TextFont.PRINT, ink),
@@ -213,14 +213,98 @@ class AutopilotUseCasesTest {
         assertFailsWith<IllegalArgumentException> {
             AiToolCall.AddShape(
                 "tc_oob",
-                pageId,
+                AiPageTarget.Existing(pageId),
                 Bounds(1700.0, 0.0, 100.0, 50.0),
                 ShapeKind.LINE,
                 ShapeStyle(stroke = ink),
             )
         }
-        val cleared = AiToolCall.SetPageTitle("tc_clr", pageId, null)
+        assertFailsWith<IllegalArgumentException> {
+            AiToolCall.CreatePage(
+                toolCallId = "tc_badver",
+                background = PageBackground.PLAIN,
+                tempPageId = TempPageId("tmp_p2"),
+                schemaVersion = AGENT_TOOLS_SCHEMA_VERSION,
+            )
+        }
+        assertFailsWith<IllegalArgumentException> { TempPageId("p_wrongprefix") }
+        val cleared = AiToolCall.SetPageTitle("tc_clr", AiPageTarget.Existing(pageId), null)
         assertNull(cleared.title)
+    }
+
+    @Test
+    fun `AcceptAiDraftUseCase resolves tempPageId sequentially and filters selectedToolCallIds`() = runTest {
+        val writer = RecordingOpLogWriter()
+        val idGen = SequentialIdGenerator()
+        val useCase = AcceptAiDraftUseCase(singleBoardReader(sampleBoard()), writer, idGen, fixedClock)
+        val tmp = TempPageId("tmp_page2")
+        val style = TextStyle(TextFont.PRINT, ink, 32.0)
+        val draft = AiDraft(
+            runId = runId,
+            boardId = boardId,
+            prompt = "Multi-page lesson",
+            toolCalls = listOf(
+                AiToolCall.CreatePage("tc_p2", PageBackground.RULED, "Practice", tempPageId = tmp),
+                AiToolCall.AddText("tc_t1", AiPageTarget.Temp(tmp), Bounds(40.0, 40.0, 300.0, 80.0), "Keep", style),
+                AiToolCall.AddText("tc_t2", AiPageTarget.Temp(tmp), Bounds(40.0, 140.0, 300.0, 80.0), "Skip", style),
+                AiToolCall.AddText("tc_t3", AiPageTarget.Temp(tmp), Bounds(40.0, 240.0, 300.0, 80.0), "Keep 2", style),
+            ),
+        )
+
+        val ops = useCase(draft, selectedToolCallIds = setOf("tc_p2", "tc_t1", "tc_t3"))
+        assertEquals(3, ops.size)
+        val createdPage = ops[0] as CanvasOp.CreatePage
+        assertEquals(PageSpec(1, PageBackground.RULED, "Practice"), createdPage.page)
+        val add1 = ops[1] as CanvasOp.AddElement
+        val add2 = ops[2] as CanvasOp.AddElement
+        assertEquals(createdPage.pageId, add1.pageId)
+        assertEquals(createdPage.pageId, add2.pageId)
+        assertTrue(add1.groupId != null && add1.groupId == add2.groupId)
+    }
+
+    @Test
+    fun `AcceptAiDraftUseCase rejects duplicate forward and dangling tempPageId without writing`() = runTest {
+        val writer = RecordingOpLogWriter()
+        val useCase =
+            AcceptAiDraftUseCase(singleBoardReader(sampleBoard()), writer, SequentialIdGenerator(), fixedClock)
+        val tmp = TempPageId("tmp_page2")
+        val style = TextStyle(TextFont.PRINT, ink, 32.0)
+
+        val duplicate = AiDraft(
+            runId,
+            boardId,
+            "Dup",
+            listOf(
+                AiToolCall.CreatePage("tc_a", PageBackground.PLAIN, tempPageId = tmp),
+                AiToolCall.CreatePage("tc_b", PageBackground.GRID, tempPageId = tmp),
+            ),
+        )
+        assertFailsWith<IllegalArgumentException> { useCase(duplicate) }
+
+        val forward = AiDraft(
+            runId,
+            boardId,
+            "Fwd",
+            listOf(
+                AiToolCall.AddText("tc_t", AiPageTarget.Temp(tmp), Bounds(10.0, 10.0, 100.0, 40.0), "Early", style),
+                AiToolCall.CreatePage("tc_p", PageBackground.PLAIN, tempPageId = tmp),
+            ),
+        )
+        assertFailsWith<IllegalArgumentException> { useCase(forward) }
+
+        val danglingSelection = AiDraft(
+            runId,
+            boardId,
+            "Dangling",
+            listOf(
+                AiToolCall.CreatePage("tc_p", PageBackground.PLAIN, tempPageId = tmp),
+                AiToolCall.AddText("tc_t", AiPageTarget.Temp(tmp), Bounds(10.0, 10.0, 100.0, 40.0), "Orphan", style),
+            ),
+        )
+        assertFailsWith<IllegalArgumentException> {
+            useCase(danglingSelection, selectedToolCallIds = setOf("tc_t"))
+        }
+        assertTrue(writer.appended.isEmpty())
     }
 
     @Test
@@ -253,14 +337,15 @@ class AutopilotUseCasesTest {
         }
         val accept = AcceptAiDraftUseCase(singleBoardReader(sampleBoard()), writer, idGen, fixedClock)
         val style = TextStyle(TextFont.PRINT, ink, 24.0)
+        val target = AiPageTarget.Existing(pageId)
         val aiOps = accept(
             AiDraft(
                 runId,
                 boardId,
                 "Add two notes",
                 listOf(
-                    AiToolCall.AddText("tc_a", pageId, Bounds(10.0, 10.0, 200.0, 60.0), "One", style),
-                    AiToolCall.AddText("tc_b", pageId, Bounds(10.0, 90.0, 200.0, 60.0), "Two", style),
+                    AiToolCall.AddText("tc_a", target, Bounds(10.0, 10.0, 200.0, 60.0), "One", style),
+                    AiToolCall.AddText("tc_b", target, Bounds(10.0, 90.0, 200.0, 60.0), "Two", style),
                 ),
             ),
         )
