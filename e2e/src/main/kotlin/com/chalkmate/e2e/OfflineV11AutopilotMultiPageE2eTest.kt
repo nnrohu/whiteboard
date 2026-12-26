@@ -15,6 +15,7 @@ import java.net.ServerSocket
 import java.net.Socket
 import java.nio.charset.StandardCharsets
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * End-to-end Sprint 19 verification (`S19-06`, ADR 0019):
@@ -66,17 +67,18 @@ class OfflineV11AutopilotMultiPageE2eTest {
             )
 
             clickTextWhenSettled(ACTION_ACCEPT)
-            waitForPage(pageNumber = 1, pageCount = 2, itemCount = 1)
-            assertNotNull("Expected AI badge on page 1", waitDesc(AI_BADGE_DESC))
-
-            findActionScrollable(BoardLabels.PAGE_NEXT).click()
+            // S20-05 jumps directly to the first newly created page after Accept & apply.
             waitForPage(pageNumber = 2, pageCount = 2, itemCount = 1)
             assertNotNull("Expected AI badge on page 2", waitDesc(AI_BADGE_DESC))
 
+            findActionScrollable(BoardLabels.PAGE_PREVIOUS).click()
+            waitForPage(pageNumber = 1, pageCount = 2, itemCount = 1)
+            assertNotNull("Expected AI badge on page 1", waitDesc(AI_BADGE_DESC))
+
             forceStopAndRelaunch()
-            waitForPage(pageNumber = 2, pageCount = 2, itemCount = 1)
+            waitForPage(pageNumber = 1, pageCount = 2, itemCount = 1)
             assertEquals(1, scope.device.findObjects(By.desc(AI_BADGE_DESC)).size)
-            assertTrue("Mock gateway received run request", server.sawRunRequest.get())
+            assertTrue("Mock gateway received run request", server.runRequestCount.get() >= 1)
         }
     }
 
@@ -91,10 +93,10 @@ class OfflineV11AutopilotMultiPageE2eTest {
             ?: scope.device.wait(Until.findObject(By.clazz(TEXT_INPUT_CLASS)), UI_WAIT_MS)
             ?: findScrollableMatch { scope.device.findObject(By.clazz(EDIT_TEXT_CLASS)) }
 
-    private class MultiPageMockGatewayServer : AutoCloseable {
+    internal class MultiPageMockGatewayServer : AutoCloseable {
         private val socket = ServerSocket(0, 4, InetAddress.getByName("127.0.0.1"))
         private val running = AtomicBoolean(true)
-        val sawRunRequest = AtomicBoolean(false)
+        val runRequestCount = AtomicInteger(0)
         val port: Int get() = socket.localPort
 
         private val thread = Thread {
@@ -129,7 +131,7 @@ class OfflineV11AutopilotMultiPageE2eTest {
                     )
 
                     requestLine.startsWith("POST /v1/agent/run") -> {
-                        sawRunRequest.set(true)
+                        runRequestCount.incrementAndGet()
                         val pageId = ACTIVE_PAGE_REGEX.find(body)?.groupValues?.get(1) ?: "p_fallback"
                         sseResponse(pageId)
                     }
