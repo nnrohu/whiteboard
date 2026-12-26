@@ -1,5 +1,6 @@
 """FastAPI application factory for the Chalkmate Autopilot agent gateway."""
 
+import asyncio
 import logging
 import secrets
 import time
@@ -22,7 +23,7 @@ from chalkmate_gateway.config import GatewaySettings, load_settings
 from chalkmate_gateway.logging_utils import hash_device_id, log_event
 from chalkmate_gateway.models import AgentRunRequest, BetaTokenRequest, BetaTokenResponse
 from chalkmate_gateway.providers import LlmProvider, build_provider
-from chalkmate_gateway.schema_validator import ToolCallSchemaValidator
+from chalkmate_gateway.schema_validator import ToolCallSchemaValidator, validate_page_ref_order
 
 logger = logging.getLogger("chalkmate_gateway")
 
@@ -76,7 +77,7 @@ def create_app(
 
     @app.get("/healthz")
     async def healthz() -> dict[str, str]:
-        return {"status": "ok", "provider": cfg.llm_provider, "schemaVersion": "1.0"}
+        return {"status": "ok", "provider": cfg.llm_provider, "schemaVersion": "1.1"}
 
     @app.post("/v1/auth/beta-token", response_model=BetaTokenResponse)
     async def mint_beta_token(request: BetaTokenRequest) -> BetaTokenResponse:
@@ -177,7 +178,30 @@ def create_app(
         yield ServerSentEvent(event="run_started", data={"runId": run_id})
         yield ServerSentEvent(event="status", data={"message": "Drafting lesson plan..."})
         try:
-            result = await llm_provider.generate(request, run_id)
+            result = await asyncio.wait_for(
+                llm_provider.generate(request, run_id),
+                timeout=cfg.request_timeout_seconds,
+            )
+        except TimeoutError:
+            duration_ms = round((time.monotonic() - started_at) * 1000.0, 2)
+            log_event(
+                logger,
+                logging.WARNING,
+                "agent_run_failed",
+                run_id=run_id,
+                device_id_hash=device_hash,
+                provider=cfg.llm_provider,
+                kind="timeout",
+                duration_ms=duration_ms,
+            )
+            yield ServerSentEvent(
+                event="error",
+                data={
+                    "kind": "timeout",
+                    "message": "Lesson generation timed out. Try a shorter prompt or retry.",
+                },
+            )
+            return
         except Exception:
             duration_ms = round((time.monotonic() - started_at) * 1000.0, 2)
             log_event(
@@ -197,6 +221,8 @@ def create_app(
             return
 
         cost_tracker.record(device_id, result.estimated_cost_usd)
+        known_page_ids = {page.pageId for page in request.snapshot.pages}
+        declared_temp_page_ids: set[str] = set()
         emitted = 0
         dropped = 0
         for raw_call in result.tool_calls[: request.maxToolCalls]:
@@ -210,6 +236,19 @@ def create_app(
                     "tool_call_dropped",
                     run_id=run_id,
                     tool=str(raw_call.get("tool", "unknown")),
+                    reason="schema_validation",
+                )
+                continue
+            ref_error = validate_page_ref_order(raw_call, known_page_ids, declared_temp_page_ids)
+            if ref_error is not None:
+                dropped += 1
+                log_event(
+                    logger,
+                    logging.WARNING,
+                    "tool_call_dropped",
+                    run_id=run_id,
+                    tool=str(raw_call.get("tool", "unknown")),
+                    reason=ref_error,
                 )
                 continue
             emitted += 1

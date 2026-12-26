@@ -32,6 +32,7 @@ class GatewaySettings(BaseModel):
     rate_limit_per_minute: int = Field(default=20, ge=1, le=600)
     max_prompt_chars: int = Field(default=2_000, ge=100, le=4_000)
     max_snapshot_bytes: int = Field(default=65_536, ge=1_024, le=262_144)
+    request_timeout_seconds: float = Field(default=45.0, gt=0.0, le=300.0)
     state_db_path: str = ":memory:"
     contract_schema_path: Path = Field(default_factory=_default_schema_path)
 
@@ -67,6 +68,7 @@ def load_settings() -> GatewaySettings:
         rate_limit_per_minute=int(os.environ.get("RATE_LIMIT_PER_MINUTE", "20")),
         max_prompt_chars=int(os.environ.get("MAX_PROMPT_CHARS", "2000")),
         max_snapshot_bytes=int(os.environ.get("MAX_SNAPSHOT_BYTES", "65536")),
+        request_timeout_seconds=float(os.environ.get("GEMINI_REQUEST_TIMEOUT_SECONDS", "45")),
         state_db_path=os.environ.get("GATEWAY_STATE_DB", ":memory:").strip() or ":memory:",
         contract_schema_path=_default_schema_path(),
     )
