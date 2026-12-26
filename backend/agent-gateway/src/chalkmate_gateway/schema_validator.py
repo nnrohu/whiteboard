@@ -20,8 +20,33 @@ class ToolCallSchemaValidator:
         self._validator = Draft202012Validator(raw_schema)
 
     def validate(self, payload: dict[str, Any]) -> None:
-        """Raises jsonschema.ValidationError if payload violates agent-tools 1.0."""
+        """Raises jsonschema.ValidationError if payload violates agent-tools 1.0/1.1."""
         self._validator.validate(payload)
 
     def is_valid(self, payload: dict[str, Any]) -> bool:
         return bool(self._validator.is_valid(payload))
+
+
+def validate_page_ref_order(
+    payload: dict[str, Any],
+    known_page_ids: set[str],
+    declared_temp_page_ids: set[str],
+) -> str | None:
+    """Checks cross-call tempPageId and snapshot pageId integrity; registers new temp IDs."""
+    tool = payload.get("tool")
+    args = payload.get("args")
+    if not isinstance(args, dict):
+        return "args_not_object"
+    if tool == "create_page":
+        temp_id = args.get("tempPageId")
+        if isinstance(temp_id, str):
+            if temp_id in declared_temp_page_ids:
+                return "duplicate_temp_page_id"
+            declared_temp_page_ids.add(temp_id)
+        return None
+    page_ref = args.get("pageId")
+    if not isinstance(page_ref, str):
+        return "missing_page_id"
+    if page_ref.startswith("tmp_"):
+        return None if page_ref in declared_temp_page_ids else "undeclared_temp_page_id"
+    return None if page_ref in known_page_ids else "unknown_page_id"

@@ -102,7 +102,7 @@ async def test_healthz_and_beta_token_and_sse_run() -> None:
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         health = await client.get("/healthz")
         assert health.status_code == 200
-        assert health.json()["schemaVersion"] == "1.0"
+        assert health.json()["schemaVersion"] == "1.1"
 
         bad_token_req = await client.post("/v1/auth/beta-token", json={"deviceId": "short"})
         assert bad_token_req.status_code == 422
@@ -322,3 +322,94 @@ async def test_structured_json_logs_never_leak_prompt_snapshot_or_token(
     assert "SECRET_SNAPSHOT_TITLE_XYZ" not in raw_logs
     assert tok not in raw_logs
     assert "dev_logtest01" not in raw_logs
+
+
+async def test_mock_multipage_v1_1_and_page_ref_order_validation() -> None:
+    app = create_app(settings=_test_settings())
+    validator = ToolCallSchemaValidator(SCHEMA_PATH)
+    payload = _sample_run_payload()
+    payload["prompt"] = "Create a two pages multi-page lesson on linear equations"
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        tok = (await client.post("/v1/auth/beta-token", json={"deviceId": "dev_multipage01"})).json()["token"]
+        resp = await client.post(
+            "/v1/agent/run",
+            headers={"Authorization": f"Bearer {tok}"},
+            json=payload,
+        )
+        assert resp.status_code == 200
+        events = _parse_sse(resp.text)
+        calls = [data for name, data in events if name == "tool_call"]
+        assert any(c["schemaVersion"] == "1.1" and c["tool"] == "create_page" for c in calls)
+        assert any(c["schemaVersion"] == "1.1" and c["args"].get("pageId") == "tmp_page2" for c in calls)
+        for call in calls:
+            validator.validate(call)
+
+    class BadRefProvider:
+        async def generate(self, request: AgentRunRequest, run_id: str) -> ProviderResult:
+            return ProviderResult(
+                tool_calls=[
+                    {
+                        "schemaVersion": "1.1",
+                        "toolCallId": "tc_fwd01",
+                        "tool": "set_page_title",
+                        "args": {"pageId": "tmp_late", "title": "Forward"},
+                    },
+                    {
+                        "schemaVersion": "1.1",
+                        "toolCallId": "tc_cp01",
+                        "tool": "create_page",
+                        "args": {"background": "plain", "tempPageId": "tmp_late"},
+                    },
+                    {
+                        "schemaVersion": "1.1",
+                        "toolCallId": "tc_dup01",
+                        "tool": "create_page",
+                        "args": {"background": "grid", "tempPageId": "tmp_late"},
+                    },
+                    {
+                        "schemaVersion": "1.0",
+                        "toolCallId": "tc_unk01",
+                        "tool": "set_page_background",
+                        "args": {"pageId": "p_missing", "background": "dots"},
+                    },
+                ],
+                summary="Mixed refs",
+                estimated_cost_usd=0.0,
+            )
+
+    ref_app = create_app(settings=_test_settings(), provider=BadRefProvider())
+    async with AsyncClient(transport=ASGITransport(app=ref_app), base_url="http://test") as client:
+        tok = (await client.post("/v1/auth/beta-token", json={"deviceId": "dev_reforder01"})).json()["token"]
+        resp = await client.post(
+            "/v1/agent/run",
+            headers={"Authorization": f"Bearer {tok}"},
+            json=_sample_run_payload(),
+        )
+        events = _parse_sse(resp.text)
+        emitted_ids = [data["toolCallId"] for name, data in events if name == "tool_call"]
+        assert emitted_ids == ["tc_cp01"]
+
+
+async def test_provider_timeout_emits_timeout_sse_error() -> None:
+    import asyncio
+
+    class SlowProvider:
+        async def generate(self, request: AgentRunRequest, run_id: str) -> ProviderResult:
+            await asyncio.sleep(0.5)
+            return ProviderResult(tool_calls=[], summary="Never", estimated_cost_usd=0.0)
+
+    app = create_app(
+        settings=_test_settings(request_timeout_seconds=0.05),
+        provider=SlowProvider(),
+    )
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        tok = (await client.post("/v1/auth/beta-token", json={"deviceId": "dev_timeout01"})).json()["token"]
+        resp = await client.post(
+            "/v1/agent/run",
+            headers={"Authorization": f"Bearer {tok}"},
+            json=_sample_run_payload(),
+        )
+        assert resp.status_code == 200
+        events = _parse_sse(resp.text)
+        assert events[-1][0] == "error"
+        assert events[-1][1]["kind"] == "timeout"

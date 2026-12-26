@@ -11,6 +11,7 @@ from chalkmate_gateway.config import GatewaySettings
 from chalkmate_gateway.models import AgentRunRequest
 
 SCHEMA_VERSION = "1.0"
+SCHEMA_VERSION_1_1 = "1.1"
 GEMINI_INPUT_USD_PER_M = 0.30
 GEMINI_OUTPUT_USD_PER_M = 2.50
 
@@ -18,8 +19,24 @@ SYSTEM_INSTRUCTION = (
     "You are Chalkmate Autopilot, an assistant helping teachers draft clear, structured whiteboard lessons. "
     "Use ONLY the provided tools to propose lesson content inside a 1600x900 page coordinate space. "
     "Keep layout legible with generous spacing, never overlap text boxes, and use only design-token colors "
-    "such as ink.default, accent.primary, ink.muted, or highlight.blue."
+    "such as ink.default, accent.primary, ink.muted, or highlight.blue. "
+    "For multi-page lessons, assign a unique tempPageId like 'tmp_page2' on create_page and pass that "
+    "exact tempPageId as pageId in subsequent calls targeting the new page."
 )
+
+
+def _schema_version_for_call(tool: str, args: dict[str, Any]) -> str:
+    if tool == "create_page" and "tempPageId" in args:
+        return SCHEMA_VERSION_1_1
+    page_ref = args.get("pageId")
+    if isinstance(page_ref, str) and page_ref.startswith("tmp_"):
+        return SCHEMA_VERSION_1_1
+    return SCHEMA_VERSION
+
+
+def _wants_multipage(prompt: str) -> bool:
+    lowered = prompt.lower()
+    return any(tok in lowered for tok in ("multi-page", "multipage", "two pages", "2 pages", "new page"))
 
 
 @dataclass(frozen=True)
@@ -104,6 +121,44 @@ class MockLlmProvider:
                 },
             },
         ]
+        if _wants_multipage(request.prompt):
+            temp_id = "tmp_page2"
+            calls.extend(
+                [
+                    {
+                        "schemaVersion": SCHEMA_VERSION_1_1,
+                        "toolCallId": _new_tool_call_id(6),
+                        "tool": "create_page",
+                        "args": {
+                            "background": "ruled",
+                            "title": "Practice Problems",
+                            "tempPageId": temp_id,
+                        },
+                    },
+                    {
+                        "schemaVersion": SCHEMA_VERSION_1_1,
+                        "toolCallId": _new_tool_call_id(7),
+                        "tool": "add_text",
+                        "args": {
+                            "pageId": temp_id,
+                            "bounds": {"x": 80.0, "y": 80.0, "w": 920.0, "h": 140.0},
+                            "text": f"Try solving these problems on '{title}':",
+                            "style": {"font": "print", "size": 34.0, "color": "ink.default"},
+                        },
+                    },
+                    {
+                        "schemaVersion": SCHEMA_VERSION_1_1,
+                        "toolCallId": _new_tool_call_id(8),
+                        "tool": "add_equation",
+                        "args": {
+                            "pageId": temp_id,
+                            "bounds": {"x": 80.0, "y": 260.0, "w": 680.0, "h": 110.0},
+                            "latex": r"2x + 5 = 17",
+                            "style": {"font": "print", "size": 44.0, "color": "ink.default"},
+                        },
+                    },
+                ]
+            )
         return ProviderResult(
             tool_calls=calls[: request.maxToolCalls],
             summary=f"Drafted a {min(len(calls), request.maxToolCalls)}-step lesson outline for '{title}'.",
@@ -143,12 +198,16 @@ def _gemini_tool_declarations() -> list[dict[str, Any]]:
     return [
         {
             "name": "create_page",
-            "description": "Add a new page to the active board.",
+            "description": (
+                "Add a new page to the active board. Provide tempPageId (e.g. 'tmp_page2') "
+                "if later calls will populate this new page."
+            ),
             "parameters": {
                 "type": "OBJECT",
                 "properties": {
                     "background": {"type": "STRING", "enum": ["plain", "ruled", "grid", "dots"]},
                     "title": {"type": "STRING"},
+                    "tempPageId": {"type": "STRING"},
                 },
                 "required": ["background"],
             },
@@ -269,12 +328,13 @@ class GeminiLlmProvider:
             name = getattr(fc, "name", None)
             args = getattr(fc, "args", None)
             if isinstance(name, str) and isinstance(args, dict):
+                call_args = dict(args)
                 tool_calls.append(
                     {
-                        "schemaVersion": SCHEMA_VERSION,
+                        "schemaVersion": _schema_version_for_call(name, call_args),
                         "toolCallId": _new_tool_call_id(idx),
                         "tool": name,
-                        "args": dict(args),
+                        "args": call_args,
                     }
                 )
         usage = getattr(response, "usage_metadata", None)
