@@ -1,0 +1,9 @@
+{
+  "schemaVersion": "1.1",
+  "toolCallId": "tc_badpref",
+  "tool": "set_page_background",
+  "args": {
+    "pageId": "draft_page2",
+    "background": "ruled"
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "schemaVersion": "1.1",
+  "toolCallId": "tc_v11eq1",
+  "tool": "add_equation",
+  "args": {
+    "pageId": "tmp_page2",
+    "bounds": { "x": 120, "y": 300, "w": 520, "h": 120 },
+    "latex": "2x + 5 = 17",
+    "style": { "font": "print", "size": 40, "color": "ink.default" }
+  }
+}
