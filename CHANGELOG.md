@@ -6,6 +6,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-26
+
+### Added
+- Grouped `Author.Ai` Undo/Redo and derived element attribution ([ADR 0018](docs/adr/0018-ai-group-undo-redo-and-attribution.md), [autopilot-v2.md](docs/specs/autopilot-v2.md)): `groupContiguousAiElementAdds` assigns a shared `groupId` (`canvas-ops` `1.1`) to contiguous AI `AddElement` runs so one **Undo** / **Redo** reverts or restores an entire AI batch, while `UndoRedoHistory.Snapshot.aiAuthoredElementIds` survives undo/redo and force-stop with zero Room or contract migrations.
+- Shared `AiAttributionBadge` (`core:ui`, `"AI"` / TalkBack `"Added by AI"`) rendered via non-blocking `BoardAiBadgesOverlay` (`feature:board`) over live AI-authored elements in page-to-screen coordinates.
+- Optional teacher-configurable **`Autopilot AI`** gateway URL editor in `Settings` (`DataStoreGatewayEndpointRepository` + `GatewayConfigProvider` enforcing HTTPS outside debug loopback, clearing cached JWT on URL change/clear, polite live-region feedback, light/dark Roborazzi + a11y checks) and **`Open Settings`** button on `Autopilot`'s offline banner wired in `app`.
+- Debug-only `app/src/debug/res/xml/network_security_config.xml` (cleartext allowed strictly for `localhost`, `127.0.0.1`, `10.0.2.2`) and `GatewayLoopbackPolicy` bound strictly to `ApplicationInfo.FLAG_DEBUGGABLE` (`false` in `release` and `benchmark`; `buildConfig = false` preserved).
+- SQLite WAL–backed `SqliteRateLimiter` and `SqliteDailyCostTracker` (`GATEWAY_STATE_DB` + Compose named volume `gateway-state`) and structured single-line JSON logs with hashed device IDs (zero prompts, snapshots, raw device IDs, JWTs, or keys) in `backend/agent-gateway/` (`pytest` `9/9`).
+- `OfflineV10AutopilotUndoE2eTest` verifying HTTPS rejection (`"Gateway requires HTTPS"`) and an IPv4 `127.0.0.1` loopback SSE mock gateway → draft → `Accept & apply` → `"Added by AI"` badge → single-step Undo/Redo → force-stop persistence, plus `E2eSettleHelpers.clickTextWhenSettled` for API 24 Compose `verticalScroll` stability.
+
+### Changed
+- Synced `docs/security/threat-model.md` (`T5`, `T11`, DPDP note), `docs/architecture.md` (added `ADR 0017` + `ADR 0018` links), and module READMEs (`core:domain`, `core:testing`, `core:network`, `core:data`, `core:ui`, `feature:settings`, `feature:autopilot`, `feature:board`, `app`).
+- Release APK size: `38,859,036 B` (`+54,284 B` vs `v0.9.0`), exact 6 allow-listed permissions (`status: OK`), `allowBackup="false"`, `testpdfprovider = 0`, `BenchmarkSeedProvider = none`, release `networkSecurityConfig = 0`, `usesCleartextTraffic = 0`, zero secrets or GenAI SDKs in APK.
+- `StartupBenchmark` on `SM-M526B` (`9/9`): Home50 TTFD `407.1 ms` (`+29.8 ms`), Empty `543.3 ms` (`+38.2 ms`), Seeded `534.2 ms` (`+40.2 ms`), NoPageCache `1,121.5 ms` (`+42.0 ms`), TTI `1,132.5 ms` (`+55.0 ms`).
+
 ## [0.9.0] - 2026-12-25
 
 ### Added
