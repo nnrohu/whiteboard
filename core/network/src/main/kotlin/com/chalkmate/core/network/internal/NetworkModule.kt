@@ -8,6 +8,7 @@ import com.chalkmate.core.network.api.GatewayClient
 import com.chalkmate.core.network.api.GatewayConfigProvider
 import com.chalkmate.core.network.api.GatewayHealthClient
 import com.chalkmate.core.network.api.GatewayLoopbackPolicy
+import com.chalkmate.core.network.api.GatewayMathClient
 import com.chalkmate.core.network.api.GatewayTokenStore
 import dagger.BindsOptionalOf
 import dagger.Module
@@ -70,4 +71,12 @@ internal object NetworkModule {
         loopbackPolicy = optionalLoopbackPolicy.orElse(GatewayLoopbackPolicy(allowDebugLoopback = false)),
         engine = engine,
     )
+
+    @Provides
+    @Singleton
+    fun provideGatewayMathClient(
+        configProvider: GatewayConfigProvider,
+        tokenStore: GatewayTokenStore,
+        engine: HttpClientEngine,
+    ): GatewayMathClient = KtorGatewayMathClient(configProvider, tokenStore, engine)
 }
