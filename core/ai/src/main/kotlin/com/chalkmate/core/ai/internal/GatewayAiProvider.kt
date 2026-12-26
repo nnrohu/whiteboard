@@ -147,6 +147,7 @@ internal class GatewayAiProvider @Inject constructor(private val gatewayClient: 
             "quota_exceeded" -> AiErrorKind.QUOTA_EXCEEDED
             "invalid_response" -> AiErrorKind.INVALID_RESPONSE
             "unauthorized" -> AiErrorKind.UNAUTHORIZED
+            "timeout" -> AiErrorKind.TIMEOUT
             else -> AiErrorKind.SERVER_ERROR
         }
         AiStreamEvent.Error(kind, obj.stringField("message") ?: "Autopilot failed.")
