@@ -17,6 +17,7 @@ import com.chalkmate.core.domain.api.EraseStrokesUseCase
 import com.chalkmate.core.domain.api.HandwritingModelManager
 import com.chalkmate.core.domain.api.IdGenerator
 import com.chalkmate.core.domain.api.ImportPdfPagesUseCase
+import com.chalkmate.core.domain.api.InsertClassroomDiagramUseCase
 import com.chalkmate.core.domain.api.InsertImageUseCase
 import com.chalkmate.core.domain.api.InsertSolvedStepsUseCase
 import com.chalkmate.core.domain.api.LocalImageAssetStore
@@ -110,6 +111,7 @@ internal class BoardViewModelDependencies(
     val pageThumbnailProvider: PageThumbnailProvider? = null,
     val mathSolver: MathSolver? = null,
     val insertSolvedSteps: InsertSolvedStepsUseCase? = null,
+    val insertDiagram: InsertClassroomDiagramUseCase? = null,
 )
 
 @Module
@@ -217,6 +219,7 @@ internal abstract class BoardHiltModule {
                 pageThumbnailProvider = optionalPageThumbnailProvider.orElse(null),
                 mathSolver = optionalMathSolver.orElse(null),
                 insertSolvedSteps = InsertSolvedStepsUseCase(boardReader, opLogWriter, teacherIdProvider, ids),
+                insertDiagram = InsertClassroomDiagramUseCase(boardReader, opLogWriter, teacherIdProvider, ids),
             )
         }
     }

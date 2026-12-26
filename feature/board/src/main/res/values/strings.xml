@@ -17,6 +17,10 @@
     <string name="board_shape_ellipse">Ellipse</string>
     <string name="board_shape_triangle">Triangle</string>
     <string name="board_shape_filled">Filled</string>
+    <string name="board_diagrams_label">Diagrams</string>
+    <string name="board_diagram_coordinate_axes">Coordinate axes</string>
+    <string name="board_diagram_number_line">Number line</string>
+    <string name="board_diagram_table_3x3">3×3 Table</string>
     <string name="board_stylus_only_hint">Stylus only is on</string>
     <string name="board_action_all_boards">All boards</string>
     <string name="board_action_autopilot">Autopilot</string>

@@ -40,6 +40,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.chalkmate.core.designsystem.ChalkmateDimensions
 import com.chalkmate.core.designsystem.ChalkmateTheme
+import com.chalkmate.core.domain.api.ClassroomDiagramKind
 import com.chalkmate.core.domain.api.DrawingTool
 import com.chalkmate.core.domain.api.MathOperation
 import com.chalkmate.core.model.BoardId
@@ -178,6 +179,7 @@ fun BoardRoute(
         onEditSelectedElement = viewModel::onEditSelectedElement,
         onResizeSelectionCommit = viewModel::onResizeSelectionCommit,
         onSelectShape = viewModel::onSelectShape, onToggleShapeFilled = viewModel::onToggleShapeFilled,
+        onInsertDiagram = viewModel::onInsertDiagram,
         onShapeCreated = viewModel::onShapeCreated, onSelectTextTool = viewModel::onSelectTextTool,
         onPageTap = viewModel::onPageTap, onSaveText = viewModel::onSaveText,
         onDismissTextDialog = viewModel::onDismissTextDialog,
@@ -252,6 +254,7 @@ fun BoardScreen(
     onSaveText: (String, TextFont, ColorToken, Double) -> Unit = { _, _, _, _ -> },
     onDismissTextDialog: () -> Unit = {},
     onInsertEquationClick: () -> Unit = {},
+    onInsertDiagram: (ClassroomDiagramKind) -> Unit = {},
     onSaveEquation: (String, ColorToken, Double) -> Unit = { _, _, _ -> },
     onDismissEquationDialog: () -> Unit = {},
     onSelectSolverOperation: (MathOperation) -> Unit = {},
@@ -317,7 +320,7 @@ fun BoardScreen(
         actions = BoardScreenActions(
             onSelectTool, onSelectLasso, onDuplicateSelection, onDeleteSelection, onClearSelection,
             onEditSelectedElement, onSelectShape, onToggleShapeFilled, onSelectTextTool,
-            onInsertEquationClick, onInsertImageClick,
+            onInsertEquationClick, onInsertImageClick, onInsertDiagram,
             onSelectColor, onUndo, onRedo, onPreviousPage, onNextPage, onAddPage, onDeletePage,
             onPageBackgroundSelected, onJumpToPage, onSetPageTitle, onReorderPage, onDuplicatePage, onClearPage,
             onBringSelectionToFront, onSendSelectionToBack, onSelectPenWidthPreset, onSelectHighlighterWidthPreset,
@@ -363,6 +366,7 @@ private data class BoardScreenActions(
     val onSelectTextTool: () -> Unit,
     val onInsertEquationClick: () -> Unit,
     val onInsertImageClick: () -> Unit,
+    val onInsertDiagram: (ClassroomDiagramKind) -> Unit,
     val onSelectColor: (ColorToken) -> Unit,
     val onUndo: () -> Unit,
     val onRedo: () -> Unit,
@@ -503,6 +507,7 @@ private fun BoardScreenContent(
                 onSelectTextTool = actions.onSelectTextTool,
                 onInsertEquationClick = actions.onInsertEquationClick,
                 onInsertImageClick = actions.onInsertImageClick,
+                onInsertDiagram = actions.onInsertDiagram,
                 onSelectPenWidthPreset = actions.onSelectPenWidthPreset,
                 onSelectHighlighterWidthPreset = actions.onSelectHighlighterWidthPreset,
                 compactInsertMenu = layoutConfig.compactInsertMenu,

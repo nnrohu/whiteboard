@@ -51,6 +51,7 @@ import androidx.compose.ui.semantics.traversalIndex
 import com.chalkmate.core.designsystem.ChalkmateDimensions
 import com.chalkmate.core.designsystem.ChalkmateIcons
 import com.chalkmate.core.designsystem.ChalkmateTheme
+import com.chalkmate.core.domain.api.ClassroomDiagramKind
 import com.chalkmate.core.domain.api.DrawingTool
 import com.chalkmate.core.model.ColorToken
 import com.chalkmate.core.model.HighlighterWidthPreset
@@ -87,6 +88,7 @@ internal fun BoardToolbar(
     onSelectTextTool: () -> Unit = {},
     onInsertEquationClick: () -> Unit = {},
     onInsertImageClick: () -> Unit = {},
+    onInsertDiagram: (ClassroomDiagramKind) -> Unit = {},
     onSelectPenWidthPreset: (PenWidthPreset) -> Unit = {},
     onSelectHighlighterWidthPreset: (HighlighterWidthPreset) -> Unit = {},
     compactInsertMenu: Boolean = false,
@@ -139,6 +141,7 @@ internal fun BoardToolbar(
             onSelectTextTool = onSelectTextTool,
             onInsertEquationClick = onInsertEquationClick,
             onInsertImageClick = onInsertImageClick,
+            onInsertDiagram = onInsertDiagram,
             onSelectPenWidthPreset = onSelectPenWidthPreset,
             onSelectHighlighterWidthPreset = onSelectHighlighterWidthPreset,
         )
@@ -233,6 +236,7 @@ private fun ToolbarItemsContent(
     onSelectTextTool: () -> Unit,
     onInsertEquationClick: () -> Unit,
     onInsertImageClick: () -> Unit,
+    onInsertDiagram: (ClassroomDiagramKind) -> Unit,
     onSelectPenWidthPreset: (PenWidthPreset) -> Unit,
     onSelectHighlighterWidthPreset: (HighlighterWidthPreset) -> Unit,
 ) {
@@ -256,8 +260,8 @@ private fun ToolbarItemsContent(
         onSelectShape = onSelectShape,
         onToggleShapeFilled = onToggleShapeFilled,
         onSelectTextTool = onSelectTextTool,
-        onInsertEquationClick = onInsertEquationClick,
-        onInsertImageClick = onInsertImageClick,
+        onInsertEquationClick = onInsertEquationClick, onInsertImageClick = onInsertImageClick,
+        onInsertDiagram = onInsertDiagram,
     )
     ToolbarDivider(isVertical = isVertical)
     StylusOnlyToggle(
@@ -315,6 +319,7 @@ private fun ToolSelectionGroup(
     onSelectTextTool: () -> Unit,
     onInsertEquationClick: () -> Unit,
     onInsertImageClick: () -> Unit,
+    onInsertDiagram: (ClassroomDiagramKind) -> Unit,
 ) {
     val itemSpacing = ChalkmateDimensions.BarItemSpacing
     val groupModifier = Modifier.selectableGroup()
@@ -335,6 +340,7 @@ private fun ToolSelectionGroup(
             onSelectTextTool = onSelectTextTool,
             onInsertEquationClick = onInsertEquationClick,
             onInsertImageClick = onInsertImageClick,
+            onInsertDiagram = onInsertDiagram,
         )
     }
 
@@ -375,6 +381,7 @@ private fun ToolButtonsList(
     onSelectTextTool: () -> Unit,
     onInsertEquationClick: () -> Unit,
     onInsertImageClick: () -> Unit,
+    onInsertDiagram: (ClassroomDiagramKind) -> Unit,
 ) {
     val drawingMode = !uiState.isLassoActive && uiState.activeShapeKind == null && !uiState.isTextToolActive
     ToolToggleButton(
@@ -413,8 +420,8 @@ private fun ToolButtonsList(
         onSelectShape = onSelectShape,
         onToggleShapeFilled = onToggleShapeFilled,
         onSelectTextTool = onSelectTextTool,
-        onInsertEquationClick = onInsertEquationClick,
-        onInsertImageClick = onInsertImageClick,
+        onInsertEquationClick = onInsertEquationClick, onInsertImageClick = onInsertImageClick,
+        onInsertDiagram = onInsertDiagram,
     )
 }
 

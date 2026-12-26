@@ -8,6 +8,7 @@ import com.chalkmate.core.domain.api.AddPageUseCase
 import com.chalkmate.core.domain.api.AddShapeUseCase
 import com.chalkmate.core.domain.api.AddStrokeUseCase
 import com.chalkmate.core.domain.api.AddTextUseCase
+import com.chalkmate.core.domain.api.ClassroomDiagramKind
 import com.chalkmate.core.domain.api.ClearPageUseCase
 import com.chalkmate.core.domain.api.CorruptOpLogException
 import com.chalkmate.core.domain.api.DeleteElementsUseCase
@@ -18,6 +19,7 @@ import com.chalkmate.core.domain.api.DuplicatePageUseCase
 import com.chalkmate.core.domain.api.ElementClipboard
 import com.chalkmate.core.domain.api.EraseStrokesUseCase
 import com.chalkmate.core.domain.api.ImportPdfPagesUseCase
+import com.chalkmate.core.domain.api.InsertClassroomDiagramUseCase
 import com.chalkmate.core.domain.api.InsertImageUseCase
 import com.chalkmate.core.domain.api.InsertSolvedStepsUseCase
 import com.chalkmate.core.domain.api.InvalidCanvasOpException
@@ -144,6 +146,7 @@ class BoardViewModel(
     private val pageThumbnailProvider: PageThumbnailProvider? = null,
     private val mathSolver: MathSolver? = null,
     private val insertSolvedSteps: InsertSolvedStepsUseCase? = null,
+    private val insertDiagram: InsertClassroomDiagramUseCase? = null,
 ) : ViewModel(CoroutineScope(SupervisorJob() + dispatchers.main)) {
 
     @Inject
@@ -190,6 +193,7 @@ class BoardViewModel(
         pageThumbnailProvider = dependencies.pageThumbnailProvider,
         mathSolver = dependencies.mathSolver,
         insertSolvedSteps = dependencies.insertSolvedSteps,
+        insertDiagram = dependencies.insertDiagram,
     )
 
     private val ioDispatcher = dispatchers.io
@@ -437,6 +441,17 @@ class BoardViewModel(
             elements.createShape(useCase, boardId, pageId, kind, bounds, strokeColor, fillColor, previous) {
                 waitForNextSnapshot(previous)
             }
+        }
+    }
+
+    /** Inserts an offline classroom diagram preset as one undoable op group (`S22-05`). */
+    fun onInsertDiagram(kind: ClassroomDiagramKind) {
+        val useCase = insertDiagram ?: return
+        val pageId = selectedPageId ?: return
+        val strokeColor = _uiState.value.selectedColor
+        runReadyGroupCommand { boardId, previous ->
+            useCase(boardId, pageId, kind, strokeColor)
+            waitForNextSnapshot(previous)
         }
     }
 

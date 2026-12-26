@@ -37,6 +37,7 @@ import androidx.compose.ui.semantics.stateDescription
 import com.chalkmate.core.designsystem.ChalkmateDimensions
 import com.chalkmate.core.designsystem.ChalkmateIcons
 import com.chalkmate.core.designsystem.ChalkmateTheme
+import com.chalkmate.core.domain.api.ClassroomDiagramKind
 import com.chalkmate.core.model.ShapeKind
 import com.chalkmate.feature.board.R
 
@@ -67,6 +68,7 @@ internal fun ShapesToolPickerButton(
     onDismissMenu: () -> Unit,
     onSelectShape: (ShapeKind) -> Unit,
     onToggleFilled: () -> Unit,
+    onInsertDiagram: (ClassroomDiagramKind) -> Unit = {},
 ) {
     val colors = ChalkmateTheme.colors
     val targetMin = ChalkmateDimensions.TouchTargetMin
@@ -113,10 +115,12 @@ internal fun ShapesToolPickerButton(
             onDismiss = onDismissMenu,
             onSelectShape = onSelectShape,
             onToggleFilled = onToggleFilled,
+            onInsertDiagram = onInsertDiagram,
         )
     }
 }
 
+@Suppress("LongParameterList")
 @Composable
 internal fun ShapesPickerMenu(
     expanded: Boolean,
@@ -125,6 +129,7 @@ internal fun ShapesPickerMenu(
     onDismiss: () -> Unit,
     onSelectShape: (ShapeKind) -> Unit,
     onToggleFilled: () -> Unit,
+    onInsertDiagram: (ClassroomDiagramKind) -> Unit = {},
 ) {
     val minWidth = dimensionResource(R.dimen.board_shape_menu_min_width)
     DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
@@ -143,6 +148,51 @@ internal fun ShapesPickerMenu(
             }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             ShapeFilledToggleRow(checked = shapeFilled, onToggle = onToggleFilled)
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            DiagramPresetRows(
+                onInsertDiagram = { kind ->
+                    onInsertDiagram(kind)
+                    onDismiss()
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun DiagramPresetRows(onInsertDiagram: (ClassroomDiagramKind) -> Unit) {
+    Text(
+        text = stringResource(R.string.board_diagrams_label),
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(
+            horizontal = ChalkmateDimensions.ListItemHorizontalPadding,
+            vertical = ChalkmateDimensions.BarItemSpacing,
+        ),
+    )
+    listOf(
+        ClassroomDiagramKind.COORDINATE_AXES to R.string.board_diagram_coordinate_axes,
+        ClassroomDiagramKind.NUMBER_LINE to R.string.board_diagram_number_line,
+        ClassroomDiagramKind.TABLE_3X3 to R.string.board_diagram_table_3x3,
+    ).forEach { (kind, labelRes) ->
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .sizeIn(minHeight = ChalkmateDimensions.TouchTargetMin)
+                .selectable(selected = false, role = Role.Button, onClick = { onInsertDiagram(kind) })
+                .padding(
+                    horizontal = ChalkmateDimensions.ListItemHorizontalPadding,
+                    vertical = ChalkmateDimensions.ListItemVerticalPadding,
+                ),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(dimensionResource(R.dimen.board_page_list_item_spacing)),
+        ) {
+            Text(
+                text = stringResource(labelRes),
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f),
+            )
         }
     }
 }
