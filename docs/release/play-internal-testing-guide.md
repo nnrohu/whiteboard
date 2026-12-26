@@ -4,7 +4,7 @@ Step-by-step checklist for uploading a signed Chalkmate release AAB (starting at
 
 ## 1. Prerequisites before creating the release
 
-1. **Final branding icon match:** Replace the default Android Studio green robot template in `app/src/main/res/drawable/ic_launcher_{foreground,background}.xml` (draft preview: [`chalkmate-icon-512-draft.png`](chalkmate-icon-512-draft.png)) and export a matching flat `512 × 512` 32-bit PNG store icon.
+1. **Final branding icon match:** Shipped in `v0.12.0` (`S20-08`); upload [`chalkmate-icon-512.png`](chalkmate-icon-512.png) (matches `app/src/main/res/drawable/ic_launcher_*.xml` and legacy WebP mipmaps).
 2. **Feature graphic:** Create a `1024 × 500` PNG/JPEG banner (no alpha).
 3. **Screenshots:** Capture phone + 7-inch/10-inch tablet screenshots on real devices or matching emulators using the Roborazzi reference slots in [play-store-assets.md](play-store-assets.md).
 4. **Public privacy policy URL:** Host the finalized policy from [play-store-listing.md](play-store-listing.md#3-privacy-policy-draft-host-at-public-https-url-before-play-submission) at a public HTTPS URL with a real publisher support email and effective date.
