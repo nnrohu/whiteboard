@@ -1,9 +1,9 @@
-# Google Play Store Listing & Data Safety Draft (`v0.11.0`)
+# Google Play Store Listing & Data Safety Draft (`v0.12.0`)
 
 - **App name:** Chalkmate
 - **Package name (`applicationId`):** `com.advik.whiteboard`
-- **Target release:** `0.11.0` (`versionCode = 10`, `minSdk = 24`, `targetSdk = 37`)
-- **Source of truth:** [docs/security/threat-model.md](../security/threat-model.md), [ADR 0015](../adr/0015-mlkit-digital-ink-and-network-allowlist.md), [ADR 0016](../adr/0016-mlkit-workmanager-transitive-permissions.md), [ADR 0017](../adr/0017-autopilot-v1-gemini-gateway-and-agent-tools.md), [ADR 0018](../adr/0018-ai-group-undo-redo-and-attribution.md), [ADR 0019](../adr/0019-agent-tools-1-1-temp-page-id-and-draft-selection.md)
+- **Target release:** `0.12.0` (`versionCode = 11`, `minSdk = 24`, `targetSdk = 37`)
+- **Source of truth:** [docs/security/threat-model.md](../security/threat-model.md), [ADR 0015](../adr/0015-mlkit-digital-ink-and-network-allowlist.md), [ADR 0016](../adr/0016-mlkit-workmanager-transitive-permissions.md), [ADR 0017](../adr/0017-autopilot-v1-gemini-gateway-and-agent-tools.md), [ADR 0018](../adr/0018-ai-group-undo-redo-and-attribution.md), [ADR 0019](../adr/0019-agent-tools-1-1-temp-page-id-and-draft-selection.md), [ADR 0020](../adr/0020-sympy-math-solver-and-backend-tools.md)
 
 ## 1. Store copy
 
@@ -28,7 +28,7 @@ Chalkmate is a fast, distraction-free, offline-first whiteboard built for classr
 - Present mode with laser pointer, spotlight, screen curtain, quick markup, and a lesson timer.
 - Export Notes PDFs (all pages or current page, optional board title header and page numbers), single-page PNG images, and `.chalkmate` ZIP backups.
 - No sign-in required, no student accounts, no ads, and no OS cloud Auto Backup (`allowBackup="false"`).
-- Optional **Autopilot** multi-page draft review UI (unconfigured/offline by default; when connected to a Chalkmate HTTPS gateway in Settings, teachers review grouped per-page proposals, uncheck unwanted items, see subtle `"AI"` badges on accepted items, and undo/redo entire AI batches in one tap).
+- Optional **Autopilot** multi-page draft review UI (unconfigured/offline by default; when connected to a Chalkmate HTTPS gateway in Settings, teachers pick quick starter prompts, review grouped per-page proposals with human-readable page labels, uncheck unwanted items, regenerate/retry, jump straight to newly created pages, see subtle `"AI"` badges on accepted items, and undo/redo entire AI batches in one tap; backend maths verification uses AST-whitelisted SymPy in `backend/tools/`).
 
 ## 2. Exact Google Play Data safety answers
 
@@ -65,4 +65,4 @@ Aligned strictly with [docs/security/threat-model.md](../security/threat-model.m
 - [ ] 7-inch & 10-inch tablet screenshots (`>= 1` each, landscape light + dark)
 - [ ] Content rating questionnaire (IARC) + target audience (`Teachers / Adults`)
 - [ ] Public HTTPS URL for the finalized privacy policy
-- [ ] Closed testing / internal testing signed `chalkmate-v0.11.0.aab` upload
+- [ ] Closed testing / internal testing signed `chalkmate-v0.12.0.aab` upload (see [play-internal-testing-guide.md](play-internal-testing-guide.md))

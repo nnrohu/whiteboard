@@ -1,6 +1,6 @@
 # Teacher-Beta Release Checklist
 
-Checklist for cutting, verifying, and sideloading a Chalkmate beta/release APK/AAB (`v0.11.0`, `versionCode = 10`, `S9-07`, `S12-08`, `S16-03`, `S17-07`, `S18-07`, `S19-06`, `RB1`, `RB2`, `S1`).
+Checklist for cutting, verifying, and sideloading a Chalkmate beta/release APK/AAB (`v0.12.0`, `versionCode = 11`, `S9-07`, `S12-08`, `S16-03`, `S17-07`, `S18-07`, `S19-06`, `S20-06`, `RB1`, `RB2`, `S1`).
 Starting in `v0.4.0` (Sprint 12, [ADR 0015](../adr/0015-mlkit-digital-ink-and-network-allowlist.md) &
 [ADR 0016](../adr/0016-mlkit-workmanager-transitive-permissions.md)), the app stays local-first with
 **zero accounts, zero board uploads, zero OS cloud Auto Backup (`allowBackup="false"`, `S16-04`), and zero ad/crash SDKs**, while bundling ML Kit Digital Ink
@@ -17,9 +17,9 @@ Run from the repository root before every beta cut:
   :architecture-tests:test --no-daemon
 ```
 
-Verified on `v0.10.0` (`S18-07` / `S18-08`; re-verify for `v0.11.0` in `S19-07`–`S19-08`):
+Verified on `v0.11.0` (`S19-07` / `S19-08`; re-verify for `v0.12.0` in `S20-07`–`S20-09`):
 
-- [x] `minifyReleaseWithR8` and `convertShrunkResourcesToBinaryRelease` succeed via signed GitHub Release workflow (`.github/workflows/release.yml`, `chalkmate-v0.10.0.apk` `38.9 MB`, `chalkmate-v0.10.0.aab` `23.5 MB`).
+- [x] `minifyReleaseWithR8` and `convertShrunkResourcesToBinaryRelease` succeed via signed GitHub Release workflow (`.github/workflows/release.yml`, `chalkmate-v0.11.0.apk` `38.9 MB`, `chalkmate-v0.11.0.aab` `23.5 MB`).
 - [x] `zipalign -c -P 16 -v 4` and 16 KB `LOAD` alignment verified on `arm64-v8a` and `x86_64` `.so` files (`S12-08`).
 - [x] `app/build/reports/manifest/release-allowed-permissions.txt`: allows **only** the 6 approved
       permissions under ADR 0015 & ADR 0016 (`INTERNET`, `ACCESS_NETWORK_STATE`, `WAKE_LOCK`,
@@ -106,5 +106,5 @@ Run on at least one physical device after installing the signed beta APK:
 These checks require human testers or dedicated hardware and must **not** be marked done from
 emulators or automated proxies:
 
-- [ ] Sprint 8–19 manual TalkBack & feature checklists (`S8-12`–`S19-08`, including live Gemini Autopilot v2/v3 multi-page review once a gateway endpoint is configured) (`PENDING MANUAL`)
+- [ ] Sprint 8–20 manual TalkBack & feature checklists (`S8-12`–`S20-09`, including live Gemini Autopilot v2–v4 multi-page review once a gateway endpoint is configured) (`PENDING MANUAL`)
 - [ ] Active-stylus tablet check (`D1`), optional projector check (`C2`), and reference device selection: GitHub issue `#63`
