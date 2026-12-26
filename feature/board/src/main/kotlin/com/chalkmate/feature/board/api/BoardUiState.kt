@@ -122,6 +122,7 @@ data class BoardUiState(
     val handwritingFeedback: HandwritingFeedback? = null,
     val rotationFeedback: RotationFeedback? = null,
     val aiAuthoredElementIds: Set<ElementId> = emptySet(),
+    val equationSolver: EquationSolverUiState = EquationSolverUiState(),
 ) {
     init {
         require(lastInkingTool != DrawingTool.ERASER) {

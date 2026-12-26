@@ -41,6 +41,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.chalkmate.core.designsystem.ChalkmateDimensions
 import com.chalkmate.core.designsystem.ChalkmateTheme
 import com.chalkmate.core.domain.api.DrawingTool
+import com.chalkmate.core.domain.api.MathOperation
 import com.chalkmate.core.model.BoardId
 import com.chalkmate.core.model.Bounds
 import com.chalkmate.core.model.ColorToken
@@ -180,9 +181,10 @@ fun BoardRoute(
         onShapeCreated = viewModel::onShapeCreated, onSelectTextTool = viewModel::onSelectTextTool,
         onPageTap = viewModel::onPageTap, onSaveText = viewModel::onSaveText,
         onDismissTextDialog = viewModel::onDismissTextDialog,
-        onInsertEquationClick = viewModel::onInsertEquationClick,
-        onSaveEquation = viewModel::onSaveEquation,
+        onInsertEquationClick = viewModel::onInsertEquationClick, onSaveEquation = viewModel::onSaveEquation,
         onDismissEquationDialog = viewModel::onDismissEquationDialog,
+        onSelectSolverOperation = viewModel::onSelectSolverOperation, onSolveExpression = viewModel::onSolveEquation,
+        onSolverInputChanged = viewModel::onSolverInputChanged, onInsertSolvedSteps = viewModel::onInsertSolvedSteps,
         onInsertImageClick = onInsertImageClick,
         onConfirmImageAlt = viewModel::onConfirmImageAlt, onDismissImageAltDialog = viewModel::onDismissImageAltDialog,
         onSelectColor = viewModel::onSelectColor, onUndo = viewModel::onUndo, onRedo = viewModel::onRedo,
@@ -200,12 +202,10 @@ fun BoardRoute(
         onStylusOnlyHintDismissed = viewModel::onStylusOnlyHintDismissed,
         onDeletedPageAnnouncementShown = viewModel::onDeletedPageAnnouncementShown,
         onPageJumpAnnouncementShown = viewModel::onPageJumpAnnouncementShown,
-        onAllBoardsClick = onAllBoardsClick, onAutopilotClick = onAutopilotClick,
-        onPresentClick = onPresentClick,
+        onAllBoardsClick = onAllBoardsClick, onAutopilotClick = onAutopilotClick, onPresentClick = onPresentClick,
         onShareClick = onShareClick, onSettingsClick = onSettingsClick,
         onViewportChange = viewModel::onViewportChange, onZoomOut = viewModel::onZoomOut,
-        onFitPage = viewModel::onFitPage, onZoomIn = viewModel::onZoomIn,
-        onMovePage = viewModel::onMovePage,
+        onFitPage = viewModel::onFitPage, onZoomIn = viewModel::onZoomIn, onMovePage = viewModel::onMovePage,
         pageContent = pageContent,
     )
 }
@@ -254,6 +254,10 @@ fun BoardScreen(
     onInsertEquationClick: () -> Unit = {},
     onSaveEquation: (String, ColorToken, Double) -> Unit = { _, _, _ -> },
     onDismissEquationDialog: () -> Unit = {},
+    onSelectSolverOperation: (MathOperation) -> Unit = {},
+    onSolveExpression: (String) -> Unit = {},
+    onSolverInputChanged: () -> Unit = {},
+    onInsertSolvedSteps: (ColorToken, Double) -> Unit = { _, _ -> },
     onInsertImageClick: () -> Unit = {},
     onConfirmImageAlt: (String) -> Unit = {},
     onDismissImageAltDialog: () -> Unit = {},
@@ -340,6 +344,10 @@ fun BoardScreen(
         onDismissEquationDialog = onDismissEquationDialog,
         onConfirmImageAlt = onConfirmImageAlt,
         onDismissImageAltDialog = onDismissImageAltDialog,
+        onSelectSolverOperation = onSelectSolverOperation,
+        onSolveExpression = onSolveExpression,
+        onSolverInputChanged = onSolverInputChanged,
+        onInsertSolvedSteps = onInsertSolvedSteps,
     )
 }
 

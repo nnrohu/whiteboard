@@ -1,6 +1,11 @@
 package com.chalkmate.feature.board.internal
 
 import com.chalkmate.core.domain.api.AddEquationUseCase
+import com.chalkmate.core.domain.api.InsertSolvedStepsUseCase
+import com.chalkmate.core.domain.api.MAX_MATH_EXPRESSION_LENGTH
+import com.chalkmate.core.domain.api.MathOperation
+import com.chalkmate.core.domain.api.MathSolveRequest
+import com.chalkmate.core.domain.api.MathSolver
 import com.chalkmate.core.domain.api.UpdateEquationUseCase
 import com.chalkmate.core.model.BoardId
 import com.chalkmate.core.model.Bounds
@@ -12,12 +17,14 @@ import com.chalkmate.core.model.TextFont
 import com.chalkmate.core.model.TextStyle
 import com.chalkmate.core.model.UndoRedoHistory
 import com.chalkmate.core.model.Viewport
+import com.chalkmate.feature.board.api.EquationSolverUiState
+import kotlinx.coroutines.CancellationException
 
 private const val DEFAULT_EQUATION_BOX_WIDTH = 520.0
 private const val DEFAULT_EQUATION_BOX_HEIGHT = 140.0
 private const val HALF_DIVISOR = 2.0
 
-/** Ephemeral dialog state and command runner for offline `Element.Equation` blocks (`EQ1`). */
+/** Ephemeral dialog state and command runner for offline `Element.Equation` blocks (`EQ1`) and SymPy (`S22-04`). */
 internal class BoardEquationController {
     var pendingInsertBounds: Bounds? = null
         private set
@@ -25,25 +32,113 @@ internal class BoardEquationController {
     var editingElementId: ElementId? = null
         private set
 
+    var solverState: EquationSolverUiState = EquationSolverUiState()
+        private set
+
     fun openCreator(viewport: Viewport) {
         editingElementId = null
         pendingInsertBounds = computeEquationInsertBounds(viewport)
+        solverState = EquationSolverUiState()
     }
 
     fun openEditor(elementId: ElementId) {
         pendingInsertBounds = null
         editingElementId = elementId
+        solverState = EquationSolverUiState()
     }
 
     fun dismissDialog() {
         pendingInsertBounds = null
         editingElementId = null
+        solverState = EquationSolverUiState()
+    }
+
+    fun selectSolverOperation(operation: MathOperation) {
+        solverState = solverState.copy(operation = operation, result = null, errorMessage = null)
+    }
+
+    fun clearSolverFeedback() {
+        if (solverState.result != null || solverState.errorMessage != null) {
+            solverState = solverState.copy(result = null, errorMessage = null)
+        }
+    }
+
+    suspend fun solve(mathSolver: MathSolver?, rawLatex: String, onStateChanged: () -> Unit) {
+        val trimmed = rawLatex.trim()
+        val error = when {
+            trimmed.isEmpty() || trimmed.length > MAX_MATH_EXPRESSION_LENGTH ->
+                "Enter 1 to $MAX_MATH_EXPRESSION_LENGTH characters for the math solver."
+
+            mathSolver == null ->
+                "Math solver requires a configured gateway URL in Settings."
+
+            solverState.isSolving -> return
+
+            else -> null
+        }
+        if (error != null) {
+            solverState = solverState.copy(isSolving = false, result = null, errorMessage = error)
+            onStateChanged()
+            return
+        }
+        val solver = requireNotNull(mathSolver)
+        solverState = solverState.copy(isSolving = true, result = null, errorMessage = null)
+        onStateChanged()
+        val outcome = try {
+            solver.solve(MathSolveRequest(expression = trimmed, operation = solverState.operation))
+        } catch (exc: CancellationException) {
+            solverState = solverState.copy(isSolving = false)
+            throw exc
+        }
+        solverState = outcome.fold(
+            onSuccess = { res -> solverState.copy(isSolving = false, result = res, errorMessage = null) },
+            onFailure = { err ->
+                solverState.copy(
+                    isSolving = false,
+                    result = null,
+                    errorMessage = err.message ?: "Could not solve this expression.",
+                )
+            },
+        )
+        onStateChanged()
+    }
+
+    @Suppress("LongParameterList")
+    suspend fun insertSolvedSteps(
+        insertSolvedSteps: InsertSolvedStepsUseCase?,
+        boardId: BoardId,
+        pageId: PageId,
+        color: ColorToken,
+        size: Double,
+        snapshot: UndoRedoHistory.Snapshot?,
+        awaitNext: suspend () -> Unit,
+    ) {
+        val result = solverState.result
+        val useCase = insertSolvedSteps
+        val page = snapshot?.board?.pages?.firstOrNull { it.id == pageId }
+        if (result == null || useCase == null || page == null) return
+        val anchor = pendingInsertBounds
+            ?: page.elements.firstOrNull { it.id == editingElementId }?.bounds
+            ?: computeEquationInsertBounds(Viewport.FIT)
+        useCase(
+            boardId = boardId,
+            pageId = pageId,
+            anchorBounds = anchor,
+            result = result,
+            color = color,
+            equationSize = size,
+        )
+        dismissDialog()
+        awaitNext()
     }
 
     fun pruneMissingTarget(snapshot: UndoRedoHistory.Snapshot, pageId: PageId?) {
         val id = editingElementId ?: return
         val exists = snapshot.board.pages.firstOrNull { it.id == pageId }?.elements?.any { it.id == id } == true
-        if (!exists) editingElementId = null
+        if (!exists) {
+            editingElementId = null
+            solverState = EquationSolverUiState()
+        }
     }
 
     @Suppress("LongParameterList")

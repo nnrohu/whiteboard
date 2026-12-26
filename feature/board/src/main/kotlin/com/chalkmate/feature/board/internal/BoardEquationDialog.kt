@@ -32,10 +32,12 @@ import androidx.compose.ui.text.font.FontFamily
 import com.chalkmate.core.designsystem.ChalkmateDimensions
 import com.chalkmate.core.designsystem.ChalkmateTheme
 import com.chalkmate.core.domain.api.DEFAULT_EQUATION_SIZE
+import com.chalkmate.core.domain.api.MathOperation
 import com.chalkmate.core.model.ColorToken
 import com.chalkmate.core.model.Element
 import com.chalkmate.core.model.EquationFormatter
 import com.chalkmate.feature.board.R
+import com.chalkmate.feature.board.api.EquationSolverUiState
 
 private val EQUATION_SIZE_OPTIONS: List<Double> = listOf(36.0, 48.0, 64.0, 80.0)
 private const val EQUATION_MIN_LINES = 2
@@ -66,6 +68,11 @@ internal fun EquationElementDialog(
     dialogKey: Any,
     onSave: (latex: String, color: ColorToken, size: Double) -> Unit,
     onDismiss: () -> Unit,
+    solverState: EquationSolverUiState = EquationSolverUiState(),
+    onSelectSolverOperation: (MathOperation) -> Unit = {},
+    onSolveExpression: (String) -> Unit = {},
+    onSolverInputChanged: () -> Unit = {},
+    onInsertSolvedSteps: (ColorToken, Double) -> Unit = { _, _ -> },
 ) {
     var latex by remember(dialogKey) { mutableStateOf(initialLatex) }
     var color by remember(dialogKey) { mutableStateOf(initialColor) }
@@ -97,9 +104,16 @@ internal fun EquationElementDialog(
                 color = color,
                 size = size,
                 errorText = errorText,
-                onLatexChange = { latex = it },
+                solverState = solverState,
+                onLatexChange = {
+                    latex = it
+                    onSolverInputChanged()
+                },
                 onSizeChange = { size = it },
                 onColorChange = { color = it },
+                onSelectSolverOperation = onSelectSolverOperation,
+                onSolveClick = { onSolveExpression(latex) },
+                onInsertResultClick = { onInsertSolvedSteps(color, size) },
             )
         },
         confirmButton = {
@@ -126,9 +140,13 @@ private fun EquationDialogBody(
     color: ColorToken,
     size: Double,
     errorText: String?,
+    solverState: EquationSolverUiState,
     onLatexChange: (String) -> Unit,
     onSizeChange: (Double) -> Unit,
     onColorChange: (ColorToken) -> Unit,
+    onSelectSolverOperation: (MathOperation) -> Unit,
+    onSolveClick: () -> Unit,
+    onInsertResultClick: () -> Unit,
 ) {
     val sectionSpacing = dimensionResource(R.dimen.board_dialog_section_spacing)
     val itemSpacing = dimensionResource(R.dimen.board_dialog_item_spacing)
@@ -156,6 +174,14 @@ private fun EquationDialogBody(
             modifier = Modifier.fillMaxWidth(),
         )
         EquationQuickInsertRow(itemSpacing = itemSpacing, onInsert = { snippet -> onLatexChange(latex + snippet) })
+        EquationSolverSection(
+            latex = latex,
+            solverState = solverState,
+            itemSpacing = itemSpacing,
+            onOperationSelected = onSelectSolverOperation,
+            onSolveClick = onSolveClick,
+            onInsertResultClick = onInsertResultClick,
+        )
         TextSizeSelectorRow(
             selectedSize = size,
             itemSpacing = itemSpacing,

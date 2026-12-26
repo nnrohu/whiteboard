@@ -19,7 +19,10 @@ import com.chalkmate.core.domain.api.ElementClipboard
 import com.chalkmate.core.domain.api.EraseStrokesUseCase
 import com.chalkmate.core.domain.api.ImportPdfPagesUseCase
 import com.chalkmate.core.domain.api.InsertImageUseCase
+import com.chalkmate.core.domain.api.InsertSolvedStepsUseCase
 import com.chalkmate.core.domain.api.InvalidCanvasOpException
+import com.chalkmate.core.domain.api.MathOperation
+import com.chalkmate.core.domain.api.MathSolver
 import com.chalkmate.core.domain.api.MoveElementsUseCase
 import com.chalkmate.core.domain.api.ObserveBoardHistoryUseCase
 import com.chalkmate.core.domain.api.OpenOrCreateBoardUseCase
@@ -139,6 +142,8 @@ class BoardViewModel(
     private val updateEquation: UpdateEquationUseCase? = null,
     private val rotateSelection: RotateSelectionUseCase? = null,
     private val pageThumbnailProvider: PageThumbnailProvider? = null,
+    private val mathSolver: MathSolver? = null,
+    private val insertSolvedSteps: InsertSolvedStepsUseCase? = null,
 ) : ViewModel(CoroutineScope(SupervisorJob() + dispatchers.main)) {
 
     @Inject
@@ -183,6 +188,8 @@ class BoardViewModel(
         updateEquation = dependencies.updateEquation,
         rotateSelection = dependencies.rotateSelection,
         pageThumbnailProvider = dependencies.pageThumbnailProvider,
+        mathSolver = dependencies.mathSolver,
+        insertSolvedSteps = dependencies.insertSolvedSteps,
     )
 
     private val ioDispatcher = dispatchers.io
@@ -486,6 +493,36 @@ class BoardViewModel(
     fun onDismissEquationDialog() {
         equation.dismissDialog()
         publishUiState(historySnapshots.value)
+    }
+
+    /** Selects the symbolic operation for the Equation dialog SymPy solver (`S22-04`, ADR 0020). */
+    fun onSelectSolverOperation(operation: MathOperation) {
+        equation.selectSolverOperation(operation)
+        publishUiState(historySnapshots.value)
+    }
+
+    /** Clears stale SymPy solver feedback after the user edits the LaTeX field (`S22-04`). */
+    fun onSolverInputChanged() {
+        val before = equation.solverState
+        equation.clearSolverFeedback()
+        if (equation.solverState != before) publishUiState(historySnapshots.value)
+    }
+
+    /** Solves [rawLatex] deterministically via [MathSolver] without modifying the board (`S22-04`). */
+    fun onSolveEquation(rawLatex: String) {
+        viewModelScope.launch {
+            equation.solve(mathSolver, rawLatex) { publishUiState(historySnapshots.value) }
+        }
+    }
+
+    /** Inserts the last SymPy result and numbered steps as one undoable op group (`S22-04`). */
+    fun onInsertSolvedSteps(color: ColorToken, size: Double) {
+        val pageId = selectedPageId ?: return
+        runReadyGroupCommand { boardId, previous ->
+            equation.insertSolvedSteps(insertSolvedSteps, boardId, pageId, color, size, previous) {
+                waitForNextSnapshot(previous)
+            }
+        }
     }
 
     /** Stages normalized PNG bytes returned by Photo Picker and opens the required `alt` dialog (`EL3`). */
@@ -1268,6 +1305,7 @@ class BoardViewModel(
             isCheckingHandwritingModel = handwriting.isCheckingModel,
             handwritingFeedback = handwriting.feedback,
             rotationFeedback = rotation.feedback,
+            equationSolver = equation.solverState,
         )
     }
 
