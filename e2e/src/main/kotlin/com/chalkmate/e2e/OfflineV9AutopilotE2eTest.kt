@@ -11,26 +11,44 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * End-to-end Sprint 17 verification (`S17-08`, ADR 0017):
- * - Opens `Autopilot` from a clean board on phones and tablets.
- * - Verifies default unconfigured builds show the calm offline notice, privacy disclosure, and
- *   keep `Draft lesson` disabled without crashing or modifying the board.
+ * End-to-end Sprint 17 / Sprint 21 verification (`S17-08`, `S21-05`, ADR 0017, ADR 0021):
+ * - Confirms fresh installs pre-fill the built-in HTTPS beta gateway URL in `Settings -> Autopilot AI`.
+ * - Verifies tapping `Clear` persists across force-stop so `Autopilot` shows the calm offline notice,
+ *   privacy disclosure, and disabled `Draft lesson` without crashing or modifying the board.
  * - Verifies returning to the board leaves the page untouched (`Page 1 of 1`, `0 items`).
+ * - E2E stays deterministic offline; live `/healthz` + Gemini checks run separately in `S21-06`/`S21-07`.
  */
 @LargeTest
 @RunWith(AndroidJUnit4::class)
 class OfflineV9AutopilotE2eTest {
     @Test
-    fun autopilotOpensOfflineShowsPrivacyNoteAndLeavesBoardUntouched() = runCleanBoardSession {
+    fun clearDefaultGatewayPersistsShowsOfflineNoticeAndLeavesBoardUntouched() = runCleanBoardSession {
+        findActionScrollable(ACTION_SETTINGS).click()
+        assertNotNull("Expected Settings title", waitV9Text(SETTINGS_TITLE))
+        assertNotNull("Expected Clear button", scrollDownToText(ACTION_CLEAR))
+
+        val urlField = scope.device.wait(Until.findObject(By.clazz(EDIT_TEXT_CLASS)), UI_WAIT_MS)
+            ?: findScrollableMatch { scope.device.findObject(By.clazz(EDIT_TEXT_CLASS)) }
+        assertNotNull("Expected pre-filled Gateway URL field", urlField)
+        assertTrue(
+            "Expected built-in HTTPS beta gateway default, got '${urlField!!.text}'",
+            urlField.text.orEmpty() == DEFAULT_GATEWAY_URL,
+        )
+
+        clickTextWhenSettled(ACTION_CLEAR)
+        assertNotNull("Expected cleared status line", waitV9Text(GATEWAY_CLEARED_TEXT))
+
+        forceStopAndRelaunch()
         findActionScrollable(ACTION_AUTOPILOT).click()
         assertNotNull("Expected Autopilot screen title", waitV9Text(AUTOPILOT_TITLE))
         assertNotNull("Expected unconfigured banner title", waitV9Text(UNCONFIGURED_TITLE))
+        assertNotNull("Expected Open Settings button", waitV9Text(ACTION_OPEN_SETTINGS))
         assertNotNull("Expected privacy disclosure note", scrollDownToTextContaining(PRIVACY_SNIPPET))
 
         val draftBtn = scrollDownToText(ACTION_DRAFT_LESSON)
         assertNotNull("Expected '$ACTION_DRAFT_LESSON' button", draftBtn)
         val enabled = if (draftBtn!!.isClickable) draftBtn.isEnabled else draftBtn.parent?.isEnabled == true
-        assertFalse("Expected '$ACTION_DRAFT_LESSON' disabled when gateway is unconfigured", enabled)
+        assertFalse("Expected '$ACTION_DRAFT_LESSON' disabled when gateway is cleared", enabled)
 
         findActionScrollable(ACTION_BACK_TO_BOARD).click()
         waitForPage(pageNumber = 1, pageCount = 1, itemCount = 0)
@@ -54,6 +72,11 @@ class OfflineV9AutopilotE2eTest {
 
     private companion object {
         const val STROKE_Y_FRACTION = 0.5f
+        const val DEFAULT_GATEWAY_URL = "https://3.6.120.164.sslip.io"
+        const val EDIT_TEXT_CLASS = "android.widget.EditText"
+        const val ACTION_CLEAR = "Clear"
+        const val GATEWAY_CLEARED_TEXT = "Gateway URL cleared"
+        const val ACTION_OPEN_SETTINGS = "Open Settings"
         const val ACTION_AUTOPILOT = "Autopilot"
         const val ACTION_BACK_TO_BOARD = "Back to board"
         const val AUTOPILOT_TITLE = "Autopilot"

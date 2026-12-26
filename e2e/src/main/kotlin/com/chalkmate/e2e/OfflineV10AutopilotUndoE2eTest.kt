@@ -18,8 +18,8 @@ import java.nio.charset.StandardCharsets
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * End-to-end Sprint 18 verification (`S18-07`, ADR 0017, ADR 0018):
- * 1. `Open Settings` navigates from Autopilot to Settings and rejects insecure non-loopback HTTP.
+ * End-to-end Sprint 18 / Sprint 21 verification (`S18-07`, `S21-05`, ADR 0017, ADR 0018, ADR 0021):
+ * 1. Opens `Settings` from the board toolbar and rejects insecure non-loopback HTTP.
  * 2. Local loopback HTTP mock gateway streams two Draft 2020-12 `add_text` tool calls -> preview ->
  *    `Accept & apply` -> `"Added by AI"` badge visible -> single-step Undo clears both items and
  *    badge -> Redo restores both items and badge -> persists across force-stop.
@@ -28,16 +28,15 @@ import java.util.concurrent.atomic.AtomicBoolean
 @RunWith(AndroidJUnit4::class)
 class OfflineV10AutopilotUndoE2eTest {
     @Test
-    fun openSettingsFromAutopilotRejectsInsecureHttpGatewayUrl() = runCleanBoardSession {
-        findActionScrollable(ACTION_AUTOPILOT).click()
-        assertNotNull("Expected Open Settings button", waitText(ACTION_OPEN_SETTINGS))
-        findText(ACTION_OPEN_SETTINGS)!!.click()
+    fun settingsRejectsInsecureHttpGatewayUrl() = runCleanBoardSession {
+        findActionScrollable(ACTION_SETTINGS).click()
         assertNotNull("Expected Settings title", waitText(SETTINGS_TITLE))
 
         assertNotNull("Expected Save URL button", scrollDownToText(ACTION_SAVE_URL))
         val urlField = findEditText()
         assertNotNull("Expected Gateway URL text field", urlField)
         urlField!!.click()
+        urlField.clear()
         urlField.text = "http://insecure.example.com"
         clickTextWhenSettled(ACTION_SAVE_URL)
         assertNotNull(
@@ -50,15 +49,14 @@ class OfflineV10AutopilotUndoE2eTest {
     fun loopbackGatewayDraftAcceptBadgeUndoRedoAndForceStop() = runCleanBoardSession {
         LocalMockGatewayServer().use { server ->
             val gatewayUrl = "http://127.0.0.1:${server.port}"
-            findActionScrollable(ACTION_AUTOPILOT).click()
-            assertNotNull("Expected Open Settings button", waitText(ACTION_OPEN_SETTINGS))
-            findText(ACTION_OPEN_SETTINGS)!!.click()
+            findActionScrollable(ACTION_SETTINGS).click()
             assertNotNull("Expected Settings title", waitText(SETTINGS_TITLE))
 
             assertNotNull("Expected Save URL button", scrollDownToText(ACTION_SAVE_URL))
             val urlField = findEditText()
             assertNotNull("Expected Gateway URL field", urlField)
-            urlField!!.text = gatewayUrl
+            urlField!!.clear()
+            urlField.text = gatewayUrl
             clickTextWhenSettled(ACTION_SAVE_URL)
             assertNotNull(
                 "Expected Gateway URL saved feedback (texts=${visibleTexts()})",
@@ -66,6 +64,7 @@ class OfflineV10AutopilotUndoE2eTest {
             )
 
             waitDesc(SETTINGS_BACK_DESC)!!.click()
+            findActionScrollable(ACTION_AUTOPILOT).click()
             assertNotNull("Expected Autopilot screen", waitText(AUTOPILOT_TITLE))
             assertNull("Expected unconfigured banner cleared", scope.device.findObject(By.text(UNCONFIGURED_TITLE)))
 
@@ -109,9 +108,6 @@ class OfflineV10AutopilotUndoE2eTest {
             ?: findScrollableMatch { scope.device.findObject(By.textContains(sub)) }
 
     private fun BoardE2eDriver.waitDesc(desc: String) = scope.device.wait(Until.findObject(By.desc(desc)), UI_WAIT_MS)
-
-    private fun BoardE2eDriver.findText(text: String) = scope.device.wait(Until.findObject(By.text(text)), UI_WAIT_MS)
-        ?: findScrollableMatch { scope.device.findObject(By.text(text)) }
 
     private fun BoardE2eDriver.findEditText() =
         scope.device.wait(Until.findObject(By.clazz(EDIT_TEXT_CLASS)), UI_WAIT_MS)
@@ -313,8 +309,6 @@ class OfflineV10AutopilotUndoE2eTest {
         const val MAX_DIAGNOSTIC_TEXTS = 20
         val ACTIVE_PAGE_REGEX = Regex(""""activePageId"\s*:\s*"([^"]+)"""")
         const val ACTION_AUTOPILOT = "Autopilot"
-        const val ACTION_OPEN_SETTINGS = "Open Settings"
-        const val SETTINGS_TITLE = "Settings"
         const val SETTINGS_BACK_DESC = "Back"
         const val AUTOPILOT_TITLE = "Autopilot"
         const val UNCONFIGURED_TITLE = "AI gateway not configured"
