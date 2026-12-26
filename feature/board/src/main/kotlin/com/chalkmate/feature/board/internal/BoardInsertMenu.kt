@@ -33,6 +33,7 @@ import com.chalkmate.core.designsystem.ChalkmateDimensions
 import com.chalkmate.core.designsystem.ChalkmateIcons
 import com.chalkmate.core.designsystem.ChalkmateTheme
 import com.chalkmate.core.designsystem.Insert
+import com.chalkmate.core.domain.api.ClassroomDiagramKind
 import com.chalkmate.core.model.ShapeKind
 import com.chalkmate.feature.board.R
 import com.chalkmate.feature.board.api.BoardUiState
@@ -55,6 +56,7 @@ internal fun ToolInsertControls(
     onSelectTextTool: () -> Unit,
     onInsertEquationClick: () -> Unit,
     onInsertImageClick: () -> Unit,
+    onInsertDiagram: (ClassroomDiagramKind) -> Unit = {},
 ) {
     if (compactInsertMenu) {
         CompactInsertMenuButton(
@@ -73,6 +75,7 @@ internal fun ToolInsertControls(
             onSelectTextTool = onSelectTextTool,
             onInsertEquationClick = onInsertEquationClick,
             onInsertImageClick = onInsertImageClick,
+            onInsertDiagram = onInsertDiagram,
         )
     } else {
         ShapesToolPickerButton(
@@ -83,6 +86,7 @@ internal fun ToolInsertControls(
             onDismissMenu = onDismissShapeMenu,
             onSelectShape = onSelectShape,
             onToggleFilled = onToggleShapeFilled,
+            onInsertDiagram = onInsertDiagram,
         )
         ToolToggleButton(
             icon = ChalkmateIcons.TextTool,
@@ -123,6 +127,7 @@ internal fun CompactInsertMenuButton(
     onSelectTextTool: () -> Unit,
     onInsertEquationClick: () -> Unit,
     onInsertImageClick: () -> Unit,
+    onInsertDiagram: (ClassroomDiagramKind) -> Unit = {},
 ) {
     val isInsertToolActive = activeShapeKind != null || isTextToolActive
     val activeToolState = when {
@@ -155,6 +160,7 @@ internal fun CompactInsertMenuButton(
             onDismiss = onDismissShapeMenu,
             onSelectShape = onSelectShape,
             onToggleFilled = onToggleShapeFilled,
+            onInsertDiagram = onInsertDiagram,
         )
     }
 }
