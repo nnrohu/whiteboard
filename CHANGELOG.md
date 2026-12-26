@@ -6,6 +6,22 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-26
+
+### Added
+- **`backend/tools/` (`chalkmate-tools`) deterministic SymPy math solver** ([ADR 0020](docs/adr/0020-sympy-math-solver-and-backend-tools.md)): AST-whitelisted parser (zero `eval()` / `sympy.sympify()`, `MAX_EXPRESSION_LENGTH = 200`, `MAX_AST_NODES = 64`, `MAX_EXPONENT = 12`) using `sympy==1.14.0` (BSD-3-Clause) supporting `evaluate`, `simplify`, `solve`, `differentiate`, and `integrate` with LaTeX and step strings (`pytest` `20/20`, `ruff` 0 errors, `mypy` strict 0 issues), wired into `CI/Backend`.
+- **Gateway math endpoint (`backend/agent-gateway/`):** JWT-protected, rate-limited `POST /v1/tools/math/solve` with a `5 s` timeout and zero raw math expression logging, plus SymPy-verified practice equations in `MockLlmProvider` (`pytest` `15/15`, `ruff` 0 errors, `mypy` strict 0 issues) and `Dockerfile` update.
+- **Pure-Kotlin `MathSolver` port (`core:domain`) + `FakeMathSolver` (`core:testing`)** matching `docs/architecture.md` and `POST /v1/tools/math/solve`.
+- **Autopilot v4 teacher UX polish (`feature:autopilot` + `app`):** human-readable labels for non-active existing pages via optional `BoardReader` (`Page N` / `Page N: <title>` instead of raw `p_...`), one-tap **`Quick starters`** chips (`Concept explainer`, `Exit quiz`, `Math example`, pre-fill only), **`Regenerate`** beside **`Discard`** below a full-width **`Accept & apply`**, **`Retry`** inside error banners, and atomic jump straight to the first newly created page after `Accept & apply` (zero flash of Home).
+- **`OfflineV12AutopilotPolishE2eTest`** verifying starter chip pre-fill without auto-send, `Regenerate` run count = 2, and direct jump to `Page 2 of 2`, plus updated `OfflineV11AutopilotMultiPageE2eTest` for the new-page jump.
+- **Branded Chalkmate launcher & Play Store icon:** replaced the Android Studio green robot template with Chalkmate slate/chalk/amber-spark adaptive vectors (`ic_launcher_background.xml`, `ic_launcher_foreground.xml` inside `66dp` safe zone), Android 13+ themed `ic_launcher_monochrome.xml`, API 24–25 square/round WebP mipmaps, and matching `docs/release/chalkmate-icon-512.png`.
+- **Play Internal Testing docs:** `docs/release/play-internal-testing-guide.md`, updated `play-store-assets.md`, `play-store-listing.md`, `teacher-beta-checklist.md`, and `docs/security/threat-model.md` (`T12`: SymPy AST-only parsing & zero raw expression logging).
+
+### Changed
+- **Baseline & Startup Profiles refreshed on `SM-M526B`** (now covering `Autopilot` → `Math example` → `Back`): `baseline-prof.txt` **`33,418`** rules (`+1,559` / `-1,014` vs `32,873`), `startup-prof.txt` **`24,180`** rules (`+266` / `-191` vs `24,105`).
+- Release APK size: **`38,866,280 B`** (`+5,420 B` / `+5.3 KB` vs `v0.11.0`), exact 6 allow-listed permissions (`status: OK`), `allowBackup="false"`, `testpdfprovider = 0`, `BenchmarkSeedProvider = none`, release `networkSecurityConfig = 0`, `usesCleartextTraffic = 0`, zero secret/GenAI/SymPy hits.
+- `StartupBenchmark` on `SM-M526B` (`9/9`, `36.5 °C` end temp): Home50 TTFD **`367.8 ms`** (`-86.9 ms` vs `None`), Empty `577.4 ms`, Seeded `581.9 ms` (`-63.4 ms` vs `None`), NoPageCache `1,172.8 ms` (`-72.6 ms` vs `None`), TTI `1,173.0 ms`.
+
 ## [0.11.0] - 2026-12-26
 
 ### Added
