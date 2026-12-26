@@ -79,6 +79,9 @@
     <string name="board_page_list_item_number">Page %1$d</string>
     <string name="board_page_list_item_title">Page %1$d: %2$s</string>
     <string name="board_page_list_item_metadata">%1$s · %2$s</string>
+    <string name="board_page_search_label">Search pages</string>
+    <string name="board_page_search_clear">Clear page search</string>
+    <string name="board_page_search_empty">No pages match \"%1$s\"</string>
     <plurals name="board_page_list_item_count">
         <item quantity="one">%1$d item</item>
         <item quantity="other">%1$d items</item>

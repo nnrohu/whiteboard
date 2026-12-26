@@ -176,6 +176,7 @@ private fun ShapeDragPreviewOverlay(
             }
             .pointerInput(tool) {
                 trackShapeGestures(
+                    kind = tool.kind,
                     viewportProvider = { latestViewport.value },
                     onPreview = { previewState.value = it },
                     onCreated = { bounds -> latestOnCreated.value(latestTool.value.kind, bounds) },
@@ -187,19 +188,21 @@ private fun ShapeDragPreviewOverlay(
 }
 
 private suspend fun PointerInputScope.trackShapeGestures(
+    kind: ShapeKind,
     viewportProvider: () -> Viewport,
     onPreview: (ShapePreviewBounds?) -> Unit,
     onCreated: (Bounds) -> Unit,
 ) {
     awaitPointerEventScope {
         while (true) {
-            awaitSingleShapeDrag(size, viewportProvider, onPreview, onCreated)
+            awaitSingleShapeDrag(size, kind, viewportProvider, onPreview, onCreated)
         }
     }
 }
 
 private suspend fun AwaitPointerEventScope.awaitSingleShapeDrag(
     size: IntSize,
+    kind: ShapeKind,
     viewportProvider: () -> Viewport,
     onPreview: (ShapePreviewBounds?) -> Unit,
     onCreated: (Bounds) -> Unit,
@@ -223,8 +226,15 @@ private suspend fun AwaitPointerEventScope.awaitSingleShapeDrag(
             active = false
         } else {
             change.consume()
-            lastX = transform.toPageX(change.position.x)
-            lastY = transform.toPageY(change.position.y)
+            val (snappedX, snappedY) = snapLineEndpoint(
+                kind = kind,
+                startX = startX,
+                startY = startY,
+                endX = transform.toPageX(change.position.x),
+                endY = transform.toPageY(change.position.y),
+            )
+            lastX = snappedX
+            lastY = snappedY
             onPreview(ShapePreviewBounds(resolveDraggedShapeBounds(startX, startY, lastX, lastY)))
             if (!change.pressed) {
                 releasedNormally = true
