@@ -28,6 +28,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -260,6 +264,9 @@ private fun PageJumpSheetContent(
     modifier: Modifier = Modifier,
 ) {
     val currentPageNumber = (pages.indexOfFirst { it.id == currentPageId } + 1).coerceAtLeast(1)
+    var searchQuery by remember { mutableStateOf("") }
+    val filteredPages = remember(pages, searchQuery) { filterPagesForQuery(pages, searchQuery) }
+    val isFiltering = searchQuery.isNotBlank()
     Column(modifier = modifier.fillMaxWidth()) {
         PageJumpSheetHeader(
             currentPageNumber = currentPageNumber,
@@ -270,29 +277,41 @@ private fun PageJumpSheetContent(
             onDuplicatePage = onDuplicatePage,
             onRequestClearPage = onRequestClearPage,
         )
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxWidth()
-                .selectableGroup(),
-            contentPadding = PaddingValues(bottom = ChalkmateDimensions.SheetVerticalPadding),
-        ) {
-            itemsIndexed(
-                items = pages,
-                key = { _, page -> page.id.value },
-            ) { index, page ->
-                PageJumpSheetRow(
-                    pageNumber = index + 1,
-                    page = page,
-                    isCurrent = page.id == currentPageId,
-                    thumbnailPng = pageThumbnails[page.id],
-                    showReorderControls = pages.size >= 2,
-                    canMoveUp = canReorderPages && index > 0,
-                    canMoveDown = canReorderPages && index < pages.lastIndex,
-                    onClick = { onSelectPage(page.id) },
-                    onEditTitle = { onEditTitle(page.id) },
-                    onMoveUp = { onReorderPage(page.id, -1) },
-                    onMoveDown = { onReorderPage(page.id, 1) },
-                )
+        if (pages.size >= 2) {
+            PageSearchField(
+                query = searchQuery,
+                onQueryChange = { searchQuery = it },
+                onClear = { searchQuery = "" },
+            )
+        }
+        if (filteredPages.isEmpty()) {
+            PageSearchEmptyState(query = searchQuery)
+        } else {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .selectableGroup(),
+                contentPadding = PaddingValues(bottom = ChalkmateDimensions.SheetVerticalPadding),
+            ) {
+                itemsIndexed(
+                    items = filteredPages,
+                    key = { _, indexed -> indexed.value.id.value },
+                ) { _, indexed ->
+                    val page = indexed.value
+                    PageJumpSheetRow(
+                        pageNumber = indexed.index + 1,
+                        page = page,
+                        isCurrent = page.id == currentPageId,
+                        thumbnailPng = pageThumbnails[page.id],
+                        showReorderControls = !isFiltering && pages.size >= 2,
+                        canMoveUp = canReorderPages && indexed.index > 0,
+                        canMoveDown = canReorderPages && indexed.index < pages.lastIndex,
+                        onClick = { onSelectPage(page.id) },
+                        onEditTitle = { onEditTitle(page.id) },
+                        onMoveUp = { onReorderPage(page.id, -1) },
+                        onMoveDown = { onReorderPage(page.id, 1) },
+                    )
+                }
             }
         }
     }
