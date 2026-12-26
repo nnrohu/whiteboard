@@ -26,6 +26,7 @@ always list what was considered and why it lost.
 | [0018](0018-ai-group-undo-redo-and-attribution.md) | Teacher undo/redo for `Author.Ai` op groups and derived AI attribution | Accepted |
 | [0019](0019-agent-tools-1-1-temp-page-id-and-draft-selection.md) | `agent-tools` 1.1 `tempPageId` multi-page draft linking and per-item review selection | Accepted |
 | [0020](0020-sympy-math-solver-and-backend-tools.md) | Deterministic SymPy maths solver in `backend/tools/` and `MathSolver` domain port | Accepted |
+| [0021](0021-default-beta-gateway-and-health-check.md) | Pre-configured Lightsail beta gateway default, explicit clear sentinel, and `/healthz` check | Accepted |
 
 ## Process
 
