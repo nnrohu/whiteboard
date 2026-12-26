@@ -42,9 +42,12 @@
     <string name="settings_section_autopilot">Autopilot AI</string>
     <string name="settings_autopilot_gateway_label">Gateway URL</string>
     <string name="settings_autopilot_gateway_placeholder">https://gateway.example.com</string>
-    <string name="settings_autopilot_gateway_help">Optional. Leave blank to stay strictly offline. HTTPS is required outside debug loopback.</string>
+    <string name="settings_autopilot_gateway_help">Clear to stay strictly offline. HTTPS is required outside debug loopback. Nothing is sent until you tap Test connection or Draft lesson.</string>
     <string name="settings_autopilot_gateway_save">Save URL</string>
     <string name="settings_autopilot_gateway_clear">Clear</string>
+    <string name="settings_autopilot_gateway_test">Test connection</string>
+    <string name="settings_autopilot_gateway_testing">Testing connection…</string>
+    <string name="settings_autopilot_gateway_health_ok">Connected · %1$s · v%2$s</string>
     <string name="settings_autopilot_gateway_saved">Gateway URL saved</string>
     <string name="settings_autopilot_gateway_cleared">Gateway URL cleared</string>
     <string name="settings_autopilot_gateway_error_generic">Enter a valid HTTPS gateway URL</string>

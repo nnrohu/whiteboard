@@ -43,6 +43,7 @@ class SettingsAutopilotUiTest {
         composeTestRule.enableAccessibilityChecks()
         var darkTheme by mutableStateOf(false)
         var saveClicks = 0
+        var testClicks = 0
         var clearClicks = 0
         var state by mutableStateOf(
             SettingsUiState(
@@ -65,37 +66,33 @@ class SettingsAutopilotUiTest {
                         saveClicks++
                         state = state.copy(gatewaySaveStatus = GatewaySaveStatus.SAVED)
                     },
+                    onTestGatewayConnection = {
+                        testClicks++
+                        state = state.copy(gatewayHealthProvider = "gemini", gatewayHealthSchemaVersion = "1.1")
+                    },
                     onClearGatewayUrl = {
                         clearClicks++
                         state = state.copy(
                             gatewayBaseUrl = null,
                             gatewayUrlInput = "",
                             gatewaySaveStatus = GatewaySaveStatus.CLEARED,
+                            gatewayHealthProvider = null,
+                            gatewayHealthSchemaVersion = null,
                         )
                     },
                 )
             }
         }
 
-        val saveBtn = composeTestRule.onNodeWithText(res.getString(R.string.settings_autopilot_gateway_save))
-            .performScrollTo()
-            .assertIsEnabled()
-        val saveBounds = saveBtn.getBoundsInRoot()
-        assertTrue((saveBounds.bottom - saveBounds.top).value >= MIN_TOUCH_TARGET_DP)
-        saveBtn.performClick()
+        assertMinTouchTargetEnabled(res.getString(R.string.settings_autopilot_gateway_save)).performClick()
         assertEquals(1, saveClicks)
+        assertPoliteLiveText(res.getString(R.string.settings_autopilot_gateway_saved))
 
-        composeTestRule.onNodeWithText(res.getString(R.string.settings_autopilot_gateway_saved))
-            .performScrollTo()
-            .assertIsDisplayed()
-            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+        assertMinTouchTargetEnabled(res.getString(R.string.settings_autopilot_gateway_test)).performClick()
+        assertEquals(1, testClicks)
+        assertPoliteLiveText(res.getString(R.string.settings_autopilot_gateway_health_ok, "gemini", "1.1"))
 
-        val clearBtn = composeTestRule.onNodeWithText(res.getString(R.string.settings_autopilot_gateway_clear))
-            .performScrollTo()
-            .assertIsEnabled()
-        val clearBounds = clearBtn.getBoundsInRoot()
-        assertTrue((clearBounds.bottom - clearBounds.top).value >= MIN_TOUCH_TARGET_DP)
-        clearBtn.performClick()
+        assertMinTouchTargetEnabled(res.getString(R.string.settings_autopilot_gateway_clear)).performClick()
         assertEquals(1, clearClicks)
 
         listOf(false, true).forEach { dark ->
@@ -103,5 +100,20 @@ class SettingsAutopilotUiTest {
             composeTestRule.waitForIdle()
             composeTestRule.onAllNodes(isRoot()).tryPerformAccessibilityChecks()
         }
+    }
+
+    private fun assertMinTouchTargetEnabled(label: String) = composeTestRule.onNodeWithText(label)
+        .performScrollTo()
+        .assertIsEnabled()
+        .also { node ->
+            val bounds = node.getBoundsInRoot()
+            assertTrue((bounds.bottom - bounds.top).value >= MIN_TOUCH_TARGET_DP)
+        }
+
+    private fun assertPoliteLiveText(text: String) {
+        composeTestRule.onNodeWithText(text)
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
     }
 }

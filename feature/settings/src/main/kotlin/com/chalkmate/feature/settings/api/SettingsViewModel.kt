@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.chalkmate.core.domain.api.DispatcherProvider
 import com.chalkmate.core.domain.api.GatewayEndpointRepository
+import com.chalkmate.core.domain.api.GatewayHealthChecker
 import com.chalkmate.core.domain.api.HandwritingLanguage
 import com.chalkmate.core.domain.api.HandwritingModelManager
 import com.chalkmate.core.domain.api.PreviewCacheManager
@@ -33,7 +34,7 @@ import javax.inject.Inject
  * Observes [SessionSettingsRepository] and optional [HandwritingModelManager] without ever
  * triggering automatic model downloads.
  */
-@Suppress("LongParameterList")
+@Suppress("LongParameterList", "TooManyFunctions")
 @HiltViewModel
 class SettingsViewModel(
     private val sessionSettingsRepository: SessionSettingsRepository,
@@ -46,6 +47,7 @@ class SettingsViewModel(
     private val handwritingModelManager: HandwritingModelManager? = null,
     private val previewCacheManager: PreviewCacheManager? = null,
     gatewayEndpointRepository: GatewayEndpointRepository? = null,
+    gatewayHealthChecker: GatewayHealthChecker? = null,
 ) : ViewModel(CoroutineScope(SupervisorJob() + dispatchers.main)) {
 
     @Inject
@@ -59,6 +61,7 @@ class SettingsViewModel(
         handwritingModelManager = dependencies.handwritingModelManager,
         previewCacheManager = dependencies.previewCacheManager,
         gatewayEndpointRepository = dependencies.gatewayEndpointRepository,
+        gatewayHealthChecker = dependencies.gatewayHealthChecker,
     )
 
     private val _uiState = MutableStateFlow(SettingsUiState())
@@ -68,6 +71,7 @@ class SettingsViewModel(
 
     private val gatewayController = SettingsGatewayController(
         repository = gatewayEndpointRepository,
+        healthChecker = gatewayHealthChecker,
         uiState = _uiState,
         scope = viewModelScope,
     )
@@ -184,4 +188,7 @@ class SettingsViewModel(
 
     /** Clears the persisted Autopilot gateway URL so the app returns to offline-only mode (`S18-05`). */
     fun onClearGatewayUrl() = gatewayController.persist(null)
+
+    /** Checks `GET <url>/healthz` for the current gateway URL input (`S21-04`, ADR 0021). */
+    fun onTestGatewayConnection() = gatewayController.checkHealth()
 }
