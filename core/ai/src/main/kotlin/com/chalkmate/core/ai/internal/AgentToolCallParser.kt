@@ -1,7 +1,10 @@
 package com.chalkmate.core.ai.internal
 
-import com.chalkmate.core.domain.api.AGENT_TOOLS_SCHEMA_VERSION
+import com.chalkmate.core.domain.api.AGENT_TOOLS_SCHEMA_VERSION_1_1
+import com.chalkmate.core.domain.api.AiPageTarget
 import com.chalkmate.core.domain.api.AiToolCall
+import com.chalkmate.core.domain.api.SUPPORTED_AGENT_TOOLS_SCHEMA_VERSIONS
+import com.chalkmate.core.domain.api.TempPageId
 import com.chalkmate.core.model.Bounds
 import com.chalkmate.core.model.ColorToken
 import com.chalkmate.core.model.PageBackground
@@ -21,7 +24,8 @@ private val SHAPE_STYLE_KEYS = setOf("stroke", "fill", "strokeWidth")
 
 /**
  * Strictly parses and validates untrusted `tool_call` JSON against
- * `contracts/agent-tools.schema.json` `1.0` before converting to [AiToolCall] (ADR 0003, ADR 0017).
+ * `contracts/agent-tools.schema.json` `1.0` / `1.1` before converting to [AiToolCall]
+ * (ADR 0003, ADR 0017, ADR 0019).
  */
 internal object AgentToolCallParser {
     private val json = Json { isLenient = false }
@@ -30,7 +34,7 @@ internal object AgentToolCallParser {
         val obj = json.parseToJsonElement(rawJson).jsonObject
         requireExactKeys(obj, ENVELOPE_KEYS, "envelope")
         val schemaVersion = obj.requireString("schemaVersion")
-        require(schemaVersion == AGENT_TOOLS_SCHEMA_VERSION) {
+        require(schemaVersion in SUPPORTED_AGENT_TOOLS_SCHEMA_VERSIONS) {
             "Unsupported agent-tools schemaVersion: $schemaVersion"
         }
         val toolCallId = obj.requireString("toolCallId")
@@ -51,11 +55,18 @@ internal object AgentToolCallParser {
         }
 
     private fun parseCreatePage(toolCallId: String, args: JsonObject, schemaVersion: String): AiToolCall.CreatePage {
-        requireAllowedKeys(args, required = setOf("background"), optional = setOf("title"), "create_page")
+        val optional = if (schemaVersion == AGENT_TOOLS_SCHEMA_VERSION_1_1) {
+            setOf("title", "tempPageId")
+        } else {
+            setOf("title")
+        }
+        requireAllowedKeys(args, required = setOf("background"), optional = optional, "create_page")
+        val tempPageId = args.optionalString("tempPageId")?.let(::TempPageId)
         return AiToolCall.CreatePage(
             toolCallId = toolCallId,
             background = parseBackground(args.requireString("background")),
             title = args.optionalString("title"),
+            tempPageId = tempPageId,
             schemaVersion = schemaVersion,
         )
     }
@@ -68,7 +79,7 @@ internal object AgentToolCallParser {
         requireExactKeys(args, setOf("pageId", "background"), "set_page_background")
         return AiToolCall.SetPageBackground(
             toolCallId = toolCallId,
-            pageId = PageId(args.requireString("pageId")),
+            target = parsePageTarget(args.requireString("pageId"), schemaVersion),
             background = parseBackground(args.requireString("background")),
             schemaVersion = schemaVersion,
         )
@@ -82,7 +93,7 @@ internal object AgentToolCallParser {
         requireExactKeys(args, setOf("pageId", "title"), "set_page_title")
         return AiToolCall.SetPageTitle(
             toolCallId = toolCallId,
-            pageId = PageId(args.requireString("pageId")),
+            target = parsePageTarget(args.requireString("pageId"), schemaVersion),
             title = args.requireNullableString("title"),
             schemaVersion = schemaVersion,
         )
@@ -92,7 +103,7 @@ internal object AgentToolCallParser {
         requireExactKeys(args, setOf("pageId", "bounds", "text", "style"), "add_text")
         return AiToolCall.AddText(
             toolCallId = toolCallId,
-            pageId = PageId(args.requireString("pageId")),
+            target = parsePageTarget(args.requireString("pageId"), schemaVersion),
             bounds = parseBounds(args.requireObject("bounds")),
             text = args.requireString("text"),
             style = parseTextStyle(args.requireObject("style")),
@@ -104,7 +115,7 @@ internal object AgentToolCallParser {
         requireExactKeys(args, setOf("pageId", "bounds", "shape", "style"), "add_shape")
         return AiToolCall.AddShape(
             toolCallId = toolCallId,
-            pageId = PageId(args.requireString("pageId")),
+            target = parsePageTarget(args.requireString("pageId"), schemaVersion),
             bounds = parseBounds(args.requireObject("bounds")),
             shape = parseShapeKind(args.requireString("shape")),
             style = parseShapeStyle(args.requireObject("style")),
@@ -116,13 +127,23 @@ internal object AgentToolCallParser {
         requireExactKeys(args, setOf("pageId", "bounds", "latex", "style"), "add_equation")
         return AiToolCall.AddEquation(
             toolCallId = toolCallId,
-            pageId = PageId(args.requireString("pageId")),
+            target = parsePageTarget(args.requireString("pageId"), schemaVersion),
             bounds = parseBounds(args.requireObject("bounds")),
             latex = args.requireString("latex"),
             style = parseTextStyle(args.requireObject("style")),
             schemaVersion = schemaVersion,
         )
     }
+
+    private fun parsePageTarget(raw: String, schemaVersion: String): AiPageTarget =
+        if (raw.startsWith(TempPageId.PREFIX)) {
+            require(schemaVersion == AGENT_TOOLS_SCHEMA_VERSION_1_1) {
+                "tempPageId reference '$raw' requires agent-tools schemaVersion '$AGENT_TOOLS_SCHEMA_VERSION_1_1'"
+            }
+            AiPageTarget.Temp(TempPageId(raw))
+        } else {
+            AiPageTarget.Existing(PageId(raw))
+        }
 }
 
 private fun parseBounds(obj: JsonObject): Bounds {

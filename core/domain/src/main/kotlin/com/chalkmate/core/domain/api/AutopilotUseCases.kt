@@ -85,11 +85,18 @@ class AcceptAiDraftUseCase(
     private val clock: Clock = Clock.System,
 ) {
     /**
-     * Converts [draft] into validated `Author.Ai(draft.runId)` ops and commits them atomically.
-     * Returns an empty list when [draft] produces no board changes.
+     * Converts [draft] (optionally filtered to [selectedToolCallIds], preserving draft order) into
+     * validated `Author.Ai(draft.runId)` ops and commits them atomically. Resolves `agent-tools`
+     * `1.1` [TempPageId] values sequentially to freshly generated [PageId]s (ADR 0019).
+     * Returns an empty list when no ops remain to apply.
      */
-    suspend operator fun invoke(draft: AiDraft): List<CanvasOp> {
-        if (draft.toolCalls.isEmpty()) return emptyList()
+    suspend operator fun invoke(draft: AiDraft, selectedToolCallIds: Set<String>? = null): List<CanvasOp> {
+        val activeCalls = if (selectedToolCallIds == null) {
+            draft.toolCalls
+        } else {
+            draft.toolCalls.filter { it.toolCallId in selectedToolCallIds }
+        }
+        if (activeCalls.isEmpty()) return emptyList()
         val board = requireNotNull(boardReader.getBoard(draft.boardId)) {
             "Board ${draft.boardId.value} does not exist"
         }
@@ -102,7 +109,7 @@ class AcceptAiDraftUseCase(
             backgrounds = board.pages.associate { it.id to it.background }.toMutableMap(),
             titles = board.pages.associate { it.id to it.title }.toMutableMap(),
         )
-        val rawOps = draft.toolCalls.mapNotNull { call -> state.toOpOrNull(call, idGenerator) }
+        val rawOps = activeCalls.mapNotNull { call -> state.toOpOrNull(call, idGenerator) }
         val ops = groupContiguousAiElementAdds(rawOps, idGenerator)
         if (ops.isNotEmpty()) {
             opLogWriter.appendAll(ops)
@@ -119,6 +126,7 @@ private class DraftApplyState(
     val knownPageIds: MutableSet<PageId>,
     val backgrounds: MutableMap<PageId, PageBackground>,
     val titles: MutableMap<PageId, String?>,
+    val resolvedTempPages: MutableMap<TempPageId, PageId> = mutableMapOf(),
 ) {
     fun toOpOrNull(call: AiToolCall, idGenerator: IdGenerator): CanvasOp? = when (call) {
         is AiToolCall.CreatePage -> createPageOp(call, idGenerator)
@@ -128,26 +136,35 @@ private class DraftApplyState(
         is AiToolCall.SetPageTitle -> setTitleOp(call, idGenerator)
 
         is AiToolCall.AddText -> addElementOp(
-            pageId = call.pageId,
+            pageId = resolveTarget(call.target),
             element = Element.Text(idGenerator.nextElementId(), call.bounds, call.text, call.style),
             idGenerator = idGenerator,
         )
 
         is AiToolCall.AddShape -> addElementOp(
-            pageId = call.pageId,
+            pageId = resolveTarget(call.target),
             element = Element.Shape(idGenerator.nextElementId(), call.bounds, call.shape, call.style),
             idGenerator = idGenerator,
         )
 
         is AiToolCall.AddEquation -> addElementOp(
-            pageId = call.pageId,
+            pageId = resolveTarget(call.target),
             element = Element.Equation(idGenerator.nextElementId(), call.bounds, call.latex, call.style),
             idGenerator = idGenerator,
         )
     }
 
     private fun createPageOp(call: AiToolCall.CreatePage, idGenerator: IdGenerator): CanvasOp.CreatePage {
+        val tempId = call.tempPageId
+        if (tempId != null) {
+            require(tempId !in resolvedTempPages) {
+                "Duplicate tempPageId '${tempId.value}' in AI draft"
+            }
+        }
         val pageId = idGenerator.nextPageId()
+        if (tempId != null) {
+            resolvedTempPages[tempId] = pageId
+        }
         knownPageIds.add(pageId)
         backgrounds[pageId] = call.background
         titles[pageId] = call.title
@@ -165,15 +182,15 @@ private class DraftApplyState(
         call: AiToolCall.SetPageBackground,
         idGenerator: IdGenerator,
     ): CanvasOp.SetPageBackground? {
-        requireKnownPage(call.pageId)
-        return if (backgrounds[call.pageId] == call.background) {
+        val pageId = resolveTarget(call.target)
+        return if (backgrounds[pageId] == call.background) {
             null
         } else {
-            backgrounds[call.pageId] = call.background
+            backgrounds[pageId] = call.background
             CanvasOp.SetPageBackground(
                 opId = idGenerator.nextOpId(),
                 boardId = boardId,
-                pageId = call.pageId,
+                pageId = pageId,
                 author = author,
                 background = call.background,
                 createdAt = createdAt,
@@ -182,15 +199,15 @@ private class DraftApplyState(
     }
 
     private fun setTitleOp(call: AiToolCall.SetPageTitle, idGenerator: IdGenerator): CanvasOp.SetPageTitle? {
-        requireKnownPage(call.pageId)
-        return if (titles[call.pageId] == call.title) {
+        val pageId = resolveTarget(call.target)
+        return if (titles[pageId] == call.title) {
             null
         } else {
-            titles[call.pageId] = call.title
+            titles[pageId] = call.title
             CanvasOp.SetPageTitle(
                 opId = idGenerator.nextOpId(),
                 boardId = boardId,
-                pageId = call.pageId,
+                pageId = pageId,
                 author = author,
                 title = call.title,
                 createdAt = createdAt,
@@ -198,9 +215,8 @@ private class DraftApplyState(
         }
     }
 
-    private fun addElementOp(pageId: PageId, element: Element, idGenerator: IdGenerator): CanvasOp.AddElement {
-        requireKnownPage(pageId)
-        return CanvasOp.AddElement(
+    private fun addElementOp(pageId: PageId, element: Element, idGenerator: IdGenerator): CanvasOp.AddElement =
+        CanvasOp.AddElement(
             opId = idGenerator.nextOpId(),
             boardId = boardId,
             pageId = pageId,
@@ -208,11 +224,19 @@ private class DraftApplyState(
             element = element,
             createdAt = createdAt,
         )
-    }
 
-    private fun requireKnownPage(pageId: PageId) {
-        require(pageId in knownPageIds) {
-            "Page ${pageId.value} does not exist on board ${boardId.value}"
+    private fun resolveTarget(target: AiPageTarget): PageId = when (target) {
+        is AiPageTarget.Existing -> {
+            require(target.pageId in knownPageIds) {
+                "Page ${target.pageId.value} does not exist on board ${boardId.value}"
+            }
+            target.pageId
+        }
+
+        is AiPageTarget.Temp -> {
+            requireNotNull(resolvedTempPages[target.tempPageId]) {
+                "Unknown or forward tempPageId '${target.tempPageId.value}' in AI draft"
+            }
         }
     }
 }

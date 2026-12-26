@@ -108,9 +108,49 @@ class GatewayAiProviderTest {
         assertEquals(AiErrorKind.QUOTA_EXCEEDED, (errEvents.single() as AiStreamEvent.Error).kind)
     }
 
+    @Test
+    fun `streams valid v1_1 multi-page draft and rejects forward or duplicate tempPageId`() = runTest {
+        val createJson = File(fixturesRoot, "valid/v1_1_create_page_temp_id.json").readText()
+        val textJson = File(fixturesRoot, "valid/v1_1_add_text_temp_page_ref.json").readText()
+        val okGateway = FakeGatewayClient(
+            isConfigured = true,
+            items = listOf(
+                GatewayStreamItem.Event(GatewaySseEvent("run_started", """{"runId":"run_v11ok"}""")),
+                GatewayStreamItem.Event(GatewaySseEvent("tool_call", createJson)),
+                GatewayStreamItem.Event(GatewaySseEvent("tool_call", textJson)),
+                GatewayStreamItem.Event(GatewaySseEvent("completed", """{"runId":"run_v11ok"}""")),
+            ),
+        )
+        val okEvents = GatewayAiProvider(okGateway).streamRun(sampleRequest()).toList()
+        assertEquals(4, okEvents.size)
+        assertTrue(okEvents[2] is AiStreamEvent.ToolCall)
+
+        val forwardGateway = FakeGatewayClient(
+            isConfigured = true,
+            items = listOf(
+                GatewayStreamItem.Event(GatewaySseEvent("run_started", """{"runId":"run_fwd"}""")),
+                GatewayStreamItem.Event(GatewaySseEvent("tool_call", textJson)),
+                GatewayStreamItem.Event(GatewaySseEvent("tool_call", createJson)),
+            ),
+        )
+        val fwdEvents = GatewayAiProvider(forwardGateway).streamRun(sampleRequest()).toList()
+        assertEquals(AiErrorKind.INVALID_RESPONSE, (fwdEvents.last() as AiStreamEvent.Error).kind)
+
+        val duplicateGateway = FakeGatewayClient(
+            isConfigured = true,
+            items = listOf(
+                GatewayStreamItem.Event(GatewaySseEvent("run_started", """{"runId":"run_dup"}""")),
+                GatewayStreamItem.Event(GatewaySseEvent("tool_call", createJson)),
+                GatewayStreamItem.Event(GatewaySseEvent("tool_call", createJson)),
+            ),
+        )
+        val dupEvents = GatewayAiProvider(duplicateGateway).streamRun(sampleRequest()).toList()
+        assertEquals(AiErrorKind.INVALID_RESPONSE, (dupEvents.last() as AiStreamEvent.Error).kind)
+    }
+
     private fun sampleRequest(): AiRunRequest {
         val boardId = BoardId("b_board01")
-        val pageId = PageId("p_page01")
+        val pageId = PageId("p_01page")
         val board = Board(
             id = boardId,
             title = "Science",

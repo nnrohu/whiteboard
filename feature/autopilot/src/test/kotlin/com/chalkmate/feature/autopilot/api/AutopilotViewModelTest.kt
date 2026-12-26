@@ -2,6 +2,7 @@ package com.chalkmate.feature.autopilot.api
 
 import com.chalkmate.core.domain.api.AcceptAiDraftUseCase
 import com.chalkmate.core.domain.api.AiErrorKind
+import com.chalkmate.core.domain.api.AiPageTarget
 import com.chalkmate.core.domain.api.AiStreamEvent
 import com.chalkmate.core.domain.api.AiToolCall
 import com.chalkmate.core.domain.api.GenerateLessonPlanUseCase
@@ -89,7 +90,7 @@ class AutopilotViewModelTest {
                 AiStreamEvent.ToolCall(
                     AiToolCall.AddText(
                         toolCallId = "tc_1",
-                        pageId = pageId,
+                        target = AiPageTarget.Existing(pageId),
                         bounds = Bounds(80.0, 80.0, 600.0, 100.0),
                         text = "Slope-intercept form",
                         style = TextStyle(TextFont.PRINT, ColorToken("ink.default"), 36.0),
@@ -125,7 +126,7 @@ class AutopilotViewModelTest {
         aiProvider.setEvents(
             listOf(
                 AiStreamEvent.RunStarted(runId),
-                AiStreamEvent.ToolCall(AiToolCall.SetPageTitle("tc_t1", pageId, "Draft Title")),
+                AiStreamEvent.ToolCall(AiToolCall.SetPageTitle("tc_t1", AiPageTarget.Existing(pageId), "Draft Title")),
                 AiStreamEvent.Completed(runId, "Summary"),
             ),
         )
