@@ -149,6 +149,13 @@ class BaselineProfileGenerator {
             device.pressBack()
             device.wait(Until.hasObject(By.desc(LABEL_ALL_BOARDS)), UI_TIMEOUT_MS)
         }
+        device.findObject(By.desc(LABEL_AUTOPILOT))?.click()
+        if (device.wait(Until.hasObject(By.text(LABEL_AUTOPILOT_TITLE)), SHORT_TIMEOUT_MS)) {
+            device.findObject(By.text(LABEL_STARTER_MATH))?.click()
+            device.waitForIdle()
+            device.pressBack()
+            device.wait(Until.hasObject(By.desc(LABEL_ALL_BOARDS)), UI_TIMEOUT_MS)
+        }
     }
 
     private fun androidx.benchmark.macro.MacrobenchmarkScope.navigateHomeAndOpenFirstBoard() {
@@ -199,6 +206,9 @@ class BaselineProfileGenerator {
         const val LABEL_EXIT_PRESENT = "Exit present mode"
         const val LABEL_SHARE_PDF = "Share PDF"
         const val LABEL_PDF_OPTIONS = "PDF options"
+        const val LABEL_AUTOPILOT = "Autopilot"
+        const val LABEL_AUTOPILOT_TITLE = "Autopilot"
+        const val LABEL_STARTER_MATH = "Math example"
         const val PAGE_COUNTER_PREFIX = "Page "
         const val ADD_PAGE_PREFIX = "Add page after page "
         const val EDITED_SPOKEN_TOKEN = ", edited "

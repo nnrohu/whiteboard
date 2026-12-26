@@ -4,17 +4,16 @@ Inventory of launcher icon status, verified light/dark screenshot baselines read
 
 ## 1. App icon sources (`512 × 512` PNG)
 
-> **Status note (`S20-06`):** `app/src/main/res/drawable/ic_launcher_foreground.xml` and `ic_launcher_background.xml` are still the **default Android Studio green robot template**. We did **not** silently overwrite the app's launcher icon. Play Console requires the store icon to match the shipped app icon, so replace the adaptive launcher icon vectors and re-export the matching final `512 × 512` PNG once branding is approved.
-
-- Adaptive/legacy resources currently in `app/src/main/res/`:
-  - `drawable/ic_launcher_foreground.xml`, `drawable/ic_launcher_background.xml`
-  - `mipmap-anydpi-v26/ic_launcher.xml`, `mipmap-anydpi-v26/ic_launcher_round.xml`
-  - `mipmap-{mdpi,hdpi,xhdpi,xxhdpi,xxxhdpi}/ic_launcher{,_round}.webp`
-- **DRAFT concept preview (`512 × 512` opaque PNG, not yet wired into app launcher):**
-  - [`docs/release/chalkmate-icon-512-draft.png`](chalkmate-icon-512-draft.png) (slate chalkboard `#151B26`, chalk stroke, warm amber spark `#FB923C`).
+Updated in `S20-08` (approved by product owner) across adaptive vectors, monochrome themed icon, legacy API 24–25 WebP mipmaps, and matching Play Store PNG:
+- `app/src/main/res/drawable/ic_launcher_background.xml` (`#151B26`)
+- `app/src/main/res/drawable/ic_launcher_foreground.xml` (scaled inside `66dp` adaptive safe zone)
+- `app/src/main/res/drawable/ic_launcher_monochrome.xml` (Android 13+ themed icon outline)
+- `app/src/main/res/mipmap-anydpi-v26/ic_launcher{,_round}.xml`
+- `app/src/main/res/mipmap-{mdpi,hdpi,xhdpi,xxhdpi,xxxhdpi}/ic_launcher{,_round}.webp`
+- **Play Store icon (`512 × 512` opaque PNG, matches launcher):** [`docs/release/chalkmate-icon-512.png`](chalkmate-icon-512.png)
 
 Before Play upload:
-- [ ] Approve final Chalkmate icon artwork, update `app/src/main/res/` launcher resources to match, and export the final flat `512 × 512` 32-bit PNG store icon.
+- [x] Export a flat `512 × 512` 32-bit PNG store icon matching the shipped launcher icon.
 - [ ] Design a `1024 × 500` PNG/JPEG feature graphic (not generated automatically).
 
 ## 2. Existing screenshot baseline inventory (Roborazzi)
