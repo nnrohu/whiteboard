@@ -12,7 +12,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * End-to-end Sprint 20 verification (`S20-07`):
+ * End-to-end Sprint 20 / Sprint 21 verification (`S20-07`, `S21-05`, ADR 0021):
+ * - Opens `Settings` from the board toolbar and replaces the built-in beta default with a loopback mock.
  * - Verifies quick-starter chip **`Math example`** pre-fills the prompt without sending a request.
  * - Verifies **`Regenerate`** re-runs generation cleanly against the loopback mock gateway.
  * - Verifies **`Accept & apply`** jumps directly to the first newly created page (`Page 2 of 2`).
@@ -24,15 +25,14 @@ class OfflineV12AutopilotPolishE2eTest {
     fun starterChipPrefillsWithoutSendingRegeneratesAndJumpsToNewPage() = runCleanBoardSession {
         MultiPageMockGatewayServer().use { server ->
             val gatewayUrl = "http://127.0.0.1:${server.port}"
-            findActionScrollable(ACTION_AUTOPILOT).click()
-            assertNotNull("Expected Open Settings button", waitText(ACTION_OPEN_SETTINGS))
-            scope.device.findObject(By.text(ACTION_OPEN_SETTINGS)).click()
+            findActionScrollable(ACTION_SETTINGS).click()
             assertNotNull("Expected Settings title", waitText(SETTINGS_TITLE))
 
             assertNotNull("Expected Save URL button", scrollDownToText(ACTION_SAVE_URL))
             val urlField = findEditText()
             assertNotNull("Expected Gateway URL field", urlField)
-            urlField!!.text = gatewayUrl
+            urlField!!.clear()
+            urlField.text = gatewayUrl
             clickTextWhenSettled(ACTION_SAVE_URL)
             assertNotNull(
                 "Expected Gateway URL saved feedback",
@@ -40,6 +40,7 @@ class OfflineV12AutopilotPolishE2eTest {
             )
 
             waitDesc(SETTINGS_BACK_DESC)!!.click()
+            findActionScrollable(ACTION_AUTOPILOT).click()
             assertNotNull("Expected Autopilot screen", waitText(AUTOPILOT_TITLE))
 
             clickTextWhenSettled(STARTER_MATH_LABEL)
@@ -87,8 +88,6 @@ class OfflineV12AutopilotPolishE2eTest {
     private companion object {
         const val PREVIEW_WAIT_MS = 12_000L
         const val ACTION_AUTOPILOT = "Autopilot"
-        const val ACTION_OPEN_SETTINGS = "Open Settings"
-        const val SETTINGS_TITLE = "Settings"
         const val SETTINGS_BACK_DESC = "Back"
         const val AUTOPILOT_TITLE = "Autopilot"
         const val EDIT_TEXT_CLASS = "android.widget.EditText"

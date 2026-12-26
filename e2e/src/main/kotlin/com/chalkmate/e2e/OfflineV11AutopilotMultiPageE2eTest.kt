@@ -18,8 +18,9 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
- * End-to-end Sprint 19 verification (`S19-06`, ADR 0019):
- * IPv4 `127.0.0.1` loopback mock gateway streams an `agent-tools` `1.1` multi-page draft
+ * End-to-end Sprint 19 / Sprint 21 verification (`S19-06`, `S21-05`, ADR 0019, ADR 0021):
+ * Opens `Settings` from the board toolbar, replaces the built-in beta default with an IPv4
+ * `127.0.0.1` loopback mock gateway streaming an `agent-tools` `1.1` multi-page draft
  * (`tmp_page2`), verifies page-grouped preview cards, unchecks one child item, applies only the
  * 3 selected items, confirms both pages and AI badges, and verifies force-stop persistence.
  */
@@ -30,15 +31,14 @@ class OfflineV11AutopilotMultiPageE2eTest {
     fun multiPageV11DraftGroupPreviewExcludeItemAndPersist() = runCleanBoardSession {
         MultiPageMockGatewayServer().use { server ->
             val gatewayUrl = "http://127.0.0.1:${server.port}"
-            findActionScrollable(ACTION_AUTOPILOT).click()
-            assertNotNull("Expected Open Settings button", waitText(ACTION_OPEN_SETTINGS))
-            scope.device.findObject(By.text(ACTION_OPEN_SETTINGS)).click()
+            findActionScrollable(ACTION_SETTINGS).click()
             assertNotNull("Expected Settings title", waitText(SETTINGS_TITLE))
 
             assertNotNull("Expected Save URL button", scrollDownToText(ACTION_SAVE_URL))
             val urlField = findEditText()
             assertNotNull("Expected Gateway URL field", urlField)
-            urlField!!.text = gatewayUrl
+            urlField!!.clear()
+            urlField.text = gatewayUrl
             clickTextWhenSettled(ACTION_SAVE_URL)
             assertNotNull(
                 "Expected Gateway URL saved feedback",
@@ -46,6 +46,7 @@ class OfflineV11AutopilotMultiPageE2eTest {
             )
 
             waitDesc(SETTINGS_BACK_DESC)!!.click()
+            findActionScrollable(ACTION_AUTOPILOT).click()
             assertNotNull("Expected Autopilot screen", waitText(AUTOPILOT_TITLE))
 
             val promptField = findEditText()
@@ -261,8 +262,6 @@ class OfflineV11AutopilotMultiPageE2eTest {
         const val PREVIEW_WAIT_MS = 12_000L
         val ACTIVE_PAGE_REGEX = Regex(""""activePageId"\s*:\s*"([^"]+)"""")
         const val ACTION_AUTOPILOT = "Autopilot"
-        const val ACTION_OPEN_SETTINGS = "Open Settings"
-        const val SETTINGS_TITLE = "Settings"
         const val SETTINGS_BACK_DESC = "Back"
         const val AUTOPILOT_TITLE = "Autopilot"
         const val EDIT_TEXT_CLASS = "android.widget.EditText"
