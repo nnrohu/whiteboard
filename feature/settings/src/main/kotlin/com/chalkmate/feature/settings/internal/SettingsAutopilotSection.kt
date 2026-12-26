@@ -2,7 +2,7 @@ package com.chalkmate.feature.settings.internal
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.sizeIn
@@ -34,9 +34,11 @@ internal fun AutopilotGatewaySection(
     isSaving: Boolean,
     saveStatus: GatewaySaveStatus?,
     errorMessage: String?,
+    healthUi: AutopilotGatewayHealthUi,
     onInputChanged: (String) -> Unit,
     onSaveClick: () -> Unit,
     onClearClick: () -> Unit,
+    onTestConnectionClick: () -> Unit,
 ) {
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -59,9 +61,11 @@ internal fun AutopilotGatewaySection(
                 isSaving = isSaving,
                 saveStatus = saveStatus,
                 errorMessage = errorMessage,
+                healthUi = healthUi,
                 onInputChanged = onInputChanged,
                 onSaveClick = onSaveClick,
                 onClearClick = onClearClick,
+                onTestConnectionClick = onTestConnectionClick,
             )
         }
     }
@@ -75,11 +79,14 @@ private fun AutopilotGatewayCardContent(
     isSaving: Boolean,
     saveStatus: GatewaySaveStatus?,
     errorMessage: String?,
+    healthUi: AutopilotGatewayHealthUi,
     onInputChanged: (String) -> Unit,
     onSaveClick: () -> Unit,
     onClearClick: () -> Unit,
+    onTestConnectionClick: () -> Unit,
 ) {
     val isError = saveStatus == GatewaySaveStatus.ERROR
+    val isBusy = isSaving || healthUi.isChecking
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -92,7 +99,7 @@ private fun AutopilotGatewayCardContent(
         OutlinedTextField(
             value = gatewayUrlInput,
             onValueChange = onInputChanged,
-            enabled = !isSaving,
+            enabled = !isBusy,
             singleLine = true,
             isError = isError,
             label = { Text(text = stringResource(R.string.settings_autopilot_gateway_label)) },
@@ -110,18 +117,32 @@ private fun AutopilotGatewayCardContent(
             modifier = Modifier.fillMaxWidth(),
         )
         GatewayActionsRow(
-            canClear = !isSaving && (gatewayBaseUrl != null || gatewayUrlInput.isNotBlank()),
-            canSave = !isSaving,
+            canClear = !isBusy && (gatewayBaseUrl != null || gatewayUrlInput.isNotBlank()),
+            canSave = !isBusy,
+            canTest = !isBusy && gatewayUrlInput.isNotBlank(),
             onSaveClick = onSaveClick,
             onClearClick = onClearClick,
+            onTestConnectionClick = onTestConnectionClick,
         )
         GatewayStatusLine(saveStatus = saveStatus, errorMessage = errorMessage)
+        GatewayHealthLine(healthUi = healthUi)
     }
 }
 
+@Suppress("LongParameterList")
 @Composable
-private fun GatewayActionsRow(canClear: Boolean, canSave: Boolean, onSaveClick: () -> Unit, onClearClick: () -> Unit) {
-    Row(horizontalArrangement = Arrangement.spacedBy(ChalkmateDimensions.BarItemSpacing)) {
+private fun GatewayActionsRow(
+    canClear: Boolean,
+    canSave: Boolean,
+    canTest: Boolean,
+    onSaveClick: () -> Unit,
+    onClearClick: () -> Unit,
+    onTestConnectionClick: () -> Unit,
+) {
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(ChalkmateDimensions.BarItemSpacing),
+        verticalArrangement = Arrangement.spacedBy(ChalkmateDimensions.BarItemSpacing),
+    ) {
         Button(
             onClick = onSaveClick,
             enabled = canSave,
@@ -131,6 +152,16 @@ private fun GatewayActionsRow(canClear: Boolean, canSave: Boolean, onSaveClick: 
             ),
         ) {
             Text(text = stringResource(R.string.settings_autopilot_gateway_save))
+        }
+        OutlinedButton(
+            onClick = onTestConnectionClick,
+            enabled = canTest,
+            modifier = Modifier.sizeIn(
+                minWidth = ChalkmateDimensions.TouchTargetMin,
+                minHeight = ChalkmateDimensions.TouchTargetMin,
+            ),
+        ) {
+            Text(text = stringResource(R.string.settings_autopilot_gateway_test))
         }
         OutlinedButton(
             onClick = onClearClick,
@@ -154,6 +185,34 @@ private fun GatewayStatusLine(saveStatus: GatewaySaveStatus?, errorMessage: Stri
         GatewaySaveStatus.ERROR -> errorMessage ?: stringResource(R.string.settings_autopilot_gateway_error_generic)
     }
     val color = if (saveStatus == GatewaySaveStatus.ERROR) {
+        MaterialTheme.colorScheme.error
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    Text(
+        text = text,
+        style = MaterialTheme.typography.bodyMedium,
+        color = color,
+        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+    )
+}
+
+@Composable
+private fun GatewayHealthLine(healthUi: AutopilotGatewayHealthUi) {
+    val text = when {
+        healthUi.isChecking -> stringResource(R.string.settings_autopilot_gateway_testing)
+
+        healthUi.provider != null && healthUi.schemaVersion != null -> stringResource(
+            R.string.settings_autopilot_gateway_health_ok,
+            healthUi.provider,
+            healthUi.schemaVersion,
+        )
+
+        healthUi.errorMessage != null -> healthUi.errorMessage
+
+        else -> return
+    }
+    val color = if (healthUi.errorMessage != null && !healthUi.isChecking) {
         MaterialTheme.colorScheme.error
     } else {
         MaterialTheme.colorScheme.onSurfaceVariant

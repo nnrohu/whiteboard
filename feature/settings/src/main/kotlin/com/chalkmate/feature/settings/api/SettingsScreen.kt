@@ -49,6 +49,7 @@ import com.chalkmate.core.domain.api.HandwritingLanguage
 import com.chalkmate.core.domain.api.ThemeMode
 import com.chalkmate.core.model.PageBackground
 import com.chalkmate.feature.settings.R
+import com.chalkmate.feature.settings.internal.AutopilotGatewayHealthUi
 import com.chalkmate.feature.settings.internal.AutopilotGatewaySection
 import com.chalkmate.feature.settings.internal.HandwritingSection
 import com.chalkmate.feature.settings.internal.StorageSection
@@ -77,6 +78,7 @@ fun SettingsRoute(
         onGatewayUrlInputChanged = viewModel::onGatewayUrlInputChanged,
         onSaveGatewayUrl = viewModel::onSaveGatewayUrl,
         onClearGatewayUrl = viewModel::onClearGatewayUrl,
+        onTestGatewayConnection = viewModel::onTestGatewayConnection,
         appVersionLabel = appVersionLabel,
         modifier = modifier,
     )
@@ -102,6 +104,7 @@ fun SettingsScreen(
     onGatewayUrlInputChanged: (String) -> Unit = {},
     onSaveGatewayUrl: () -> Unit = {},
     onClearGatewayUrl: () -> Unit = {},
+    onTestGatewayConnection: () -> Unit = {},
     appVersionLabel: String = "",
 ) {
     Scaffold(
@@ -143,9 +146,16 @@ fun SettingsScreen(
                 isSaving = uiState.isSavingGatewayUrl,
                 saveStatus = uiState.gatewaySaveStatus,
                 errorMessage = uiState.gatewayErrorMessage,
+                healthUi = AutopilotGatewayHealthUi(
+                    isChecking = uiState.isCheckingGatewayHealth,
+                    provider = uiState.gatewayHealthProvider,
+                    schemaVersion = uiState.gatewayHealthSchemaVersion,
+                    errorMessage = uiState.gatewayHealthErrorMessage,
+                ),
                 onInputChanged = onGatewayUrlInputChanged,
                 onSaveClick = onSaveGatewayUrl,
                 onClearClick = onClearGatewayUrl,
+                onTestConnectionClick = onTestGatewayConnection,
             )
             AboutPrivacySection(appVersionLabel = appVersionLabel)
         }

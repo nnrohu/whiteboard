@@ -2,6 +2,7 @@ package com.chalkmate.feature.settings.internal
 
 import com.chalkmate.core.domain.api.DispatcherProvider
 import com.chalkmate.core.domain.api.GatewayEndpointRepository
+import com.chalkmate.core.domain.api.GatewayHealthChecker
 import com.chalkmate.core.domain.api.HandwritingModelManager
 import com.chalkmate.core.domain.api.PreviewCacheManager
 import com.chalkmate.core.domain.api.SessionSettingsRepository
@@ -30,6 +31,7 @@ internal class SettingsViewModelDependencies(
     val handwritingModelManager: HandwritingModelManager? = null,
     val previewCacheManager: PreviewCacheManager? = null,
     val gatewayEndpointRepository: GatewayEndpointRepository? = null,
+    val gatewayHealthChecker: GatewayHealthChecker? = null,
 )
 
 @Module
@@ -46,6 +48,9 @@ internal abstract class SettingsHiltModule {
 
     @BindsOptionalOf
     abstract fun bindOptionalGatewayEndpointRepository(): GatewayEndpointRepository
+
+    @BindsOptionalOf
+    abstract fun bindOptionalGatewayHealthChecker(): GatewayHealthChecker
 
     companion object {
         @Provides
@@ -79,6 +84,7 @@ internal abstract class SettingsHiltModule {
             optionalHandwritingModelManager: Optional<HandwritingModelManager>,
             optionalPreviewCacheManager: Optional<PreviewCacheManager>,
             optionalGatewayEndpointRepository: Optional<GatewayEndpointRepository>,
+            optionalGatewayHealthChecker: Optional<GatewayHealthChecker>,
             optionalDispatchers: Optional<DispatcherProvider>,
         ): SettingsViewModelDependencies = SettingsViewModelDependencies(
             sessionSettingsRepository = sessionSettingsRepository,
@@ -90,6 +96,7 @@ internal abstract class SettingsHiltModule {
             handwritingModelManager = optionalHandwritingModelManager.orElse(null),
             previewCacheManager = optionalPreviewCacheManager.orElse(null),
             gatewayEndpointRepository = optionalGatewayEndpointRepository.orElse(null),
+            gatewayHealthChecker = optionalGatewayHealthChecker.orElse(null),
         )
     }
 }

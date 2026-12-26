@@ -37,4 +37,8 @@ data class SettingsUiState(
     val isSavingGatewayUrl: Boolean = false,
     val gatewaySaveStatus: GatewaySaveStatus? = null,
     val gatewayErrorMessage: String? = null,
+    val isCheckingGatewayHealth: Boolean = false,
+    val gatewayHealthProvider: String? = null,
+    val gatewayHealthSchemaVersion: String? = null,
+    val gatewayHealthErrorMessage: String? = null,
 )

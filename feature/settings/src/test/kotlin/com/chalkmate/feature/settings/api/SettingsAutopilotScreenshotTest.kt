@@ -37,6 +37,8 @@ class SettingsAutopilotScreenshotTest {
             gatewayBaseUrl = "https://gateway.example.com",
             gatewayUrlInput = "https://gateway.example.com",
             gatewaySaveStatus = GatewaySaveStatus.SAVED,
+            gatewayHealthProvider = "gemini",
+            gatewayHealthSchemaVersion = "1.1",
         )
         composeTestRule.setContent {
             ChalkmateTheme(darkTheme = darkTheme) {
@@ -50,7 +52,9 @@ class SettingsAutopilotScreenshotTest {
             }
         }
         val res = composeTestRule.activity.resources
-        composeTestRule.onNodeWithText(res.getString(R.string.settings_autopilot_gateway_saved)).performScrollTo()
+        composeTestRule.onNodeWithText(
+            res.getString(R.string.settings_autopilot_gateway_health_ok, "gemini", "1.1"),
+        ).performScrollTo()
         composeTestRule.waitForIdle()
         captureScreenRoboImage(file = File(roborazziSystemPropertyOutputDirectory(), "$name.png"))
     }
