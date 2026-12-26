@@ -38,8 +38,10 @@ internal fun PreviewSection(
     summary: String?,
     showActions: Boolean,
     canAccept: Boolean,
+    canRegenerate: Boolean,
     onToggleItem: (String) -> Unit,
     onDiscardClick: () -> Unit,
+    onRegenerateClick: () -> Unit,
     onAcceptAndApplyClick: () -> Unit,
 ) {
     val selectedCount = items.count { it.toolCallId in selectedIds }
@@ -84,7 +86,9 @@ internal fun PreviewSection(
         if (showActions) {
             PreviewActionsRow(
                 canAccept = canAccept,
+                canRegenerate = canRegenerate,
                 onDiscardClick = onDiscardClick,
+                onRegenerateClick = onRegenerateClick,
                 onAcceptAndApplyClick = onAcceptAndApplyClick,
             )
         }
@@ -92,27 +96,47 @@ internal fun PreviewSection(
 }
 
 @Composable
-private fun PreviewActionsRow(canAccept: Boolean, onDiscardClick: () -> Unit, onAcceptAndApplyClick: () -> Unit) {
-    Row(
+private fun PreviewActionsRow(
+    canAccept: Boolean,
+    canRegenerate: Boolean,
+    onDiscardClick: () -> Unit,
+    onRegenerateClick: () -> Unit,
+    onAcceptAndApplyClick: () -> Unit,
+) {
+    Column(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(ChalkmateDimensions.ListItemVerticalPadding),
+        verticalArrangement = Arrangement.spacedBy(ChalkmateDimensions.BarItemSpacing),
     ) {
-        OutlinedButton(
-            onClick = onDiscardClick,
-            modifier = Modifier
-                .weight(1f)
-                .sizeIn(minHeight = ChalkmateDimensions.TouchTargetMin),
-        ) {
-            Text(text = stringResource(R.string.autopilot_action_discard))
-        }
         Button(
             onClick = onAcceptAndApplyClick,
             enabled = canAccept,
             modifier = Modifier
-                .weight(1f)
+                .fillMaxWidth()
                 .sizeIn(minHeight = ChalkmateDimensions.TouchTargetMin),
         ) {
             Text(text = stringResource(R.string.autopilot_action_accept))
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(ChalkmateDimensions.ListItemVerticalPadding),
+        ) {
+            OutlinedButton(
+                onClick = onDiscardClick,
+                modifier = Modifier
+                    .weight(1f)
+                    .sizeIn(minHeight = ChalkmateDimensions.TouchTargetMin),
+            ) {
+                Text(text = stringResource(R.string.autopilot_action_discard))
+            }
+            OutlinedButton(
+                onClick = onRegenerateClick,
+                enabled = canRegenerate,
+                modifier = Modifier
+                    .weight(1f)
+                    .sizeIn(minHeight = ChalkmateDimensions.TouchTargetMin),
+            ) {
+                Text(text = stringResource(R.string.autopilot_action_regenerate))
+            }
         }
     }
 }

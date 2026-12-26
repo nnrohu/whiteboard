@@ -58,6 +58,7 @@ data class AutopilotUiState(
     val draft: AiDraft? = null,
     val previewItems: List<AutopilotDraftItem> = emptyList(),
     val selectedToolCallIds: Set<String> = previewItems.mapTo(linkedSetOf()) { it.toolCallId },
+    val appliedFirstCreatedPageId: PageId? = null,
 ) {
     /** Whether the teacher can start a new draft request. */
     val canGenerate: Boolean
@@ -75,7 +76,17 @@ data class AutopilotUiState(
         get() = phase == AutopilotPhase.PREVIEW && selectedCount > 0
 }
 
-internal fun buildDraftItems(calls: List<AiToolCall>, activePageId: PageId?): List<AutopilotDraftItem> {
+internal fun formatExistingPageLabel(pageIndex: Int, title: String?): String {
+    val base = "Page ${pageIndex + 1}"
+    val cleanTitle = title?.trim()?.takeIf(String::isNotEmpty)
+    return if (cleanTitle != null) "$base: $cleanTitle" else base
+}
+
+internal fun buildDraftItems(
+    calls: List<AiToolCall>,
+    activePageId: PageId?,
+    existingPageLabels: Map<PageId, String> = emptyMap(),
+): List<AutopilotDraftItem> {
     val newPageLabels = mutableMapOf<String, String>()
     return calls.map { call ->
         if (call is AiToolCall.CreatePage) {
@@ -104,7 +115,11 @@ internal fun buildDraftItems(calls: List<AiToolCall>, activePageId: PageId?): Li
 
                 is AiPageTarget.Existing -> call.toDraftItem(
                     pageKey = target.pageId.value,
-                    pageLabel = target.pageId.value.takeUnless { target.pageId == activePageId },
+                    pageLabel = if (target.pageId == activePageId) {
+                        null
+                    } else {
+                        existingPageLabels[target.pageId] ?: target.pageId.value
+                    },
                     isNewPage = false,
                     createsTempPageId = null,
                     dependsOnTempPageId = null,

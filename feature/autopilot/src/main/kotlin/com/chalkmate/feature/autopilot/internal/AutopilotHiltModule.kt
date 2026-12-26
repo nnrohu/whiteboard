@@ -22,6 +22,7 @@ internal class AutopilotViewModelDependencies(
     val acceptAiDraft: AcceptAiDraftUseCase,
     val dispatchers: DispatcherProvider,
     val gatewayEndpointRepository: GatewayEndpointRepository? = null,
+    val boardReader: BoardReader? = null,
 )
 
 @Module
@@ -32,6 +33,9 @@ internal abstract class AutopilotHiltModule {
 
     @BindsOptionalOf
     abstract fun bindOptionalGatewayEndpointRepository(): GatewayEndpointRepository
+
+    @BindsOptionalOf
+    abstract fun bindOptionalBoardReader(): BoardReader
 
     companion object {
         @Provides
@@ -53,11 +57,13 @@ internal abstract class AutopilotHiltModule {
             acceptAiDraft: AcceptAiDraftUseCase,
             optionalGatewayEndpointRepository: Optional<GatewayEndpointRepository>,
             optionalDispatchers: Optional<DispatcherProvider>,
+            optionalBoardReader: Optional<BoardReader>,
         ): AutopilotViewModelDependencies = AutopilotViewModelDependencies(
             generateLessonPlan = generateLessonPlan,
             acceptAiDraft = acceptAiDraft,
             dispatchers = optionalDispatchers.orElse(DefaultAutopilotDispatchers),
             gatewayEndpointRepository = optionalGatewayEndpointRepository.orElse(null),
+            boardReader = optionalBoardReader.orElse(null),
         )
     }
 }

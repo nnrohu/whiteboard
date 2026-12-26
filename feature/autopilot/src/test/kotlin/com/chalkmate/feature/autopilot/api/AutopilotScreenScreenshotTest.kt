@@ -38,7 +38,7 @@ class AutopilotScreenScreenshotTest {
         state = AutopilotUiState(isConfigured = false),
     )
 
-    @Config(qualifiers = "w360dp-h960dp-port-xhdpi")
+    @Config(qualifiers = "w360dp-h1180dp-port-xhdpi")
     @Test
     fun `autopilot preview light`() = capture(
         name = "autopilot_preview_light",
@@ -46,7 +46,7 @@ class AutopilotScreenScreenshotTest {
         state = samplePreviewState(),
     )
 
-    @Config(qualifiers = "w360dp-h960dp-port-xhdpi")
+    @Config(qualifiers = "w360dp-h1180dp-port-xhdpi")
     @Test
     fun `autopilot preview dark`() = capture(
         name = "autopilot_preview_dark",
