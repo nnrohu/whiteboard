@@ -104,10 +104,6 @@ class OfflineV8E2eTest {
         waitForPage(pageNumber = 1, pageCount = 2, itemCount = 1)
     }
 
-    private fun BoardE2eDriver.scrollDownToTextContaining(substring: String) =
-        scope.device.wait(Until.findObject(By.textContains(substring)), UI_WAIT_MS)
-            ?: findScrollableMatch { scope.device.findObject(By.textContains(substring)) }
-
     private fun BoardE2eDriver.waitForButtonEnabled(
         label: String,
         expectedEnabled: Boolean,
