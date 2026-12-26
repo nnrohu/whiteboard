@@ -107,6 +107,7 @@ dependencies {
     implementation(projects.core.domain)
     implementation(projects.core.ink)
     implementation(projects.core.model)
+    implementation(projects.core.network)
     implementation(projects.core.recognition)
 
     implementation(libs.androidx.activity.compose)

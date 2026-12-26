@@ -1,6 +1,7 @@
 package com.chalkmate.app.di
 
 import android.content.Context
+import android.content.pm.ApplicationInfo
 import com.chalkmate.app.AppBoardThumbnailProvider
 import com.chalkmate.app.AppInkImageProvider
 import com.chalkmate.app.AppPageThumbnailProvider
@@ -42,6 +43,7 @@ import com.chalkmate.core.model.PageId
 import com.chalkmate.core.model.RunId
 import com.chalkmate.core.model.UlidGenerator
 import com.chalkmate.core.model.UserId
+import com.chalkmate.core.network.api.GatewayLoopbackPolicy
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -244,6 +246,13 @@ internal object AppModule {
     @Provides
     @Singleton
     fun provideElementClipboard(): ElementClipboard = InMemoryElementClipboard()
+
+    @Provides
+    @Singleton
+    fun provideGatewayLoopbackPolicy(@ApplicationContext context: Context): GatewayLoopbackPolicy =
+        GatewayLoopbackPolicy(
+            allowDebugLoopback = (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0,
+        )
 }
 
 /**

@@ -85,9 +85,12 @@ class OfflineV8E2eTest {
             "Expected '$ACTION_CLEAR_CACHE' enabled after drawing a cached page",
             waitForButtonEnabled(ACTION_CLEAR_CACHE, expectedEnabled = true),
         )
-        scrollDownToText(ACTION_CLEAR_CACHE)!!.click()
+        clickTextWhenSettled(ACTION_CLEAR_CACHE)
 
-        assertNotNull("Expected '$CACHE_CLEARED_MSG'", scrollDownToText(CACHE_CLEARED_MSG))
+        assertNotNull(
+            "Expected '$CACHE_CLEARED_MSG'",
+            waitV8Text(CACHE_CLEARED_MSG) ?: scrollDownToText(CACHE_CLEARED_MSG),
+        )
         assertNotNull("Expected '$ZERO_BYTES' after clearing preview cache", scrollDownToText(ZERO_BYTES))
         assertFalse(
             "Expected '$ACTION_CLEAR_CACHE' disabled at 0 B",
