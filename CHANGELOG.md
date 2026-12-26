@@ -6,6 +6,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-26
+
+### Added
+- **Built-in beta Autopilot gateway default with persistent opt-out** ([ADR 0021](docs/adr/0021-default-beta-gateway-and-health-check.md)): pre-configures `https://3.6.120.164.sslip.io` (AWS Lightsail `ap-south-1`, Caddy Let's Encrypt HTTPS) via `GatewayDefaultEndpoint` (`core:network` + `app`), with **zero auto-send** on launch/draw/browse and an empty-string sentinel (`""`) in `DataStoreGatewayEndpointRepository` so tapping **`Clear`** stays offline across restarts.
+- **`Test connection` health check in `Settings -> Autopilot AI`:** added `GatewayHealthChecker` (`core:domain`), `FakeGatewayHealthChecker` (`core:testing`), `KtorGatewayHealthClient` (`core:network`, `GET /healthz`, `10 s` timeout, HTTPS enforced), and `FlowRow` action row (`Save URL`, `Test connection`, `Clear`, `>= 48 dp` targets, polite live-region status `"Connected · <provider> · v<schemaVersion>"`, unit/a11y/light+dark Roborazzi tests).
+- **Lightsail ops hardening (`backend/agent-gateway/deploy/`):** committed `Caddyfile.lightsail` (HSTS, `nosniff`, `-Server`, unbuffered SSE, `404` scanner blocks for `/.env*`, `/.ssh*`, `/.git*`, `*.php`, `*.sql`), `chalkmate-gateway.service`, `backup-gateway-state.sh` (daily `03:17 UTC` online SQLite WAL backups, 14-day retention, `0700`/`0600`), `healthcheck.sh`, and `deploy-lightsail.sh` (co-hosted cleanly without touching `sarkariai-*`).
+- **`docs/release/play-v1-readiness-checklist.md`** capturing custom domain migration off `sslip.io`, dedicated host/rate-limit scaling, backup restore drill, Play Console assets/forms, and manual/hardware gates.
+
+### Changed
+- **E2E tests (`OfflineV9`–`V12`):** `OfflineV9` verifies the built-in default URL pre-fills and persistent `Clear` returns `Autopilot` to offline mode across force-stop; `OfflineV10`–`V12` open `Settings` via the board toolbar and clear before entering loopback mock URLs.
+- **Security & release docs synced to `v0.13.0`:** updated `docs/security/threat-model.md`, `docs/release/play-store-listing.md`, `docs/release/teacher-beta-checklist.md`, `docs/release/play-internal-testing-guide.md`, and `docs/release/play-store-assets.md`.
+- **Verification (`S21-06`):** `Pixel_Tablet` (`16/16`, `49/49`, `1/1`, `18/18`, `56/56`), `SM-M526B` (`16/16`, `49/49`, `1/1`, `18/18`, `56/56` + live `Test connection` -> `Connected · gemini · v1.1`), `Api24_Tablet` (`16/16`, `47/48` + solo `1/1`, `1/1`, `18/18`, `53/56` + solo `1/1`). Release APK: **`38,867,624 B`** (`+1,344 B` vs `v0.12.0`), exact 6 allow-listed permissions (`status: OK`), `allowBackup="false"`, `testpdfprovider = 0`, `BenchmarkSeedProvider = none`, zero secret/GenAI/SymPy hits.
+
 ## [0.12.0] - 2026-12-26
 
 ### Added

@@ -8,7 +8,7 @@
 
 A local-first Android whiteboard for classroom teachers, built with Kotlin, Jetpack Compose, Jetpack Ink, and Clean Architecture — designed around a single auditable `CanvasOp` operation log that will also govern a future AI teaching assistant.
 
-> **Status:** Signed beta releases live on [GitHub Releases](https://github.com/nnrohu/whiteboard/releases) (latest shipped: **`v0.12.0`**, `versionCode = 11`; `applicationId = com.advik.whiteboard`). Autopilot v4 is implemented end-to-end and ships **unconfigured/offline-first** by default (`baseUrl = null`, zero API keys or SymPy in the APK), backed by AST-whitelisted SymPy math tooling in `backend/tools/`.
+> **Status:** Signed beta releases live on [GitHub Releases](https://github.com/nnrohu/whiteboard/releases) (latest shipped: **`v0.13.0`**, `versionCode = 12`; `applicationId = com.advik.whiteboard`). Autopilot v4 is pre-configured with Chalkmate's HTTPS beta gateway (`https://3.6.120.164.sslip.io`, **zero auto-send** on launch, persistent **`Clear`** opt-out, and **`Test connection`** health check in `Settings`), backed by AST-whitelisted SymPy math tooling in `backend/tools/` and zero API keys or SymPy in the APK.
 
 ## Features
 
@@ -21,7 +21,7 @@ A local-first Android whiteboard for classroom teachers, built with Kotlin, Jetp
 | On-device handwriting (`core:recognition`) | Implemented | Opt-in English & Hindi ML Kit Digital Ink `19.0.0` (pack downloaded only on explicit teacher tap; inference runs offline on-device) |
 | Single write path & fast open | Implemented | Append-only `CanvasOp` op log in Room (`canvas-ops` `1.6`), dry-page PNG cache, saved-image-first open, Baseline Profile & Macrobenchmarks |
 | Security & permissions | Verified | Exact 6 allow-listed release permissions ([ADR 0015](docs/adr/0015-mlkit-digital-ink-and-network-allowlist.md), [ADR 0016](docs/adr/0016-mlkit-workmanager-transitive-permissions.md)), `android:allowBackup="false"` with explicit XML exclude rules, zero storage/camera/mic/location permissions, zero accounts, zero board uploads; see [threat-model.md](docs/security/threat-model.md) |
-| AI lesson assistant (`core:network`, `core:ai`, `feature:autopilot`, `backend/agent-gateway/`, `backend/tools/`) | Autopilot v4 + SymPy tools | Strict `agent-tools` `1.1` contract (`1.0`-compatible), FastAPI gateway + `backend/tools/` AST-whitelisted SymPy `1.14.0` (`POST /v1/tools/math/solve`, zero raw expression logging), `Quick starters`, human page labels, per-item checkboxes + `create_page` cascade, `Regenerate` / `Retry`, new-page jump, `"AI"` badge overlay, and grouped Undo/Redo; ships unconfigured by default |
+| AI lesson assistant (`core:network`, `core:ai`, `feature:autopilot`, `backend/agent-gateway/`, `backend/tools/`) | Autopilot v4 + beta gateway | Strict `agent-tools` `1.1` contract (`1.0`-compatible), FastAPI gateway on Lightsail HTTPS (`3.6.120.164.sslip.io`, Caddy scanner blocks + daily SQLite WAL backups), `Settings -> Test connection`, persistent `Clear` offline opt-out, `backend/tools/` AST-whitelisted SymPy `1.14.0` (`POST /v1/tools/math/solve`, zero raw expression logging), `Quick starters`, human page labels, per-item checkboxes + `create_page` cascade, `Regenerate` / `Retry`, new-page jump, `"AI"` badge overlay, and grouped Undo/Redo |
 
 ## Prerequisites
 

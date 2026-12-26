@@ -1,4 +1,4 @@
-# Google Play Store Asset Inventory (`v0.12.0`)
+# Google Play Store Asset Inventory (`v0.13.0`)
 
 Inventory of launcher icon status, verified light/dark screenshot baselines ready to stage into Play Console listings, and remaining human/marketing deliverables before submitting `com.advik.whiteboard` to Google Play.
 
@@ -48,4 +48,4 @@ These verified light/dark baselines already exist in the repository and can serv
 - [ ] Host finalized privacy policy (draft in [play-store-listing.md](play-store-listing.md)) at a public HTTPS URL with real support email & effective date.
 - [ ] Complete Play Console **Data safety** form matching [threat-model.md](../security/threat-model.md) (solely ML Kit `19.0.0` diagnostic metrics; zero student accounts, zero board uploads, OS cloud backup disabled).
 - [ ] Complete IARC content rating questionnaire (target audience: Teachers / Adults).
-- [ ] Upload signed `chalkmate-v0.12.0.aab` to Play Console Internal Testing track and verify pre-launch report (see [play-internal-testing-guide.md](play-internal-testing-guide.md)).
+- [ ] Upload signed `chalkmate-v0.13.0.aab` to Play Console Internal Testing track and verify pre-launch report (see [play-internal-testing-guide.md](play-internal-testing-guide.md) and [play-v1-readiness-checklist.md](play-v1-readiness-checklist.md)).

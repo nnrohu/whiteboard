@@ -26,8 +26,8 @@ android {
     defaultConfig {
         // Final Play Store applicationId (confirmed 2026-12-24).
         applicationId = "com.advik.whiteboard"
-        versionCode = 11
-        versionName = "0.12.0"
+        versionCode = 12
+        versionName = "0.13.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         testInstrumentationRunnerArguments["clearPackageData"] = "true"
     }
