@@ -52,10 +52,6 @@ class OfflineV9AutopilotE2eTest {
 
     private fun BoardE2eDriver.waitV9Text(text: String) = scope.device.wait(Until.findObject(By.text(text)), UI_WAIT_MS)
 
-    private fun BoardE2eDriver.scrollDownToTextContaining(substring: String) =
-        scope.device.wait(Until.findObject(By.textContains(substring)), UI_WAIT_MS)
-            ?: findScrollableMatch { scope.device.findObject(By.textContains(substring)) }
-
     private companion object {
         const val STROKE_Y_FRACTION = 0.5f
         const val ACTION_AUTOPILOT = "Autopilot"
