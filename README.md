@@ -8,7 +8,7 @@
 
 A local-first Android whiteboard for classroom teachers, built with Kotlin, Jetpack Compose, Jetpack Ink, and Clean Architecture — designed around a single auditable `CanvasOp` operation log that will also govern a future AI teaching assistant.
 
-> **Status:** Signed beta releases live on [GitHub Releases](https://github.com/nnrohu/whiteboard/releases) (latest shipped: **`v0.10.0`**, `versionCode = 9`; `applicationId = com.advik.whiteboard`). Autopilot v2 is implemented end-to-end and ships **unconfigured/offline-first** by default (`baseUrl = null`, zero API keys in the APK), with an optional gateway URL setting in `Settings`, subtle `"AI"` attribution badges, and grouped Undo/Redo.
+> **Status:** Signed beta releases live on [GitHub Releases](https://github.com/nnrohu/whiteboard/releases) (latest shipped: **`v0.11.0`**, `versionCode = 10`; `applicationId = com.advik.whiteboard`). Autopilot v3 is implemented end-to-end and ships **unconfigured/offline-first** by default (`baseUrl = null`, zero API keys in the APK), with an optional gateway URL setting in `Settings`, multi-page draft linking, per-item selection review, subtle `"AI"` attribution badges, and grouped Undo/Redo.
 
 ## Features
 
@@ -21,7 +21,7 @@ A local-first Android whiteboard for classroom teachers, built with Kotlin, Jetp
 | On-device handwriting (`core:recognition`) | Implemented | Opt-in English & Hindi ML Kit Digital Ink `19.0.0` (pack downloaded only on explicit teacher tap; inference runs offline on-device) |
 | Single write path & fast open | Implemented | Append-only `CanvasOp` op log in Room (`canvas-ops` `1.6`), dry-page PNG cache, saved-image-first open, Baseline Profile & Macrobenchmarks |
 | Security & permissions | Verified | Exact 6 allow-listed release permissions ([ADR 0015](docs/adr/0015-mlkit-digital-ink-and-network-allowlist.md), [ADR 0016](docs/adr/0016-mlkit-workmanager-transitive-permissions.md)), `android:allowBackup="false"` with explicit XML exclude rules, zero storage/camera/mic/location permissions, zero accounts, zero board uploads; see [threat-model.md](docs/security/threat-model.md) |
-| AI lesson assistant (`core:network`, `core:ai`, `feature:autopilot`, `backend/agent-gateway/`) | Autopilot v2 implemented | Strict `agent-tools` `1.0` contract, FastAPI gateway (SQLite rate-limit/cost persistence, structured JSON logs, beta JWT, `$1/day` cap), optional `Settings` gateway URL editor (HTTPS enforced outside debug loopback), draft preview + `Accept & apply` / `Discard`, `"AI"` badge overlay, and grouped Undo/Redo; ships unconfigured by default (no API keys in APK) |
+| AI lesson assistant (`core:network`, `core:ai`, `feature:autopilot`, `backend/agent-gateway/`) | Autopilot v3 implemented | Strict `agent-tools` `1.1` contract (`1.0`-compatible, `tempPageId` multi-page draft linking), FastAPI gateway (SQLite rate-limit/cost persistence, structured JSON logs, beta JWT, `$1/day` cap, `45 s` provider timeout), optional `Settings` gateway URL editor (HTTPS enforced outside debug loopback), page-grouped preview with per-item checkboxes + `create_page` cascade, `Accept & apply` / `Discard`, `"AI"` badge overlay, and grouped Undo/Redo; ships unconfigured by default (no API keys in APK) |
 
 ## Prerequisites
 
