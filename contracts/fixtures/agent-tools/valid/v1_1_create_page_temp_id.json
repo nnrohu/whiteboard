@@ -1,0 +1,10 @@
+{
+  "schemaVersion": "1.1",
+  "toolCallId": "tc_v11page1",
+  "tool": "create_page",
+  "args": {
+    "background": "ruled",
+    "title": "Practice Problems",
+    "tempPageId": "tmp_page2"
+  }
+}

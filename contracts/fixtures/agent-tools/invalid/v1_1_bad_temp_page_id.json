@@ -1,0 +1,9 @@
+{
+  "schemaVersion": "1.1",
+  "toolCallId": "tc_badtmpid",
+  "tool": "create_page",
+  "args": {
+    "background": "plain",
+    "tempPageId": "p_wrongprefix"
+  }
+}

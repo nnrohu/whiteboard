@@ -1,13 +1,13 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:chalkmate:contracts:agent-tools:1.0",
+  "$id": "urn:chalkmate:contracts:agent-tools:1.1",
   "title": "AgentToolCall",
-  "description": "One untrusted tool call streamed from backend/agent-gateway to core:ai (ADR 0003, ADR 0017). Validated against this schema on both server and client before mapping to Author.Ai CanvasOps.",
+  "description": "One untrusted tool call streamed from backend/agent-gateway to core:ai (ADR 0003, ADR 0017, ADR 0019). Validated against this schema on both server and client before mapping to Author.Ai CanvasOps.",
   "type": "object",
   "required": ["schemaVersion", "toolCallId", "tool", "args"],
   "properties": {
     "schemaVersion": {
-      "const": "1.0"
+      "enum": ["1.0", "1.1"]
     },
     "toolCallId": {
       "type": "string",
@@ -30,7 +30,8 @@
           "required": ["background"],
           "properties": {
             "background": { "$ref": "#/$defs/pageBackground" },
-            "title": { "$ref": "#/$defs/boardTitle" }
+            "title": { "$ref": "#/$defs/boardTitle" },
+            "tempPageId": { "$ref": "#/$defs/tempPageId" }
           },
           "additionalProperties": false
         }
@@ -44,7 +45,7 @@
           "type": "object",
           "required": ["pageId", "background"],
           "properties": {
-            "pageId": { "$ref": "#/$defs/pageId" },
+            "pageId": { "$ref": "#/$defs/pageRef" },
             "background": { "$ref": "#/$defs/pageBackground" }
           },
           "additionalProperties": false
@@ -59,7 +60,7 @@
           "type": "object",
           "required": ["pageId", "title"],
           "properties": {
-            "pageId": { "$ref": "#/$defs/pageId" },
+            "pageId": { "$ref": "#/$defs/pageRef" },
             "title": { "$ref": "#/$defs/pageTitle" }
           },
           "additionalProperties": false
@@ -74,7 +75,7 @@
           "type": "object",
           "required": ["pageId", "bounds", "text", "style"],
           "properties": {
-            "pageId": { "$ref": "#/$defs/pageId" },
+            "pageId": { "$ref": "#/$defs/pageRef" },
             "bounds": { "$ref": "#/$defs/bounds" },
             "text": { "type": "string", "minLength": 1, "maxLength": 5000 },
             "style": { "$ref": "#/$defs/textStyle" }
@@ -91,7 +92,7 @@
           "type": "object",
           "required": ["pageId", "bounds", "shape", "style"],
           "properties": {
-            "pageId": { "$ref": "#/$defs/pageId" },
+            "pageId": { "$ref": "#/$defs/pageRef" },
             "bounds": { "$ref": "#/$defs/bounds" },
             "shape": { "enum": ["line", "arrow", "rectangle", "ellipse", "triangle"] },
             "style": { "$ref": "#/$defs/shapeStyle" }
@@ -108,7 +109,7 @@
           "type": "object",
           "required": ["pageId", "bounds", "latex", "style"],
           "properties": {
-            "pageId": { "$ref": "#/$defs/pageId" },
+            "pageId": { "$ref": "#/$defs/pageRef" },
             "bounds": { "$ref": "#/$defs/bounds" },
             "latex": { "type": "string", "minLength": 1, "maxLength": 5000 },
             "style": { "$ref": "#/$defs/textStyle" }
@@ -118,9 +119,41 @@
       }
     }
   ],
+  "allOf": [
+    {
+      "if": {
+        "properties": { "schemaVersion": { "const": "1.0" } }
+      },
+      "then": {
+        "allOf": [
+          {
+            "if": { "properties": { "tool": { "const": "create_page" } } },
+            "then": {
+              "properties": {
+                "args": {
+                  "not": { "required": ["tempPageId"] }
+                }
+              }
+            },
+            "else": {
+              "properties": {
+                "args": {
+                  "properties": {
+                    "pageId": { "$ref": "#/$defs/pageId" }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    }
+  ],
   "unevaluatedProperties": false,
   "$defs": {
     "pageId": { "type": "string", "pattern": "^p_[A-Za-z0-9]{1,40}$" },
+    "tempPageId": { "type": "string", "pattern": "^tmp_[A-Za-z0-9]{1,36}$" },
+    "pageRef": { "type": "string", "pattern": "^(p_[A-Za-z0-9]{1,40}|tmp_[A-Za-z0-9]{1,36})$" },
     "pageBackground": { "enum": ["plain", "ruled", "grid", "dots"] },
     "boardTitle": {
       "type": "string",

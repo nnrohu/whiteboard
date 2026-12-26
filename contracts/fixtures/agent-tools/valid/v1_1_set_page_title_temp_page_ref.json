@@ -1,0 +1,9 @@
+{
+  "schemaVersion": "1.1",
+  "toolCallId": "tc_v11title1",
+  "tool": "set_page_title",
+  "args": {
+    "pageId": "tmp_page2",
+    "title": "Worked Example"
+  }
+}

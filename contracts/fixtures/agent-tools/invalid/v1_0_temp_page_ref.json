@@ -1,0 +1,9 @@
+{
+  "schemaVersion": "1.0",
+  "toolCallId": "tc_badv10ref",
+  "tool": "set_page_background",
+  "args": {
+    "pageId": "tmp_page2",
+    "background": "dots"
+  }
+}

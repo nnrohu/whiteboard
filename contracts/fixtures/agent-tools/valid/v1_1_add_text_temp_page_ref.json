@@ -1,0 +1,11 @@
+{
+  "schemaVersion": "1.1",
+  "toolCallId": "tc_v11text1",
+  "tool": "add_text",
+  "args": {
+    "pageId": "tmp_page2",
+    "bounds": { "x": 120, "y": 140, "w": 640, "h": 120 },
+    "text": "Solve for x on this new page.",
+    "style": { "font": "print", "size": 36, "color": "ink.default" }
+  }
+}

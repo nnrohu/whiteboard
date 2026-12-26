@@ -1,0 +1,10 @@
+{
+  "schemaVersion": "1.0",
+  "toolCallId": "tc_badv10cp",
+  "tool": "create_page",
+  "args": {
+    "background": "grid",
+    "title": "Forbidden in 1.0",
+    "tempPageId": "tmp_page2"
+  }
+}
