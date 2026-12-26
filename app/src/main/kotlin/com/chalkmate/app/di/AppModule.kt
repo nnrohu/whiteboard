@@ -30,6 +30,10 @@ import com.chalkmate.core.domain.api.GatewayHealthResult
 import com.chalkmate.core.domain.api.IdGenerator
 import com.chalkmate.core.domain.api.InMemoryElementClipboard
 import com.chalkmate.core.domain.api.LocalImageAssetStore
+import com.chalkmate.core.domain.api.MathOperation
+import com.chalkmate.core.domain.api.MathSolveRequest
+import com.chalkmate.core.domain.api.MathSolveResult
+import com.chalkmate.core.domain.api.MathSolver
 import com.chalkmate.core.domain.api.OpLogWriter
 import com.chalkmate.core.domain.api.PageThumbnailProvider
 import com.chalkmate.core.domain.api.PdfPageImporter
@@ -49,6 +53,9 @@ import com.chalkmate.core.network.api.GatewayDefaultEndpoint
 import com.chalkmate.core.network.api.GatewayHealthClient
 import com.chalkmate.core.network.api.GatewayHealthStatus
 import com.chalkmate.core.network.api.GatewayLoopbackPolicy
+import com.chalkmate.core.network.api.GatewayMathClient
+import com.chalkmate.core.network.api.GatewayMathRequest
+import com.chalkmate.core.network.api.GatewayMathStatus
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -273,6 +280,38 @@ internal object AppModule {
                 is GatewayHealthStatus.Error -> GatewayHealthResult.Error(status.message)
             }
         }
+
+    @Provides
+    @Singleton
+    fun provideMathSolver(mathClient: GatewayMathClient): MathSolver = object : MathSolver {
+        override suspend fun solve(request: MathSolveRequest): Result<MathSolveResult> {
+            val status = mathClient.solve(
+                GatewayMathRequest(
+                    expression = request.expression,
+                    operation = request.operation.name.lowercase(Locale.ROOT),
+                    variable = request.variable,
+                ),
+            )
+            return when (status) {
+                is GatewayMathStatus.Ok -> {
+                    val op = runCatching {
+                        MathOperation.valueOf(status.response.operation.uppercase(Locale.ROOT))
+                    }.getOrDefault(request.operation)
+                    Result.success(
+                        MathSolveResult(
+                            operation = op,
+                            variable = status.response.variable,
+                            result = status.response.result,
+                            latex = status.response.latex,
+                            steps = status.response.steps,
+                        ),
+                    )
+                }
+
+                is GatewayMathStatus.Error -> Result.failure(IllegalStateException(status.message))
+            }
+        }
+    }
 }
 
 private const val DEFAULT_BETA_GATEWAY_URL = "https://3.6.120.164.sslip.io"

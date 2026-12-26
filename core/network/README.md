@@ -15,6 +15,7 @@ Types other modules may use live in `com.chalkmate.core.network.api`. Everything
 | `GatewayTokenStore` | Encrypted token and anonymous `dev_*` ID store (Android Keystore AES-GCM + DataStore Preferences; zero deprecated `EncryptedSharedPreferences`) |
 | `GatewayClient` | Ktor `3.6.3` OkHttp client interface for `POST /v1/auth/beta-token` and `POST /v1/agent/run` SSE streaming (single 401 refresh retry, typed error mapping) |
 | `GatewayHealthStatus`, `GatewayHealthClient` | Lightweight `10 s` `GET <baseUrl>/healthz` readiness probe enforcing `GatewayConfig` validation (`S21-03`, ADR 0021) |
+| `GatewayMathRequest`, `GatewayMathResponse`, `GatewayMathStatus`, `GatewayMathClient` | Ktor client for JWT-authenticated `POST <baseUrl>/v1/tools/math/solve` with single HTTP 401 refresh retry (`S22-02`, ADR 0020) |
 
 ## Allowed dependencies
 `core:model`. See [docs/architecture.md](../../docs/architecture.md#modules); anything else fails the build.
