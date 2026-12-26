@@ -4,6 +4,7 @@ version = "0.1.0"
 description = "Chalkmate Autopilot agent gateway (FastAPI + Gemini + beta JWT + Draft 2020-12 contract validation)."
 requires-python = ">=3.12"
 dependencies = [
+    "chalkmate-tools",
     "fastapi>=0.135.0",
     "google-genai>=1.0.0",
     "httpx>=0.28.0",
@@ -12,6 +13,9 @@ dependencies = [
     "pyjwt>=2.10.0",
     "uvicorn[standard]>=0.34.0",
 ]
+
+[tool.uv.sources]
+chalkmate-tools = { path = "../tools" }
 
 [dependency-groups]
 dev = [

@@ -56,3 +56,17 @@ class AgentRunRequest(StrictModel):
     prompt: str = Field(min_length=1, max_length=2_000)
     snapshot: BoardSnapshotModel
     maxToolCalls: int = Field(default=12, ge=1, le=30)
+
+
+class MathSolveRequest(StrictModel):
+    expression: str = Field(min_length=1, max_length=200)
+    operation: Literal["evaluate", "simplify", "solve", "differentiate", "integrate"] = "solve"
+    variable: str | None = Field(default=None, max_length=4)
+
+
+class MathSolveResponse(StrictModel):
+    operation: Literal["evaluate", "simplify", "solve", "differentiate", "integrate"]
+    variable: str | None
+    result: str
+    latex: str
+    steps: list[str]

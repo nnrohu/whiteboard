@@ -7,6 +7,7 @@ import time
 from collections.abc import AsyncIterable
 from typing import Annotated
 
+from chalkmate_tools import MathSolveError, solve_math
 from fastapi import Depends, FastAPI, Header, HTTPException, status
 from fastapi.sse import EventSourceResponse, ServerSentEvent
 from jsonschema import ValidationError
@@ -21,7 +22,13 @@ from chalkmate_gateway.auth import (
 )
 from chalkmate_gateway.config import GatewaySettings, load_settings
 from chalkmate_gateway.logging_utils import hash_device_id, log_event
-from chalkmate_gateway.models import AgentRunRequest, BetaTokenRequest, BetaTokenResponse
+from chalkmate_gateway.models import (
+    AgentRunRequest,
+    BetaTokenRequest,
+    BetaTokenResponse,
+    MathSolveRequest,
+    MathSolveResponse,
+)
 from chalkmate_gateway.providers import LlmProvider, build_provider
 from chalkmate_gateway.schema_validator import ToolCallSchemaValidator, validate_page_ref_order
 
@@ -54,9 +61,10 @@ def create_app(
     state_db = GatewayStateDb(cfg.state_db_path)
     auth_limiter = SqliteRateLimiter(state_db, "auth", cfg.rate_limit_per_minute)
     run_limiter = SqliteRateLimiter(state_db, "run", cfg.rate_limit_per_minute)
+    math_limiter = SqliteRateLimiter(state_db, "math", cfg.rate_limit_per_minute)
     cost_tracker = SqliteDailyCostTracker(state_db, cfg.daily_cost_cap_usd)
 
-    app = FastAPI(title="Chalkmate Agent Gateway", version="0.2.0")
+    app = FastAPI(title="Chalkmate Agent Gateway", version="0.3.0")
     app.state.gateway_state_db = state_db
 
     def require_device_id(authorization: Annotated[str | None, Header()] = None) -> str:
@@ -103,6 +111,79 @@ def create_app(
             ttl_seconds=ttl,
         )
         return BetaTokenResponse(token=token, expiresInSeconds=ttl)
+
+    @app.post("/v1/tools/math/solve", response_model=MathSolveResponse)
+    async def solve_math_endpoint(
+        request: MathSolveRequest,
+        device_id: Annotated[str, Depends(require_device_id)],
+    ) -> MathSolveResponse:
+        device_hash = hash_device_id(device_id)
+        started_at = time.monotonic()
+        if not math_limiter.allow(device_id):
+            log_event(
+                logger,
+                logging.WARNING,
+                "math_solve_rejected",
+                device_id_hash=device_hash,
+                reason="rate_limit",
+                status=status.HTTP_429_TOO_MANY_REQUESTS,
+            )
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail="Rate limit exceeded. Try again in a moment.",
+            )
+        try:
+            solved = await asyncio.wait_for(
+                asyncio.to_thread(solve_math, request.expression, request.operation, request.variable),
+                timeout=5.0,
+            )
+        except MathSolveError as exc:
+            log_event(
+                logger,
+                logging.WARNING,
+                "math_solve_rejected",
+                device_id_hash=device_hash,
+                operation=request.operation,
+                expression_len=len(request.expression),
+                reason="invalid_expression",
+                status=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            )
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail=str(exc),
+            ) from exc
+        except TimeoutError as exc:
+            log_event(
+                logger,
+                logging.WARNING,
+                "math_solve_failed",
+                device_id_hash=device_hash,
+                operation=request.operation,
+                expression_len=len(request.expression),
+                reason="timeout",
+                status=status.HTTP_504_GATEWAY_TIMEOUT,
+            )
+            raise HTTPException(
+                status_code=status.HTTP_504_GATEWAY_TIMEOUT,
+                detail="Math solver timed out. Simplify the expression and retry.",
+            ) from exc
+        duration_ms = round((time.monotonic() - started_at) * 1000.0, 2)
+        log_event(
+            logger,
+            logging.INFO,
+            "math_solve_completed",
+            device_id_hash=device_hash,
+            operation=solved.operation,
+            expression_len=len(request.expression),
+            duration_ms=duration_ms,
+        )
+        return MathSolveResponse(
+            operation=solved.operation,
+            variable=solved.variable,
+            result=solved.result,
+            latex=solved.latex,
+            steps=list(solved.steps),
+        )
 
     def authorize_and_check_run(
         request: AgentRunRequest,

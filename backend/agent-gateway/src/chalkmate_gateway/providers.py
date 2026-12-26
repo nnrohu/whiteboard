@@ -7,6 +7,8 @@ import secrets
 from dataclasses import dataclass
 from typing import Any, Protocol
 
+from chalkmate_tools import solve_math
+
 from chalkmate_gateway.config import GatewaySettings
 from chalkmate_gateway.models import AgentRunRequest
 
@@ -153,7 +155,10 @@ class MockLlmProvider:
                         "args": {
                             "pageId": temp_id,
                             "bounds": {"x": 80.0, "y": 260.0, "w": 680.0, "h": 110.0},
-                            "latex": r"2x + 5 = 17",
+                            "latex": (
+                                r"2x + 5 = 17 \Rightarrow "
+                                + solve_math("2*x + 5 = 17", operation="solve").latex
+                            ),
                             "style": {"font": "print", "size": 44.0, "color": "ink.default"},
                         },
                     },

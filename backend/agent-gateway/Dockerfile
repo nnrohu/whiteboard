@@ -5,6 +5,7 @@ WORKDIR /app
 COPY --from=ghcr.io/astral-sh/uv:0.11.14 /uv /usr/local/bin/uv
 
 COPY contracts/agent-tools.schema.json /app/contracts/agent-tools.schema.json
+COPY backend/tools /app/backend/tools
 COPY backend/agent-gateway/pyproject.toml /app/backend/agent-gateway/pyproject.toml
 COPY backend/agent-gateway/uv.lock /app/backend/agent-gateway/uv.lock
 COPY backend/agent-gateway/src /app/backend/agent-gateway/src
