@@ -6,6 +6,20 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-26
+
+### Added
+- Multi-page Autopilot v3 draft linking & per-item review ([ADR 0019](docs/adr/0019-agent-tools-1-1-temp-page-id-and-draft-selection.md), [autopilot-v3.md](docs/specs/autopilot-v3.md)): additive `contracts/agent-tools.schema.json` `1.1` introducing `tempPageId` (`^tmp_[A-Za-z0-9]{1,36}$`) and `pageRef` while keeping `1.0` backward-compatible and strictly forbidding `tempPageId`/`tmp_` in `1.0` (`canvas-ops` stays `1.6`, zero Room migrations, `core:model` `PageId` unchanged).
+- `core:domain` + `core:ai`: `TempPageId`, `AiPageTarget`, optional `tempPageId` on `CreatePage`, `AcceptAiDraftUseCase(draft, selectedToolCallIds)` sequential `TempPageId` → minted `PageId` resolution with fail-closed duplicate/forward/dangling rejection, strict `1.0`/`1.1` parsing in `AgentToolCallParser`, and SSE `"timeout"` → `AiErrorKind.TIMEOUT` mapping in `GatewayAiProvider`.
+- `backend/agent-gateway/`: `1.1` multi-page `MockLlmProvider` + `GeminiLlmProvider` declarations/prompt, `validate_page_ref_order`, `GEMINI_REQUEST_TIMEOUT_SECONDS` (`45.0 s` default) timeout guard, and `/healthz` `schemaVersion: "1.1"` (`pytest` `11/11`, `ruff` 0 errors, `mypy` strict 0 issues).
+- `feature:autopilot`: page-grouped preview `Surface` cards (`Current page` / `New page: <title>`), `>= 48 dp` `Role.Checkbox` per-item toggles with `create_page` cascade (blocking child re-check while parent is unchecked), `<plurals>` `"Proposed changes (%1$d of %2$d selected)"` subset header, selected-count `Accept & apply`, and light/dark Roborazzi + accessibility tests.
+- `OfflineV11AutopilotMultiPageE2eTest` verifying a loopback `1.1` multi-page SSE draft → grouped preview → unchecking an item (`3 of 4 selected`) → `Accept & apply` → 2 pages with `"Added by AI"` badges → force-stop persistence, plus vertical `E2eSettleHelpers.scrollDownToTextContaining` fixing API 24 landscape `Settings` scrolling in `OfflineV8E2eTest`.
+
+### Changed
+- Synced `docs/release/teacher-beta-checklist.md`, `docs/release/play-store-listing.md`, `docs/security/threat-model.md` (`T11`), `docs/adr/README.md` (`ADR 0018` + `ADR 0019`), `docs/architecture.md`, and module READMEs (`contracts`, `core:domain`, `core:ai`, `feature:autopilot`, `backend/agent-gateway`).
+- Release APK size: `38,860,860 B` (`+1,824 B` / `+1.8 KB` vs `v0.10.0`), exact 6 allow-listed permissions (`status: OK`), `allowBackup="false"`, `testpdfprovider = 0`, `BenchmarkSeedProvider = none`, release `networkSecurityConfig = 0`, `usesCleartextTraffic = 0`, zero secrets or GenAI SDKs in APK.
+- `StartupBenchmark` on `SM-M526B` (wireless ADB, `9/9`): Home50 TTFD **`365.2 ms`** (`-41.9 ms` vs `v0.10.0`), Empty `541.5 ms` (`-1.8 ms`), Seeded `547.2 ms` (`+13.0 ms`), NoPageCache `1,115.0 ms` (`-6.5 ms`), TTI `1,129.1 ms` (`-3.4 ms`).
+
 ## [0.10.0] - 2026-12-26
 
 ### Added
