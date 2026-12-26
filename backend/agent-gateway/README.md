@@ -11,6 +11,7 @@ FastAPI service that mediates all cloud AI calls for Chalkmate Autopilot ([ADR 0
 | `GET` | `/healthz` | Readiness probe (`status`, `provider`, `schemaVersion`). |
 | `POST` | `/v1/auth/beta-token` | Mints a short-lived HS256 JWT scoped to an opaque anonymous `dev_*` device ID (rate-limited). |
 | `POST` | `/v1/agent/run` | Streams Server-Sent Events (`run_started`, `status`, `tool_call`, `completed`, `error`) using native FastAPI `EventSourceResponse`. Every `tool_call` is validated against `contracts/agent-tools.schema.json` Draft 2020-12 before leaving the server. |
+| `POST` | `/v1/tools/math/solve` | JWT-protected, rate-limited deterministic math solver backed by `backend/tools/` (AST-whitelisted SymPy, `evaluate`/`simplify`/`solve`/`differentiate`/`integrate`, 5 s timeout, zero raw expression logging). |
 
 ## Local development
 
@@ -35,7 +36,7 @@ docker compose up --build
 - Set `GATEWAY_STATE_DB` (default `:memory:` for unit tests; `/data/gateway_state.db` in `compose.yaml` on the `gateway-state` volume) to persist per-device sliding-window rate limits and the `$1.00/UTC day` spend cap across container restarts using SQLite WAL mode.
 - Set `GEMINI_REQUEST_TIMEOUT_SECONDS` (default `45`) so stalled upstream model calls emit SSE `error` (`kind="timeout"`) promptly instead of hanging.
 - Multi-page `agent-tools` `1.1` drafts link newly created pages via `tempPageId` (`tmp_...`); the gateway checks schema conformance plus per-run declaration order, duplicate IDs, and snapshot `pageId` existence before emitting any `tool_call`.
-- The gateway emits single-line structured JSON events (`beta_token_issued`, `beta_token_rate_limited`, `beta_token_rejected`, `agent_run_rejected`, `agent_run_completed`, `agent_run_failed`, `tool_call_dropped`) with hashed device fingerprints (`device_id_hash`) and timings. Prompts, board snapshots, JWTs, and API keys are never logged.
+- The gateway emits single-line structured JSON events (`beta_token_issued`, `beta_token_rate_limited`, `beta_token_rejected`, `math_solve_completed`, `math_solve_rejected`, `math_solve_failed`, `agent_run_rejected`, `agent_run_completed`, `agent_run_failed`, `tool_call_dropped`) with hashed device fingerprints (`device_id_hash`) and timings. Prompts, raw math expressions, board snapshots, JWTs, and API keys are never logged.
 
 ## Checks
 
