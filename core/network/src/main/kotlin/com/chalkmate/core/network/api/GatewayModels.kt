@@ -80,6 +80,20 @@ interface GatewayTokenStore {
 /** Policy wrapper controlling whether explicit loopback HTTP URLs are accepted (never `true` in release). */
 data class GatewayLoopbackPolicy(val allowDebugLoopback: Boolean = false)
 
+/** Optional built-in default gateway endpoint supplied by `app` (`S21-03`, ADR 0021). */
+data class GatewayDefaultEndpoint(val baseUrl: String? = null)
+
+/** Outcome of calling `GET <baseUrl>/healthz`. */
+sealed interface GatewayHealthStatus {
+    data class Ok(val provider: String, val schemaVersion: String) : GatewayHealthStatus
+    data class Error(val message: String) : GatewayHealthStatus
+}
+
+/** Lightweight HTTP readiness probe owned by `core:network` (ADR 0004, ADR 0021). */
+fun interface GatewayHealthClient {
+    suspend fun checkHealth(rawUrl: String): GatewayHealthStatus
+}
+
 /** Supplies live [GatewayConfig] updates to `KtorGatewayClient` without exposing HTTP internals. */
 interface GatewayConfigProvider {
     /** Non-blocking snapshot of the latest known gateway configuration. */

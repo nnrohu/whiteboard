@@ -6,7 +6,10 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.preferencesDataStore
 import com.chalkmate.core.network.api.GatewayClient
 import com.chalkmate.core.network.api.GatewayConfigProvider
+import com.chalkmate.core.network.api.GatewayHealthClient
+import com.chalkmate.core.network.api.GatewayLoopbackPolicy
 import com.chalkmate.core.network.api.GatewayTokenStore
+import dagger.BindsOptionalOf
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -14,6 +17,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import io.ktor.client.engine.HttpClientEngine
 import io.ktor.client.engine.okhttp.OkHttp
+import java.util.Optional
 import javax.inject.Qualifier
 import javax.inject.Singleton
 
@@ -56,4 +60,14 @@ internal object NetworkModule {
         tokenStore: GatewayTokenStore,
         engine: HttpClientEngine,
     ): GatewayClient = KtorGatewayClient(configProvider, tokenStore, engine)
+
+    @Provides
+    @Singleton
+    fun provideGatewayHealthClient(
+        optionalLoopbackPolicy: Optional<GatewayLoopbackPolicy>,
+        engine: HttpClientEngine,
+    ): GatewayHealthClient = KtorGatewayHealthClient(
+        loopbackPolicy = optionalLoopbackPolicy.orElse(GatewayLoopbackPolicy(allowDebugLoopback = false)),
+        engine = engine,
+    )
 }

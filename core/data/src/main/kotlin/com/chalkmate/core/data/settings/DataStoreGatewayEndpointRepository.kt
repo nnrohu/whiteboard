@@ -35,10 +35,16 @@ internal class DataStoreGatewayEndpointRepository(
     private val loopbackPolicy: GatewayLoopbackPolicy,
     scope: CoroutineScope,
     private val dispatchers: DispatcherProvider,
+    defaultBaseUrl: String? = null,
 ) : GatewayEndpointRepository,
     GatewayConfigProvider {
+    private val normalizedDefaultBaseUrl: String? = defaultBaseUrl
+        ?.trim()
+        ?.takeIf { it.isNotEmpty() }
+        ?.let { GatewayConfig(it, loopbackPolicy.allowDebugLoopback).validatedBaseUrl() }
+
     private val latestConfig = MutableStateFlow(
-        GatewayConfig(baseUrl = null, allowDebugLoopback = loopbackPolicy.allowDebugLoopback),
+        GatewayConfig(baseUrl = normalizedDefaultBaseUrl, allowDebugLoopback = loopbackPolicy.allowDebugLoopback),
     )
 
     init {
@@ -52,16 +58,16 @@ internal class DataStoreGatewayEndpointRepository(
     override fun current(): GatewayConfig = latestConfig.value
 
     override suspend fun awaitCurrent(): GatewayConfig = withContext(dispatchers.io) {
-        val baseUrl = safePreferences().first()[KEY_BASE_URL]
+        val baseUrl = resolveStoredOrDefault(safePreferences().first())
         GatewayConfig(baseUrl, loopbackPolicy.allowDebugLoopback).also { latestConfig.value = it }
     }
 
     override fun observeBaseUrl(): Flow<String?> = safePreferences()
-        .map { prefs -> prefs[KEY_BASE_URL]?.takeIf { it.isNotBlank() } }
+        .map { prefs -> resolveStoredOrDefault(prefs) }
         .distinctUntilChanged()
 
     override suspend fun getBaseUrl(): String? = withContext(dispatchers.io) {
-        safePreferences().first()[KEY_BASE_URL]?.takeIf { it.isNotBlank() }
+        resolveStoredOrDefault(safePreferences().first())
     }
 
     override suspend fun setBaseUrl(rawUrl: String?): GatewayUrlResult = withContext(dispatchers.io) {
@@ -78,17 +84,23 @@ internal class DataStoreGatewayEndpointRepository(
 
         val previous = getBaseUrl()
         dataStore.edit { prefs ->
-            if (normalized == null) {
-                prefs.remove(KEY_BASE_URL)
-            } else {
-                prefs[KEY_BASE_URL] = normalized
-            }
+            // Store empty sentinel on explicit Clear so built-in default does not silently reappear (ADR 0021).
+            prefs[KEY_BASE_URL] = normalized.orEmpty()
         }
         latestConfig.value = GatewayConfig(normalized, loopbackPolicy.allowDebugLoopback)
         if (previous != normalized) {
             tokenStore.clearToken()
         }
         GatewayUrlResult.Saved(normalized)
+    }
+
+    private fun resolveStoredOrDefault(prefs: Preferences): String? {
+        val stored = prefs[KEY_BASE_URL]
+        return when {
+            stored == null -> normalizedDefaultBaseUrl
+            stored.isBlank() -> null
+            else -> stored
+        }
     }
 
     private fun safePreferences(): Flow<Preferences> = dataStore.data.catch { exc ->

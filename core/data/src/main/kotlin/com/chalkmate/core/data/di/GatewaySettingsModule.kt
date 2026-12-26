@@ -12,6 +12,7 @@ import com.chalkmate.core.domain.api.ApplicationScope
 import com.chalkmate.core.domain.api.DispatcherProvider
 import com.chalkmate.core.domain.api.GatewayEndpointRepository
 import com.chalkmate.core.network.api.GatewayConfigProvider
+import com.chalkmate.core.network.api.GatewayDefaultEndpoint
 import com.chalkmate.core.network.api.GatewayLoopbackPolicy
 import com.chalkmate.core.network.api.GatewayTokenStore
 import dagger.Binds
@@ -46,6 +47,9 @@ internal abstract class GatewaySettingsModule {
     @BindsOptionalOf
     abstract fun bindOptionalGatewayLoopbackPolicy(): GatewayLoopbackPolicy
 
+    @BindsOptionalOf
+    abstract fun bindOptionalGatewayDefaultEndpoint(): GatewayDefaultEndpoint
+
     companion object {
         private const val GATEWAY_SETTINGS_FILE = "chalkmate_gateway_settings"
 
@@ -71,6 +75,7 @@ internal abstract class GatewaySettingsModule {
             @GatewaySettingsStore dataStore: DataStore<Preferences>,
             tokenStore: GatewayTokenStore,
             optionalLoopbackPolicy: Optional<GatewayLoopbackPolicy>,
+            optionalDefaultEndpoint: Optional<GatewayDefaultEndpoint>,
             optionalDispatchers: Optional<DispatcherProvider>,
             @ApplicationScope optionalApplicationScope: Optional<CoroutineScope>,
         ): DataStoreGatewayEndpointRepository {
@@ -81,6 +86,7 @@ internal abstract class GatewaySettingsModule {
                 loopbackPolicy = optionalLoopbackPolicy.orElse(GatewayLoopbackPolicy(allowDebugLoopback = false)),
                 scope = dataStoreScope(optionalApplicationScope.orElse(null), dispatchers),
                 dispatchers = dispatchers,
+                defaultBaseUrl = optionalDefaultEndpoint.orElse(null)?.baseUrl,
             )
         }
     }
