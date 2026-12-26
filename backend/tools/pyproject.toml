@@ -1,0 +1,42 @@
+[project]
+name = "chalkmate-tools"
+version = "0.1.0"
+description = "Deterministic server-side classroom tools for Chalkmate (AST-whitelisted SymPy math solver)."
+requires-python = ">=3.12"
+dependencies = [
+    "sympy>=1.14.0",
+]
+
+[dependency-groups]
+dev = [
+    "mypy>=1.14.0",
+    "pytest>=8.3.0",
+    "ruff>=0.9.0",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/chalkmate_tools"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 110
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "S"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+mypy_path = "src"
+packages = ["chalkmate_tools"]
+ignore_missing_imports = true
