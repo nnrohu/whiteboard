@@ -25,6 +25,8 @@ import com.chalkmate.core.domain.api.BoardTitleFormatter
 import com.chalkmate.core.domain.api.CreateBoardUseCase
 import com.chalkmate.core.domain.api.DispatcherProvider
 import com.chalkmate.core.domain.api.ElementClipboard
+import com.chalkmate.core.domain.api.GatewayHealthChecker
+import com.chalkmate.core.domain.api.GatewayHealthResult
 import com.chalkmate.core.domain.api.IdGenerator
 import com.chalkmate.core.domain.api.InMemoryElementClipboard
 import com.chalkmate.core.domain.api.LocalImageAssetStore
@@ -43,6 +45,9 @@ import com.chalkmate.core.model.PageId
 import com.chalkmate.core.model.RunId
 import com.chalkmate.core.model.UlidGenerator
 import com.chalkmate.core.model.UserId
+import com.chalkmate.core.network.api.GatewayDefaultEndpoint
+import com.chalkmate.core.network.api.GatewayHealthClient
+import com.chalkmate.core.network.api.GatewayHealthStatus
 import com.chalkmate.core.network.api.GatewayLoopbackPolicy
 import dagger.Module
 import dagger.Provides
@@ -253,7 +258,24 @@ internal object AppModule {
         GatewayLoopbackPolicy(
             allowDebugLoopback = (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0,
         )
+
+    @Provides
+    @Singleton
+    fun provideGatewayDefaultEndpoint(): GatewayDefaultEndpoint =
+        GatewayDefaultEndpoint(baseUrl = DEFAULT_BETA_GATEWAY_URL)
+
+    @Provides
+    @Singleton
+    fun provideGatewayHealthChecker(healthClient: GatewayHealthClient): GatewayHealthChecker =
+        GatewayHealthChecker { rawUrl ->
+            when (val status = healthClient.checkHealth(rawUrl)) {
+                is GatewayHealthStatus.Ok -> GatewayHealthResult.Ok(status.provider, status.schemaVersion)
+                is GatewayHealthStatus.Error -> GatewayHealthResult.Error(status.message)
+            }
+        }
 }
+
+private const val DEFAULT_BETA_GATEWAY_URL = "https://3.6.120.164.sslip.io"
 
 /**
  * Formats default creation-time board titles (e.g. `"21 Dec, 10:42"`) in the device's locale and

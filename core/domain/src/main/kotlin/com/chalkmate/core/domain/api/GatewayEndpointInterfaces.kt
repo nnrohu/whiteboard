@@ -26,3 +26,15 @@ interface GatewayEndpointRepository {
      */
     suspend fun setBaseUrl(rawUrl: String?): GatewayUrlResult
 }
+
+/** Outcome of checking an Autopilot gateway's `/healthz` readiness endpoint (`S21-03`, ADR 0021). */
+sealed interface GatewayHealthResult {
+    data class Ok(val provider: String, val schemaVersion: String) : GatewayHealthResult
+    data class Error(val message: String) : GatewayHealthResult
+}
+
+/** Pure-Kotlin port checking reachability and provider metadata of a Chalkmate gateway URL. */
+fun interface GatewayHealthChecker {
+    /** Calls `GET <baseUrl>/healthz` and returns a typed [GatewayHealthResult]. */
+    suspend fun checkHealth(rawUrl: String): GatewayHealthResult
+}

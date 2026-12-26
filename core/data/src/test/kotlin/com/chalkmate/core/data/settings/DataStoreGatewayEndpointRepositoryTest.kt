@@ -81,6 +81,40 @@ class DataStoreGatewayEndpointRepositoryTest {
         assertTrue(repo.setBaseUrl("http://evil.example.com") is GatewayUrlResult.Rejected)
     }
 
+    @Test
+    fun `resolves built-in default until explicitly cleared with persistent sentinel`() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val file = File(tempDir, "gateway_default.preferences_pb")
+        val dataStore = PreferenceDataStoreFactory.create(scope = backgroundScope, produceFile = { file })
+        val repo = DataStoreGatewayEndpointRepository(
+            dataStore = dataStore,
+            tokenStore = RecordingTokenStore(),
+            loopbackPolicy = GatewayLoopbackPolicy(allowDebugLoopback = false),
+            scope = backgroundScope,
+            dispatchers = FakeDispatcherProvider(dispatcher),
+            defaultBaseUrl = "https://3.6.120.164.sslip.io/",
+        )
+
+        assertEquals("https://3.6.120.164.sslip.io", repo.getBaseUrl())
+        assertTrue(repo.awaitCurrent().isConfigured)
+
+        assertEquals(GatewayUrlResult.Saved(null), repo.setBaseUrl(null))
+        assertNull(repo.getBaseUrl())
+        assertFalse(repo.awaitCurrent().isConfigured)
+
+        // Recreating repository over same DataStore file must preserve explicit Clear.
+        val reopened = DataStoreGatewayEndpointRepository(
+            dataStore = dataStore,
+            tokenStore = RecordingTokenStore(),
+            loopbackPolicy = GatewayLoopbackPolicy(allowDebugLoopback = false),
+            scope = backgroundScope,
+            dispatchers = FakeDispatcherProvider(dispatcher),
+            defaultBaseUrl = "https://3.6.120.164.sslip.io/",
+        )
+        assertNull(reopened.getBaseUrl())
+        assertFalse(reopened.awaitCurrent().isConfigured)
+    }
+
     private class RecordingTokenStore(var token: String? = null) : GatewayTokenStore {
         var clearCount: Int = 0
         override suspend fun getToken(): String? = token
