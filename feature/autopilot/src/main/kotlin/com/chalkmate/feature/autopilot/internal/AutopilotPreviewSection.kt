@@ -18,6 +18,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -55,7 +56,12 @@ internal fun PreviewSection(
             text = if (selectedCount == items.size) {
                 stringResource(R.string.autopilot_preview_section, items.size)
             } else {
-                stringResource(R.string.autopilot_preview_section_subset, selectedCount, items.size)
+                pluralStringResource(
+                    R.plurals.autopilot_preview_section_subset,
+                    selectedCount,
+                    selectedCount,
+                    items.size,
+                )
             },
             style = MaterialTheme.typography.titleSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -76,28 +82,37 @@ internal fun PreviewSection(
             )
         }
         if (showActions) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(ChalkmateDimensions.ListItemVerticalPadding),
-            ) {
-                OutlinedButton(
-                    onClick = onDiscardClick,
-                    modifier = Modifier
-                        .weight(1f)
-                        .sizeIn(minHeight = ChalkmateDimensions.TouchTargetMin),
-                ) {
-                    Text(text = stringResource(R.string.autopilot_action_discard))
-                }
-                Button(
-                    onClick = onAcceptAndApplyClick,
-                    enabled = canAccept,
-                    modifier = Modifier
-                        .weight(1f)
-                        .sizeIn(minHeight = ChalkmateDimensions.TouchTargetMin),
-                ) {
-                    Text(text = stringResource(R.string.autopilot_action_accept))
-                }
-            }
+            PreviewActionsRow(
+                canAccept = canAccept,
+                onDiscardClick = onDiscardClick,
+                onAcceptAndApplyClick = onAcceptAndApplyClick,
+            )
+        }
+    }
+}
+
+@Composable
+private fun PreviewActionsRow(canAccept: Boolean, onDiscardClick: () -> Unit, onAcceptAndApplyClick: () -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(ChalkmateDimensions.ListItemVerticalPadding),
+    ) {
+        OutlinedButton(
+            onClick = onDiscardClick,
+            modifier = Modifier
+                .weight(1f)
+                .sizeIn(minHeight = ChalkmateDimensions.TouchTargetMin),
+        ) {
+            Text(text = stringResource(R.string.autopilot_action_discard))
+        }
+        Button(
+            onClick = onAcceptAndApplyClick,
+            enabled = canAccept,
+            modifier = Modifier
+                .weight(1f)
+                .sizeIn(minHeight = ChalkmateDimensions.TouchTargetMin),
+        ) {
+            Text(text = stringResource(R.string.autopilot_action_accept))
         }
     }
 }

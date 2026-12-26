@@ -12,7 +12,10 @@
     <string name="autopilot_action_cancel">Cancel</string>
     <string name="autopilot_streaming_default">Drafting lesson plan…</string>
     <string name="autopilot_preview_section">Proposed changes (%1$d)</string>
-    <string name="autopilot_preview_section_subset">Proposed changes (%1$d of %2$d selected)</string>
+    <plurals name="autopilot_preview_section_subset">
+        <item quantity="one">Proposed changes (%1$d of %2$d selected)</item>
+        <item quantity="other">Proposed changes (%1$d of %2$d selected)</item>
+    </plurals>
     <string name="autopilot_group_current_page">Current page</string>
     <string name="autopilot_group_new_page">New page: %1$s</string>
     <string name="autopilot_group_other_page">Existing page (%1$s)</string>
