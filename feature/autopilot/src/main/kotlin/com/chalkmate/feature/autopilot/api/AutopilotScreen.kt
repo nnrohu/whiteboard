@@ -3,6 +3,7 @@ package com.chalkmate.feature.autopilot.api
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -29,6 +30,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -62,6 +64,7 @@ fun AutopilotRoute(
     onDraftApplied: () -> Unit,
     modifier: Modifier = Modifier,
     onOpenSettingsClick: () -> Unit = {},
+    onDraftAppliedPage: ((PageId?) -> Unit)? = null,
     viewModel: AutopilotViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -70,7 +73,11 @@ fun AutopilotRoute(
     }
     LaunchedEffect(uiState.phase) {
         if (uiState.phase == AutopilotPhase.APPLIED) {
-            onDraftApplied()
+            if (onDraftAppliedPage != null) {
+                onDraftAppliedPage(uiState.appliedFirstCreatedPageId)
+            } else {
+                onDraftApplied()
+            }
         }
     }
     AutopilotScreen(
@@ -83,13 +90,15 @@ fun AutopilotRoute(
         onToggleItem = viewModel::onToggleItem,
         onBackClick = onBackClick,
         onOpenSettingsClick = onOpenSettingsClick,
+        onStarterPromptSelected = viewModel::onStarterPromptSelected,
+        onRegenerateClick = viewModel::onRegenerate,
         modifier = modifier,
     )
 }
 
 /**
  * Stateless Autopilot review screen: prompt -> streaming status -> structured draft preview ->
- * explicit **Accept & apply** / **Discard** (ADR 0002, ADR 0003, ADR 0017).
+ * explicit **Accept & apply** / **Discard** / **Regenerate** (ADR 0002, ADR 0003, ADR 0017).
  */
 @Suppress("LongParameterList")
 @OptIn(ExperimentalMaterial3Api::class)
@@ -105,6 +114,8 @@ fun AutopilotScreen(
     modifier: Modifier = Modifier,
     onToggleItem: (String) -> Unit = {},
     onOpenSettingsClick: () -> Unit = {},
+    onStarterPromptSelected: (String) -> Unit = onPromptChanged,
+    onRegenerateClick: () -> Unit = onGenerateClick,
 ) {
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -129,6 +140,7 @@ fun AutopilotScreen(
             PromptSection(
                 uiState = uiState,
                 onPromptChanged = onPromptChanged,
+                onStarterPromptSelected = onStarterPromptSelected,
                 onGenerateClick = onGenerateClick,
                 onCancelClick = onCancelClick,
             )
@@ -136,7 +148,11 @@ fun AutopilotScreen(
                 StreamingStatusCard(uiState = uiState)
             }
             if (uiState.phase == AutopilotPhase.ERROR && !uiState.errorMessage.isNullOrBlank()) {
-                ErrorBanner(message = uiState.errorMessage)
+                ErrorBanner(
+                    message = uiState.errorMessage,
+                    canRetry = uiState.canGenerate,
+                    onRetryClick = onRegenerateClick,
+                )
             }
             if (uiState.previewItems.isNotEmpty()) {
                 PreviewSection(
@@ -145,8 +161,10 @@ fun AutopilotScreen(
                     summary = uiState.draft?.summary,
                     showActions = uiState.phase == AutopilotPhase.PREVIEW,
                     canAccept = uiState.canAccept,
+                    canRegenerate = uiState.canGenerate,
                     onToggleItem = onToggleItem,
                     onDiscardClick = onDiscardClick,
+                    onRegenerateClick = onRegenerateClick,
                     onAcceptAndApplyClick = onAcceptAndApplyClick,
                 )
             }
@@ -239,9 +257,11 @@ private fun UnconfiguredBanner(onOpenSettingsClick: () -> Unit) {
 private fun PromptSection(
     uiState: AutopilotUiState,
     onPromptChanged: (String) -> Unit,
+    onStarterPromptSelected: (String) -> Unit,
     onGenerateClick: () -> Unit,
     onCancelClick: () -> Unit,
 ) {
+    val isBusy = uiState.phase == AutopilotPhase.STREAMING || uiState.phase == AutopilotPhase.APPLYING
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(ChalkmateDimensions.ErrorCardSpacing),
@@ -265,7 +285,7 @@ private fun PromptSection(
                     value = uiState.prompt,
                     onValueChange = onPromptChanged,
                     modifier = Modifier.fillMaxWidth(),
-                    enabled = uiState.phase != AutopilotPhase.STREAMING && uiState.phase != AutopilotPhase.APPLYING,
+                    enabled = !isBusy,
                     minLines = 3,
                     maxLines = 6,
                     placeholder = { Text(text = stringResource(R.string.autopilot_prompt_placeholder)) },
@@ -279,6 +299,10 @@ private fun PromptSection(
                         )
                     },
                 )
+                StarterPromptChips(
+                    enabled = !isBusy,
+                    onStarterPromptSelected = onStarterPromptSelected,
+                )
                 Text(
                     text = stringResource(R.string.autopilot_privacy_note),
                     style = MaterialTheme.typography.bodySmall,
@@ -289,6 +313,40 @@ private fun PromptSection(
                     canGenerate = uiState.canGenerate,
                     onGenerateClick = onGenerateClick,
                     onCancelClick = onCancelClick,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun StarterPromptChips(enabled: Boolean, onStarterPromptSelected: (String) -> Unit) {
+    val conceptPrompt = stringResource(R.string.autopilot_starter_concept_prompt)
+    val mathPrompt = stringResource(R.string.autopilot_starter_math_prompt)
+    val quizPrompt = stringResource(R.string.autopilot_starter_quiz_prompt)
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(ChalkmateDimensions.BarItemSpacing),
+    ) {
+        Text(
+            text = stringResource(R.string.autopilot_starter_label),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(ChalkmateDimensions.BarItemSpacing),
+            verticalArrangement = Arrangement.spacedBy(ChalkmateDimensions.BarItemSpacing),
+        ) {
+            listOf(
+                R.string.autopilot_starter_concept_label to conceptPrompt,
+                R.string.autopilot_starter_quiz_label to quizPrompt,
+                R.string.autopilot_starter_math_label to mathPrompt,
+            ).forEach { (labelRes, promptText) ->
+                SuggestionChip(
+                    onClick = { onStarterPromptSelected(promptText) },
+                    enabled = enabled,
+                    label = { Text(text = stringResource(labelRes)) },
+                    modifier = Modifier.sizeIn(minHeight = ChalkmateDimensions.TouchTargetMin),
                 )
             }
         }
@@ -355,18 +413,40 @@ private fun StreamingStatusCard(uiState: AutopilotUiState) {
 }
 
 @Composable
-private fun ErrorBanner(message: String) {
+private fun ErrorBanner(message: String, canRetry: Boolean, onRetryClick: () -> Unit) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(ChalkmateDimensions.BarCornerRadius),
         color = MaterialTheme.colorScheme.errorContainer,
     ) {
-        Text(
-            text = message,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onErrorContainer,
+        Column(
             modifier = Modifier.padding(ChalkmateDimensions.ListItemHorizontalPadding),
-        )
+            verticalArrangement = Arrangement.spacedBy(ChalkmateDimensions.BarItemSpacing),
+        ) {
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onErrorContainer,
+            )
+            if (canRetry) {
+                OutlinedButton(
+                    onClick = onRetryClick,
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                    ),
+                    border = BorderStroke(
+                        width = ChalkmateDimensions.ToggleBorderStroke,
+                        color = MaterialTheme.colorScheme.error,
+                    ),
+                    modifier = Modifier.sizeIn(
+                        minWidth = ChalkmateDimensions.TouchTargetMin,
+                        minHeight = ChalkmateDimensions.TouchTargetMin,
+                    ),
+                ) {
+                    Text(text = stringResource(R.string.autopilot_action_retry))
+                }
+            }
+        }
     }
 }
 

@@ -228,17 +228,39 @@ internal fun ChalkmateNavHost(
                 },
                 onAllBoardsClick = navigateHome,
                 onOpenSettings = { backStack.add(ChalkmateRoute.Settings) },
-                onOpenPresent = { boardId, initialPageId ->
-                    backStack.add(ChalkmateRoute.Present(boardId, initialPageId))
-                },
-                onOpenShare = { boardId, initialPageId ->
-                    backStack.add(ChalkmateRoute.Share(boardId, initialPageId))
-                },
-                onOpenAutopilot = { boardId, pageId -> backStack.add(ChalkmateRoute.Autopilot(boardId, pageId)) },
+                onOpenPresent = { b, p -> backStack.add(ChalkmateRoute.Present(b, p)) },
+                onOpenShare = { b, p -> backStack.add(ChalkmateRoute.Share(b, p)) },
+                onOpenAutopilot = { b, p -> backStack.add(ChalkmateRoute.Autopilot(b, p)) },
                 onBack = navigateBack,
+                onAutopilotAppliedPage = { b, p ->
+                    handleAutopilotAppliedPage(startViewModel, backStack, b, p, navigateBack)
+                },
             )
         },
     )
+}
+
+private fun handleAutopilotAppliedPage(
+    startViewModel: AppStartViewModel,
+    backStack: NavBackStack<ChalkmateRoute>,
+    boardId: BoardId,
+    createdPageId: PageId?,
+    navigateBack: () -> Unit,
+) {
+    if (createdPageId == null) {
+        navigateBack()
+        return
+    }
+    startViewModel.openBoard(boardId, createdPageId) {
+        if (backStack.lastOrNull() is ChalkmateRoute.Autopilot) {
+            backStack.removeLastOrNull()
+        }
+        val previous = backStack.lastOrNull()
+        if (previous is ChalkmateRoute.Board && previous.boardId == boardId.value) {
+            backStack.removeLastOrNull()
+        }
+        backStack.add(ChalkmateRoute.Board(boardId.value, createdPageId.value))
+    }
 }
 
 @Composable
@@ -279,6 +301,7 @@ private fun resolveChalkmateNavEntry(
     onOpenShare: (String, String?) -> Unit,
     onOpenAutopilot: (String, String) -> Unit,
     onBack: () -> Unit,
+    onAutopilotAppliedPage: (BoardId, PageId?) -> Unit,
 ): NavEntry<ChalkmateRoute> = when (key) {
     is ChalkmateRoute.Home -> homeNavEntry(
         key = key,
@@ -321,6 +344,9 @@ private fun resolveChalkmateNavEntry(
             pageId = PageId(key.pageId),
             onBackClick = onBack,
             onDraftApplied = onBack,
+            onDraftAppliedPage = { createdPageId ->
+                onAutopilotAppliedPage(BoardId(key.boardId), createdPageId)
+            },
             onOpenSettingsClick = onOpenSettings,
         )
     }

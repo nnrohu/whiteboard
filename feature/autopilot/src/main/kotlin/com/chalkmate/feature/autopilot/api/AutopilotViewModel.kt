@@ -7,11 +7,13 @@ import com.chalkmate.core.domain.api.AiDraft
 import com.chalkmate.core.domain.api.AiErrorKind
 import com.chalkmate.core.domain.api.AiStreamEvent
 import com.chalkmate.core.domain.api.AiToolCall
+import com.chalkmate.core.domain.api.BoardReader
 import com.chalkmate.core.domain.api.DispatcherProvider
 import com.chalkmate.core.domain.api.GatewayEndpointRepository
 import com.chalkmate.core.domain.api.GenerateLessonPlanUseCase
 import com.chalkmate.core.domain.api.MAX_AI_PROMPT_LENGTH
 import com.chalkmate.core.model.BoardId
+import com.chalkmate.core.model.CanvasOp
 import com.chalkmate.core.model.PageId
 import com.chalkmate.core.model.RunId
 import com.chalkmate.feature.autopilot.internal.AutopilotViewModelDependencies
@@ -36,6 +38,7 @@ class AutopilotViewModel internal constructor(
     private val acceptAiDraft: AcceptAiDraftUseCase,
     private val dispatchers: DispatcherProvider,
     private val gatewayEndpointRepository: GatewayEndpointRepository? = null,
+    private val boardReader: BoardReader? = null,
 ) : ViewModel() {
     @Inject
     internal constructor(dependencies: AutopilotViewModelDependencies) : this(
@@ -43,6 +46,7 @@ class AutopilotViewModel internal constructor(
         acceptAiDraft = dependencies.acceptAiDraft,
         dispatchers = dependencies.dispatchers,
         gatewayEndpointRepository = dependencies.gatewayEndpointRepository,
+        boardReader = dependencies.boardReader,
     )
 
     private val _uiState = MutableStateFlow(AutopilotUiState(isConfigured = generateLessonPlan.isConfigured()))
@@ -62,11 +66,27 @@ class AutopilotViewModel internal constructor(
     private var boardId: BoardId? = null
     private var activePageId: PageId? = null
     private var streamJob: Job? = null
+    private var pageLabelsById: Map<PageId, String> = emptyMap()
 
     fun bindBoard(boardId: BoardId, activePageId: PageId) {
         this.boardId = boardId
         this.activePageId = activePageId
+        val reader = boardReader ?: return
+        viewModelScope.launch {
+            val labels = withContext(dispatchers.io) {
+                reader.getBoard(boardId)?.pages?.mapIndexed { index, page ->
+                    page.id to formatExistingPageLabel(index, page.title)
+                }?.toMap().orEmpty()
+            }
+            pageLabelsById = labels
+        }
     }
+
+    /** Pre-fills [prompt] from a starter chip without auto-sending to the gateway. */
+    fun onStarterPromptSelected(prompt: String) = onPromptChanged(prompt)
+
+    /** Re-runs generation with the current prompt from preview or error state. */
+    fun onRegenerate() = onGenerate()
 
     fun onPromptChanged(next: String) {
         val bounded = next.take(MAX_AI_PROMPT_LENGTH)
@@ -96,6 +116,7 @@ class AutopilotViewModel internal constructor(
                     draft = null,
                     previewItems = emptyList(),
                     selectedToolCallIds = emptySet(),
+                    appliedFirstCreatedPageId = null,
                 )
             }
             streamJob = viewModelScope.launch {
@@ -114,6 +135,7 @@ class AutopilotViewModel internal constructor(
                 draft = null,
                 previewItems = emptyList(),
                 selectedToolCallIds = emptySet(),
+                appliedFirstCreatedPageId = null,
             )
         }
     }
@@ -130,6 +152,7 @@ class AutopilotViewModel internal constructor(
                 draft = null,
                 previewItems = emptyList(),
                 selectedToolCallIds = emptySet(),
+                appliedFirstCreatedPageId = null,
             )
         }
     }
@@ -166,11 +189,14 @@ class AutopilotViewModel internal constructor(
         _uiState.update { it.copy(phase = AutopilotPhase.APPLYING, errorKind = null, errorMessage = null) }
         viewModelScope.launch {
             try {
-                withContext(dispatchers.io) { acceptAiDraft(draft, selectedToolCallIds = selectedIds) }
+                val ops = withContext(dispatchers.io) { acceptAiDraft(draft, selectedToolCallIds = selectedIds) }
+                val firstCreatedPageId = ops.firstOrNull { it is CanvasOp.CreatePage }
+                    ?.let { (it as CanvasOp.CreatePage).pageId }
                 _uiState.update {
                     it.copy(
                         phase = AutopilotPhase.APPLIED,
                         statusMessage = null,
+                        appliedFirstCreatedPageId = firstCreatedPageId,
                     )
                 }
             } catch (exc: CancellationException) {
@@ -208,7 +234,7 @@ class AutopilotViewModel internal constructor(
                     toolCalls.add(event.call)
                     _uiState.update { state ->
                         state.copy(
-                            previewItems = buildDraftItems(toolCalls, targetPageId),
+                            previewItems = buildDraftItems(toolCalls, targetPageId, pageLabelsById),
                             selectedToolCallIds = state.selectedToolCallIds + event.call.toolCallId,
                         )
                     }
@@ -224,7 +250,7 @@ class AutopilotViewModel internal constructor(
                         summary = event.summary,
                     )
                     _uiState.update { state ->
-                        val items = buildDraftItems(toolCalls, targetPageId)
+                        val items = buildDraftItems(toolCalls, targetPageId, pageLabelsById)
                         state.copy(
                             phase = AutopilotPhase.PREVIEW,
                             statusMessage = event.summary,

@@ -6,6 +6,13 @@
     <string name="autopilot_action_open_settings">Open Settings</string>
     <string name="autopilot_prompt_section">Describe the lesson to draft</string>
     <string name="autopilot_prompt_placeholder">e.g. Explain linear equations with a worked example</string>
+    <string name="autopilot_starter_label">Quick starters</string>
+    <string name="autopilot_starter_concept_label">Concept explainer</string>
+    <string name="autopilot_starter_concept_prompt">Explain photosynthesis in clear steps with a simple diagram</string>
+    <string name="autopilot_starter_math_label">Math example</string>
+    <string name="autopilot_starter_math_prompt">Solve 2x + 5 = 17 step by step on a new page</string>
+    <string name="autopilot_starter_quiz_label">Exit quiz</string>
+    <string name="autopilot_starter_quiz_prompt">Create a 3-question exit quiz on today\'s lesson on a new page</string>
     <string name="autopilot_prompt_counter">%1$d / %2$d</string>
     <string name="autopilot_privacy_note">Only text summaries and page structure are sent. Photos and raw image bytes never leave your device. Nothing changes on the board until you tap Accept &amp; apply.</string>
     <string name="autopilot_action_generate">Draft lesson</string>
@@ -18,10 +25,12 @@
     </plurals>
     <string name="autopilot_group_current_page">Current page</string>
     <string name="autopilot_group_new_page">New page: %1$s</string>
-    <string name="autopilot_group_other_page">Existing page (%1$s)</string>
+    <string name="autopilot_group_other_page">%1$s</string>
     <string name="autopilot_item_requires_new_page">Requires its new page to stay selected</string>
     <string name="autopilot_preview_note">Review every proposed change below before applying it to your board.</string>
     <string name="autopilot_action_discard">Discard</string>
+    <string name="autopilot_action_regenerate">Regenerate</string>
+    <string name="autopilot_action_retry">Retry</string>
     <string name="autopilot_action_accept">Accept &amp; apply</string>
     <string name="autopilot_applying">Applying changes…</string>
     <string name="autopilot_applied">Changes applied to the board.</string>

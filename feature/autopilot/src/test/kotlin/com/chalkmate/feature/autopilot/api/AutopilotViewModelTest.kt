@@ -247,6 +247,80 @@ class AutopilotViewModelTest {
         assertTrue(vm.uiState.value.isConfigured)
     }
 
+    @Test
+    fun `resolves existing page labels starts prompt regenerates and returns created page`() = runTest(testDispatcher) {
+        val secondPageId = seedSecondTitledPage("Fractions")
+        val runId = RunId("run_s20a01")
+        aiProvider.setEvents(existingAndNewPageEvents(runId, secondPageId))
+        val vm = AutopilotViewModel(
+            generateLessonPlan = GenerateLessonPlanUseCase(boardRepo, aiProvider),
+            acceptAiDraft = AcceptAiDraftUseCase(boardRepo, boardRepo, ids, clock),
+            dispatchers = dispatchers,
+            boardReader = boardRepo,
+        )
+        vm.bindBoard(boardId, pageId)
+        advanceUntilIdle()
+
+        vm.onStarterPromptSelected("Solve 2x + 5 = 17 step by step")
+        advanceUntilIdle()
+        assertEquals("Solve 2x + 5 = 17 step by step", vm.uiState.value.prompt)
+        assertEquals(0, aiProvider.requests.size)
+
+        vm.onGenerate()
+        advanceUntilIdle()
+        assertEquals("Page 2: Fractions", vm.uiState.value.previewItems.first().pageLabel)
+
+        vm.onRegenerate()
+        advanceUntilIdle()
+        assertEquals(2, aiProvider.requests.size)
+
+        vm.onAcceptAndApply()
+        advanceUntilIdle()
+        val expectedCreatedId = boardRepo.getOps(boardId)
+            .filterIsInstance<CanvasOp.CreatePage>()
+            .first { it.author == Author.Ai(runId) }
+            .pageId
+        assertEquals(expectedCreatedId, vm.uiState.value.appliedFirstCreatedPageId)
+    }
+
+    private suspend fun seedSecondTitledPage(title: String): PageId {
+        seedBoard()
+        return ids.nextPageId().also { secondPageId ->
+            boardRepo.append(
+                CanvasOp.CreatePage(
+                    opId = ids.nextOpId(),
+                    boardId = boardId,
+                    pageId = secondPageId,
+                    author = Author.Teacher(teacherIds.getOrCreateTeacherId()),
+                    page = PageSpec(index = 1, background = PageBackground.RULED, title = title),
+                    createdAt = clock.now(),
+                ),
+            )
+        }
+    }
+
+    private fun existingAndNewPageEvents(runId: RunId, existingPageId: PageId): List<AiStreamEvent> = listOf(
+        AiStreamEvent.RunStarted(runId),
+        AiStreamEvent.ToolCall(
+            AiToolCall.AddText(
+                toolCallId = "tc_other1",
+                target = AiPageTarget.Existing(existingPageId),
+                bounds = Bounds(80.0, 80.0, 400.0, 80.0),
+                text = "Note on page 2",
+                style = TextStyle(TextFont.PRINT, ColorToken("ink.default"), 32.0),
+            ),
+        ),
+        AiStreamEvent.ToolCall(
+            AiToolCall.CreatePage(
+                toolCallId = "tc_newpage1",
+                background = PageBackground.GRID,
+                title = "Practice",
+                tempPageId = TempPageId("tmp_page2"),
+            ),
+        ),
+        AiStreamEvent.Completed(runId, "Draft ready"),
+    )
+
     private suspend fun seedBoard() {
         boardRepo.append(
             CanvasOp.CreatePage(

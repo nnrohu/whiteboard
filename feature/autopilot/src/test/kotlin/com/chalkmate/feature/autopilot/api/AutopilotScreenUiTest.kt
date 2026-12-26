@@ -70,6 +70,12 @@ class AutopilotScreenUiTest {
         val accept = composeTestRule.onNodeWithText(res.getString(R.string.autopilot_action_accept))
         accept.performScrollTo().assertIsDisplayed()
         assertMinTouchTarget(accept)
+        val regenerate = composeTestRule.onNodeWithText(res.getString(R.string.autopilot_action_regenerate))
+        regenerate.performScrollTo().assertIsDisplayed()
+        assertMinTouchTarget(regenerate)
+        val mathChip = composeTestRule.onNodeWithText(res.getString(R.string.autopilot_starter_math_label))
+        mathChip.performScrollTo().assertIsDisplayed()
+        assertMinTouchTarget(mathChip)
 
         listOf(false, true).forEach { dark ->
             darkTheme = dark
