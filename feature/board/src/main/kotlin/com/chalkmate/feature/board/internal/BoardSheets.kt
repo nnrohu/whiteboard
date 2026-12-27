@@ -265,6 +265,7 @@ private fun PageJumpSheetContent(
 ) {
     val currentPageNumber = (pages.indexOfFirst { it.id == currentPageId } + 1).coerceAtLeast(1)
     var searchQuery by remember { mutableStateOf("") }
+    var isSearchExpanded by remember { mutableStateOf(false) }
     val filteredPages = remember(pages, searchQuery) { filterPagesForQuery(pages, searchQuery) }
     val isFiltering = searchQuery.isNotBlank()
     Column(modifier = modifier.fillMaxWidth()) {
@@ -280,8 +281,13 @@ private fun PageJumpSheetContent(
         if (pages.size >= 2) {
             PageSearchField(
                 query = searchQuery,
+                expanded = isSearchExpanded,
+                onExpand = { isSearchExpanded = true },
                 onQueryChange = { searchQuery = it },
-                onClear = { searchQuery = "" },
+                onClear = {
+                    searchQuery = ""
+                    isSearchExpanded = false
+                },
             )
         }
         if (filteredPages.isEmpty()) {
