@@ -107,6 +107,9 @@ class OfflineV13MathSolverAndToolsE2eTest {
         clickTextWhenSettled(ACTION_SAVE)
         assertNotNull("Expected '$PAGE_TWO_ROW'", waitText(PAGE_TWO_ROW))
 
+        val searchTrigger = waitText(SEARCH_PAGES_LABEL)
+        assertNotNull("Expected Pages quick-search trigger", searchTrigger)
+        searchTrigger!!.click()
         val searchField = findEditText()
         assertNotNull("Expected Pages quick-search field", searchField)
         searchField!!.text = SEARCH_MATCH_QUERY
@@ -290,6 +293,7 @@ class OfflineV13MathSolverAndToolsE2eTest {
         const val ACTION_SAVE = "Save"
         const val PAGE_ONE_ROW = "Page 1"
         const val PAGE_TWO_ROW = "Page 2: Fractions"
+        const val SEARCH_PAGES_LABEL = "Search pages"
         const val SEARCH_MATCH_QUERY = "Frac"
         const val SEARCH_MISS_QUERY = "no_such_topic"
         const val SEARCH_EMPTY_TEXT = "No pages match \"no_such_topic\""

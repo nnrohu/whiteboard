@@ -94,6 +94,7 @@ class BoardPageSearchTest {
         }
         val res = composeTestRule.activity.resources
         composeTestRule.onNodeWithText("Page 1 of 2").performClick()
+        composeTestRule.onNodeWithText(res.getString(R.string.board_page_search_label)).performClick()
         composeTestRule.onNodeWithText(res.getString(R.string.board_page_search_label)).performTextInput("Quadratic")
         composeTestRule.onNodeWithText("Page 2: Quadratic Practice").assertIsDisplayed()
         composeTestRule.onNodeWithContentDescription(res.getString(R.string.board_page_search_clear)).performClick()
