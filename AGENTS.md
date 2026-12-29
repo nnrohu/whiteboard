@@ -19,7 +19,7 @@ Every agent and human contributor follows this file. If it is wrong or out of da
 - Android procedures (AGP upgrade, migrations): load the matching (up-to-date) Android skill, then confirm against the docs.
 - Third-party libraries: use web search or the browser to open the library's OFFICIAL docs site or GitHub repo (README, CHANGELOG, releases, migration guide) for the version in gradle/libs.versions.toml.
 - Don't use MCP servers for documentation. Blogs, mirrors and Q&A sites are hints only, never the source.
-- List the pages you used under "References" in the PR.
+- List the public official HTTPS doc pages you used under "References" in the PR (never private `kb://` URIs). Internal ADRs/specs may be listed alongside them.
 - Same error twice: stop, re-read the official docs and changelog for that version. Third time: check the issue tracker. Still stuck: ask in the issue.
 - A tool you need is missing and can't be installed: say so in the PR. Don't guess.
 
@@ -73,16 +73,16 @@ Every agent and human contributor follows this file. If it is wrong or out of da
 - All checks (what CI runs): ./gradlew check
 
 ## Branches and commits
-- Branch: `<role>/<issue>-<short-name>`, e.g. `a5/42-autopilot-review`.
-- Commits and PR titles: Conventional Commits, e.g. `feat(board): lasso select`. Scope = module name.
+- Branch: `<role>/<issue>-<short-name>`, e.g. `a5/42-autopilot-review`. For maintainer sprint work tied to an approved plan without a GitHub issue, `<role>/s<sprint>-<task>-<short-name>` (e.g. `a5/s23-04-geometry-box-ui`) is acceptable.
+- Commits and PR titles: single-scope Conventional Commits, e.g. `feat(board): lasso select`. Scope = one primary module name (no comma-separated scopes or types like `feat(board,domain):` or `docs,test(e2e):`).
 - A breaking change to a contract in contracts/ bumps its major version and needs an ADR.
 
 ## Pull requests
-- Conventional Commit title, e.g. feat(board): lasso select.
-- Under ~400 changed lines, one concern.
-- Fill every PR template section: "Architecture impact", "References", "Skills updated" (if any), "Dependency proposal" (if any) and "How I tested".
+- Single-scope Conventional Commit title, e.g. `feat(board): lasso select`.
+- Under ~400 changed non-generated lines, one concern. (`PR Hygiene` warns above 400 lines; split cross-layer work when practical.)
+- Keep every PR template heading intact: "What changed" (link `Closes #<issue>` or `Sprint task: S<n>-<id>`), "Architecture impact", "References" (public official URLs + internal ADRs/specs), "Skills updated" (`None (checked)` or list), "Dependency proposal" (if any), "How I tested", "Screenshots" (if UI changed), and "Checklist". Write `None` rather than deleting sections.
 - Never commit secrets, API keys or real student data.
-- Never review your own PR. A0 reviews architecture, A7 tests, A9 anything touching auth, data, AI prompts or permissions.
+- Never review your own PR. A0 reviews architecture, A7 tests, A9 anything touching auth, data, AI prompts or permissions. Once multiple contributors join, enable required approvals and code-owner reviews on `main` branch protection.
 
 ## When unsure
 Stop and write your question in the issue. A wrong guess costs more than a question.

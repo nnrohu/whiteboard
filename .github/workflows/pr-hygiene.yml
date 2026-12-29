@@ -1,0 +1,124 @@
+# Automated PR hygiene checks enforcing AGENTS.md / CONTRIBUTING.md conventions for all contributors.
+# Skips automated dependency-update bots (Renovate / Dependabot).
+name: PR Hygiene
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened, ready_for_review]
+
+concurrency:
+  group: pr-hygiene-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  hygiene:
+    name: PR Hygiene
+    runs-on: ubuntu-latest
+    if: github.actor != 'renovate[bot]' && github.actor != 'dependabot[bot]'
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+
+      - name: Validate PR title, template sections, references, and diff size
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: |
+          python3 - <<'PY'
+          import os, re, subprocess, sys
+
+          title = os.environ.get("PR_TITLE", "").strip()
+          body = os.environ.get("PR_BODY", "") or ""
+
+          errors: list[str] = []
+          warnings: list[str] = []
+
+          cc_re = re.compile(
+              r"^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(\([a-z0-9-]+\))?!?: .+"
+          )
+          if not cc_re.match(title):
+              errors.append(
+                  f"PR title '{title}' must match single-scope Conventional Commits "
+                  "(e.g. 'feat(board): lasso select'; no comma-separated scopes or types)."
+              )
+
+          required_headings = [
+              "## What changed",
+              "## Architecture impact",
+              "## References",
+              "## Skills updated",
+              "## Dependency proposal",
+              "## How I tested",
+              "## Checklist",
+          ]
+          missing = [h for h in required_headings if re.search(rf"^{re.escape(h)}\b", body, re.M | re.I) is None]
+          if missing:
+              errors.append(f"Missing required PR template heading(s): {', '.join(missing)}.")
+
+          ref_match = re.search(r"^##\s*References\b(.*?)(?=^##\s|\Z)", body, re.S | re.M | re.I)
+          if ref_match:
+              ref_text = ref_match.group(1)
+              if "kb://" in ref_text:
+                  errors.append("References must use public HTTPS official doc URLs, not private 'kb://' URIs.")
+              if "https://" not in ref_text and "http://" not in ref_text:
+                  warnings.append(
+                      "References has no public official documentation URL (expected when APIs/libraries changed)."
+                  )
+
+          what_match = re.search(r"^##\s*What changed\b(.*?)(?=^##\s|\Z)", body, re.S | re.M | re.I)
+          if what_match:
+              what_text = what_match.group(1)
+              has_link = bool(re.search(r"(Closes|Fixes|Resolves)\s+#\d+|Sprint task:\s*S\d+-[A-Za-z0-9-]+", what_text, re.I))
+              if not has_link:
+                  warnings.append("Link a GitHub issue ('Closes #123') or sprint task ('Sprint task: S24-01') in 'What changed'.")
+
+          # On pull_request checkout with fetch-depth: 2, HEAD is the synthetic merge commit and
+          # HEAD^1 is the base branch tip (matching .github/workflows/ci.yml).
+          if subprocess.call(["git", "rev-parse", "--verify", "HEAD^1"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) == 0:
+              numstat = subprocess.check_output(
+                  ["git", "diff", "--numstat", "HEAD^1", "HEAD"],
+                  text=True,
+                  stderr=subprocess.DEVNULL,
+              )
+              excluded_suffixes = (".png", ".webp", ".lock", "-prof.txt")
+              code_lines = 0
+              for line in numstat.splitlines():
+                  parts = line.split("\t")
+                  if len(parts) != 3:
+                      continue
+                  added, deleted, path = parts
+                  if added == "-" or deleted == "-":
+                      continue
+                  if path.startswith("docs/") or path.endswith(excluded_suffixes):
+                      continue
+                  code_lines += int(added) + int(deleted)
+              if code_lines > 400:
+                  warnings.append(
+                      f"Non-generated diff is {code_lines} lines (> 400 guideline). Consider splitting PRs."
+                  )
+
+          summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
+          if summary_path:
+              with open(summary_path, "a", encoding="utf-8") as fh:
+                  fh.write("### PR Hygiene Summary\n\n")
+                  if not errors and not warnings:
+                      fh.write("All PR hygiene checks passed.\n")
+                  for err in errors:
+                      fh.write(f"- Error: {err}\n")
+                  for warn in warnings:
+                      fh.write(f"- Warning: {warn}\n")
+
+          for warn in warnings:
+              print(f"::warning::{warn}")
+          for err in errors:
+              print(f"::error::{err}")
+
+          if errors:
+              sys.exit(1)
+          PY

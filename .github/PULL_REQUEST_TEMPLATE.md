@@ -1,21 +1,21 @@
 <!--
-Title: Conventional Commit, e.g. feat(board): lasso select
-Keep it under ~400 changed lines and one concern. Never commit secrets, API keys or real student data.
-Write "None" in a section rather than deleting it.
+Title: single-scope Conventional Commit, e.g. feat(board): lasso select (no comma-separated scopes)
+Keep it under ~400 changed non-generated lines and one concern. Never commit secrets, API keys or real student data.
+Write "None" in a section rather than deleting headings (PR Hygiene checks them).
 -->
 
 ## What changed
-Closes #
+Closes # <!-- or "Sprint task: S<n>-<id>" for maintainer sprint PRs -->
 
 ## Architecture impact
 <!-- Modules touched, new dependencies between modules, contract changes (with ADR link), new public API. -->
 
 ## References
-<!-- Official doc pages, changelogs and release notes you used (docs first, never from memory). -->
+<!-- Public official HTTPS doc pages, changelogs and release notes you used (never private kb:// URIs). Internal ADRs/specs may also be listed. -->
 -
 
 ## Skills updated
-<!-- Skills you updated to a newer version during this task, or "None". -->
+<!-- Skills you updated to a newer version during this task, or "None (checked)". -->
 
 ## Dependency proposal
 <!-- Only for a new library. Otherwise "None". -->
