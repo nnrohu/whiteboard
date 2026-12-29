@@ -23,6 +23,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -135,6 +139,7 @@ internal fun ShapesPickerMenu(
     onOpenGeometryBox: () -> Unit = {},
 ) {
     val minWidth = dimensionResource(R.dimen.board_shape_menu_min_width)
+    var showDiagramsDialog by remember { mutableStateOf(false) }
     DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
         Column(modifier = Modifier.widthIn(min = minWidth)) {
             Column(modifier = Modifier.selectableGroup()) {
@@ -157,6 +162,10 @@ internal fun ShapesPickerMenu(
                     onInsertDiagram(kind)
                     onDismiss()
                 },
+                onOpenAllDiagrams = {
+                    showDiagramsDialog = true
+                    onDismiss()
+                },
             )
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             GeometryBoxMenuRow(
@@ -166,6 +175,12 @@ internal fun ShapesPickerMenu(
                 },
             )
         }
+    }
+    if (showDiagramsDialog) {
+        ClassroomDiagramsDialog(
+            onInsertDiagram = onInsertDiagram,
+            onDismiss = { showDiagramsDialog = false },
+        )
     }
 }
 
@@ -193,7 +208,7 @@ private fun GeometryBoxMenuRow(onClick: () -> Unit) {
 }
 
 @Composable
-private fun DiagramPresetRows(onInsertDiagram: (ClassroomDiagramKind) -> Unit) {
+private fun DiagramPresetRows(onInsertDiagram: (ClassroomDiagramKind) -> Unit, onOpenAllDiagrams: () -> Unit) {
     Text(
         text = stringResource(R.string.board_diagrams_label),
         style = MaterialTheme.typography.labelMedium,
@@ -227,6 +242,25 @@ private fun DiagramPresetRows(onInsertDiagram: (ClassroomDiagramKind) -> Unit) {
                 modifier = Modifier.weight(1f),
             )
         }
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .sizeIn(minHeight = ChalkmateDimensions.TouchTargetMin)
+            .selectable(selected = false, role = Role.Button, onClick = onOpenAllDiagrams)
+            .padding(
+                horizontal = ChalkmateDimensions.ListItemHorizontalPadding,
+                vertical = ChalkmateDimensions.ListItemVerticalPadding,
+            ),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(dimensionResource(R.dimen.board_page_list_item_spacing)),
+    ) {
+        Text(
+            text = stringResource(R.string.board_diagrams_more),
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.weight(1f),
+        )
     }
 }
 
