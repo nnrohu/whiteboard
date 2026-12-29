@@ -15,6 +15,7 @@ import com.chalkmate.core.domain.api.DuplicateElementsUseCase
 import com.chalkmate.core.domain.api.DuplicatePageUseCase
 import com.chalkmate.core.domain.api.ElementClipboard
 import com.chalkmate.core.domain.api.EraseStrokesUseCase
+import com.chalkmate.core.domain.api.FlipSelectionUseCase
 import com.chalkmate.core.domain.api.HandwritingModelManager
 import com.chalkmate.core.domain.api.IdGenerator
 import com.chalkmate.core.domain.api.ImportPdfPagesUseCase
@@ -109,6 +110,7 @@ internal class BoardViewModelDependencies(
     val snapSelectionToShape: SnapSelectionToShapeUseCase? = null,
     val recognizeStrokesToText: RecognizeStrokesToTextUseCase? = null,
     val rotateSelection: RotateSelectionUseCase? = null,
+    val flipSelection: FlipSelectionUseCase? = null,
     val pageThumbnailProvider: PageThumbnailProvider? = null,
     val mathSolver: MathSolver? = null,
     val insertSolvedSteps: InsertSolvedStepsUseCase? = null,
@@ -218,6 +220,7 @@ internal abstract class BoardHiltModule {
                 snapSelectionToShape = SnapSelectionToShapeUseCase(boardReader, opLogWriter, teacherIdProvider, ids),
                 recognizeStrokesToText = extras.recognizeStrokesToText,
                 rotateSelection = RotateSelectionUseCase(boardReader, opLogWriter, teacherIdProvider, ids),
+                flipSelection = FlipSelectionUseCase(boardReader, opLogWriter, teacherIdProvider, ids),
                 pageThumbnailProvider = optionalPageThumbnailProvider.orElse(null),
                 mathSolver = optionalMathSolver.orElse(null),
                 insertSolvedSteps = InsertSolvedStepsUseCase(boardReader, opLogWriter, teacherIdProvider, ids),

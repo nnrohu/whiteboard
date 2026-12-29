@@ -29,6 +29,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import com.chalkmate.core.designsystem.Arrange
 import com.chalkmate.core.designsystem.ChalkmateDimensions
 import com.chalkmate.core.designsystem.ChalkmateIcons
@@ -39,6 +41,8 @@ import com.chalkmate.feature.board.R
 
 private const val ARRANGE_DISABLED_ALPHA = 0.38f
 private const val ARRANGE_ROTATE_90_BADGE = "90°"
+private const val ARRANGE_FLIP_H_BADGE = "↔"
+private const val ARRANGE_FLIP_V_BADGE = "↕"
 
 @Suppress("LongParameterList")
 @Composable
@@ -54,10 +58,15 @@ internal fun LassoArrangeMenuButton(
     onRotateRight: () -> Unit,
     onRotate90: () -> Unit,
     onResetRotation: () -> Unit,
+    showFlip: Boolean = false,
+    canFlip: Boolean = false,
+    onFlipHorizontal: () -> Unit = {},
+    onFlipVertical: () -> Unit = {},
 ) {
     var expanded by remember { mutableStateOf(false) }
-    LaunchedEffect(enabled, showZOrder, showRotate) {
-        if (!enabled || (!showZOrder && !showRotate)) expanded = false
+    LaunchedEffect(enabled, showZOrder, showRotate, showFlip) {
+        val hasItems = showZOrder || showRotate || showFlip
+        if (!enabled || !hasItems) expanded = false
     }
     Box(contentAlignment = Alignment.Center) {
         IconButton(
@@ -86,6 +95,10 @@ internal fun LassoArrangeMenuButton(
             onRotateRight = onRotateRight,
             onRotate90 = onRotate90,
             onResetRotation = onResetRotation,
+            showFlip = showFlip,
+            canFlip = canFlip,
+            onFlipHorizontal = onFlipHorizontal,
+            onFlipVertical = onFlipVertical,
             onDismiss = { expanded = false },
         )
     }
@@ -104,6 +117,10 @@ private fun ArrangeActionsDropdownMenu(
     onRotateRight: () -> Unit,
     onRotate90: () -> Unit,
     onResetRotation: () -> Unit,
+    showFlip: Boolean,
+    canFlip: Boolean,
+    onFlipHorizontal: () -> Unit,
+    onFlipVertical: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val minWidth = dimensionResource(R.dimen.board_arrange_menu_min_width)
@@ -132,8 +149,54 @@ private fun ArrangeActionsDropdownMenu(
                     onDismiss = onDismiss,
                 )
             }
+            if (showFlip && (showZOrder || showRotate)) {
+                HorizontalDivider(
+                    thickness = dimensionResource(R.dimen.board_bar_divider_thickness),
+                    color = MaterialTheme.colorScheme.outlineVariant,
+                )
+            }
+            if (showFlip) {
+                ArrangeFlipMenuRows(
+                    canFlip = canFlip,
+                    onFlipHorizontal = onFlipHorizontal,
+                    onFlipVertical = onFlipVertical,
+                    onDismiss = onDismiss,
+                )
+            }
         }
     }
+}
+
+@Composable
+private fun ArrangeFlipMenuRows(
+    canFlip: Boolean,
+    onFlipHorizontal: () -> Unit,
+    onFlipVertical: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val disabledReason = if (!canFlip) stringResource(R.string.board_lasso_flip_disabled_reason) else null
+    ArrangeBadgeMenuRow(
+        badge = ARRANGE_FLIP_H_BADGE,
+        label = stringResource(R.string.board_lasso_flip_horizontal),
+        enabled = canFlip,
+        disabledReason = disabledReason,
+        badgeStyle = MaterialTheme.typography.titleMedium,
+        onClick = {
+            onDismiss()
+            onFlipHorizontal()
+        },
+    )
+    ArrangeBadgeMenuRow(
+        badge = ARRANGE_FLIP_V_BADGE,
+        label = stringResource(R.string.board_lasso_flip_vertical),
+        enabled = canFlip,
+        disabledReason = disabledReason,
+        badgeStyle = MaterialTheme.typography.titleMedium,
+        onClick = {
+            onDismiss()
+            onFlipVertical()
+        },
+    )
 }
 
 @Composable
@@ -226,16 +289,23 @@ private fun ArrangeMenuRow(icon: ImageVector, label: String, enabled: Boolean, o
 }
 
 @Composable
-private fun ArrangeBadgeMenuRow(badge: String, label: String, enabled: Boolean, onClick: () -> Unit) {
+private fun ArrangeBadgeMenuRow(
+    badge: String,
+    label: String,
+    enabled: Boolean,
+    disabledReason: String? = null,
+    badgeStyle: androidx.compose.ui.text.TextStyle = MaterialTheme.typography.labelSmall,
+    onClick: () -> Unit,
+) {
     val contentColor = arrangeContentColor(enabled)
-    ArrangeRowShell(enabled = enabled, onClick = onClick) {
+    ArrangeRowShell(enabled = enabled, disabledReason = disabledReason, onClick = onClick) {
         Box(
             modifier = Modifier.size(ChalkmateDimensions.IconSize),
             contentAlignment = Alignment.Center,
         ) {
             Text(
                 text = badge,
-                style = MaterialTheme.typography.labelSmall,
+                style = badgeStyle,
                 color = contentColor,
                 maxLines = 1,
             )
@@ -252,6 +322,7 @@ private fun ArrangeBadgeMenuRow(badge: String, label: String, enabled: Boolean, 
 @Composable
 private fun ArrangeRowShell(
     enabled: Boolean,
+    disabledReason: String? = null,
     onClick: () -> Unit,
     content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit,
 ) {
@@ -260,6 +331,7 @@ private fun ArrangeRowShell(
             .fillMaxWidth()
             .sizeIn(minHeight = ChalkmateDimensions.TouchTargetMin)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .semantics { if (!enabled && disabledReason != null) stateDescription = disabledReason }
             .padding(
                 horizontal = ChalkmateDimensions.ListItemHorizontalPadding,
                 vertical = ChalkmateDimensions.ListItemVerticalPadding,

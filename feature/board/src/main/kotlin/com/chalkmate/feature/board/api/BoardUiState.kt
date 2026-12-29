@@ -7,6 +7,7 @@ import com.chalkmate.core.domain.api.GeometryToolKind
 import com.chalkmate.core.domain.api.GeometryToolboxState
 import com.chalkmate.core.domain.api.HandwritingLanguage
 import com.chalkmate.core.domain.api.SessionSettings
+import com.chalkmate.core.domain.api.canFlipSelection
 import com.chalkmate.core.model.BoardId
 import com.chalkmate.core.model.Bounds
 import com.chalkmate.core.model.ColorToken
@@ -222,6 +223,15 @@ data class BoardUiState(
     /** Whether the single selected element currently has a non-zero rotation that can be reset (`RT1`). */
     val canResetSelectedElementRotation: Boolean
         get() = canRotateSelectedElement && !ElementRotation.isZero(singleSelectedElementRotation)
+
+    /** Whether the current lasso selection supports horizontal or vertical flipping (`S24-07`). */
+    val canFlipSelectedElements: Boolean
+        get() {
+            val writable = isReady && !isWritingGroup && !isCorrupt
+            if (!writable || selectedElementIds.isEmpty()) return false
+            val byId = currentPage?.elements?.associateBy { it.id } ?: return false
+            return canFlipSelection(selectedElementIds.mapNotNull { byId[it] })
+        }
 
     /** Selected IDs when at least one element is selected and all of them are [Element.Stroke] (`HR2`). */
     val selectedPureStrokeIds: List<ElementId>
