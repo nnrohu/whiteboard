@@ -259,13 +259,11 @@
     <string name="board_formulas_empty">No formulas match your search.</string>
 
     <string name="board_graph_title">Graph plotter</string>
-    <string name="board_graph_open">Graph plotter</string>
     <string name="board_graph_preview_description">Live graph preview</string>
     <string name="board_graph_series_label">%1$s(x)</string>
     <string name="board_graph_add_series">+ Add curve</string>
     <string name="board_graph_remove_series">Remove %1$s</string>
     <string name="board_graph_expression_label">Expression for %1$s(x)</string>
-    <string name="board_graph_presets_label">Presets</string>
     <string name="board_graph_domain_5">[-5, 5]</string>
     <string name="board_graph_domain_10">[-10, 10]</string>
     <string name="board_graph_domain_2pi">[-2π, 2π]</string>
