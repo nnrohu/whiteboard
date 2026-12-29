@@ -7,6 +7,7 @@ import com.chalkmate.core.domain.api.GeometryToolKind
 import com.chalkmate.core.domain.api.GeometryToolboxState
 import com.chalkmate.core.domain.api.HandwritingLanguage
 import com.chalkmate.core.domain.api.SessionSettings
+import com.chalkmate.core.domain.api.SetSquarePreset
 import com.chalkmate.core.model.BoardId
 import com.chalkmate.core.model.Bounds
 import com.chalkmate.core.model.ColorToken
@@ -28,6 +29,7 @@ data class BoardGeometryActions(
     val onStateChange: (GeometryToolboxState) -> Unit = {},
     val onToggleSnap: () -> Unit = {},
     val onSetCompassSweep: (Double) -> Unit = {},
+    val onSetSquarePreset: (SetSquarePreset) -> Unit = {},
     val onCommit: () -> Unit = {},
     val onClose: () -> Unit = {},
 )

@@ -10,6 +10,7 @@ import com.chalkmate.core.domain.api.GeometryToolKind
 import com.chalkmate.core.domain.api.ObserveBoardHistoryUseCase
 import com.chalkmate.core.domain.api.OpenOrCreateBoardUseCase
 import com.chalkmate.core.domain.api.RedoUseCase
+import com.chalkmate.core.domain.api.SetSquarePreset
 import com.chalkmate.core.domain.api.UndoUseCase
 import com.chalkmate.core.model.Element
 import com.chalkmate.core.model.ShapeKind
@@ -123,6 +124,27 @@ class BoardViewModelGeometryTest {
 
         vm.onCloseGeometryToolbox()
         assertNull(vm.uiState.value.geometryToolbox.activeTool)
+    }
+
+    @Test
+    fun `commits set square preset switch and triangle stamp with single step undo`() = runTest(testDispatcher) {
+        val vm = createViewModel()
+        advanceUntilIdle()
+
+        vm.onOpenGeometryBox()
+        vm.onSelectGeometryTool(GeometryToolKind.SET_SQUARE)
+        assertEquals(SetSquarePreset.SQUARE_45, vm.uiState.value.geometryToolbox.setSquare.preset)
+
+        vm.onSetSquarePreset(SetSquarePreset.SQUARE_30_60)
+        assertEquals(SetSquarePreset.SQUARE_30_60, vm.uiState.value.geometryToolbox.setSquare.preset)
+
+        vm.onCommitGeometry()
+        advanceUntilIdle()
+        assertEquals(6, vm.uiState.value.itemCount)
+
+        vm.onUndo()
+        advanceUntilIdle()
+        assertEquals(0, vm.uiState.value.itemCount)
     }
 
     @Test

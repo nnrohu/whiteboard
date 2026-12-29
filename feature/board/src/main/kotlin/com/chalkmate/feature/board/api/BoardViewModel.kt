@@ -47,6 +47,7 @@ import com.chalkmate.core.domain.api.SessionSettings
 import com.chalkmate.core.domain.api.SessionSettingsRepository
 import com.chalkmate.core.domain.api.SetPageBackgroundUseCase
 import com.chalkmate.core.domain.api.SetPageTitleUseCase
+import com.chalkmate.core.domain.api.SetSquarePreset
 import com.chalkmate.core.domain.api.SnapSelectionToShapeUseCase
 import com.chalkmate.core.domain.api.UndoUseCase
 import com.chalkmate.core.domain.api.UpdateEquationUseCase
@@ -496,6 +497,12 @@ class BoardViewModel(
     /** Sets the quick Compass sweep preset (`90°`, `180°`, or `360°`) (`S23-04`). */
     fun onSetCompassSweep(sweepDegrees: Double) {
         geometry.setCompassSweep(sweepDegrees)
+        publishUiState(historySnapshots.value)
+    }
+
+    /** Switches the Set Square preset between `45°–45°–90°` and `30°–60°–90°` (`S24-06`). */
+    fun onSetSquarePreset(preset: SetSquarePreset) {
+        geometry.setPreset(preset)
         publishUiState(historySnapshots.value)
     }
 

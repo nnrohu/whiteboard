@@ -15,6 +15,7 @@ enum class GeometryToolKind {
     PROTRACTOR,
     PERIGON,
     COMPASS,
+    SET_SQUARE,
 }
 
 /** Page-space state for the interactive Ruler straightedge (`1600×900` coordinates). */

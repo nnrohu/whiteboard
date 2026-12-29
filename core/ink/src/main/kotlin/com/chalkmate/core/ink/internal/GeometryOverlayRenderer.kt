@@ -67,6 +67,7 @@ internal fun DrawScope.drawGeometryToolOverlay(
                 GeometryOverlayTool.RULER -> drawRuler(canvas, state, style)
                 GeometryOverlayTool.PROTRACTOR, GeometryOverlayTool.PERIGON -> drawAngleTool(canvas, state, style)
                 GeometryOverlayTool.COMPASS -> drawCompass(canvas, state, style)
+                GeometryOverlayTool.SET_SQUARE -> drawSetSquareOverlay(canvas, state, style)
             }
         } finally {
             canvas.restoreToCount(save)

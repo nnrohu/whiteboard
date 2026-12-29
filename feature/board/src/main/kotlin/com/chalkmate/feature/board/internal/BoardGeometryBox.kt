@@ -26,6 +26,7 @@ import com.chalkmate.core.domain.api.CommitGeometryUseCase
 import com.chalkmate.core.domain.api.GeometryToolKind
 import com.chalkmate.core.domain.api.GeometryToolboxMath
 import com.chalkmate.core.domain.api.GeometryToolboxState
+import com.chalkmate.core.domain.api.SetSquarePreset
 import com.chalkmate.core.model.BoardId
 import com.chalkmate.core.model.ColorToken
 import com.chalkmate.core.model.PageId
@@ -64,6 +65,10 @@ internal class BoardGeometryController {
         state = state.copy(compass = state.compass.copy(sweepAngleDegrees = sweepDegrees))
     }
 
+    fun setPreset(preset: SetSquarePreset) {
+        state = state.copy(setSquare = state.setSquare.copy(preset = preset))
+    }
+
     fun close() {
         state = state.copy(activeTool = null)
     }
@@ -86,6 +91,11 @@ internal class BoardGeometryController {
 
         GeometryToolKind.COMPASS -> {
             useCase.commitCompassArc(boardId, pageId, state.compass, color)
+            true
+        }
+
+        GeometryToolKind.SET_SQUARE -> {
+            useCase.commitSetSquareTriangle(boardId, pageId, state.setSquare, color)
             true
         }
 
@@ -122,6 +132,7 @@ internal fun GeometryBoxTray(
                 activeTool = activeTool,
                 snapEnabled = state.snapEnabled,
                 sweepDegrees = state.compass.sweepAngleDegrees,
+                setSquarePreset = state.setSquare.preset,
                 enabled = enabled,
                 actions = actions,
             )
@@ -142,6 +153,7 @@ private fun GeometryToolChipsRow(activeTool: GeometryToolKind, onSelectTool: (Ge
             GeometryToolKind.PROTRACTOR to R.string.board_geometry_protractor,
             GeometryToolKind.PERIGON to R.string.board_geometry_perigon,
             GeometryToolKind.COMPASS to R.string.board_geometry_compass,
+            GeometryToolKind.SET_SQUARE to R.string.board_geometry_set_square,
         ).forEach { (kind, labelRes) ->
             FilterChip(
                 selected = activeTool == kind,
@@ -158,6 +170,7 @@ private fun GeometryActionRow(
     activeTool: GeometryToolKind,
     snapEnabled: Boolean,
     sweepDegrees: Double,
+    setSquarePreset: SetSquarePreset,
     enabled: Boolean,
     actions: BoardGeometryActions,
 ) {
@@ -175,18 +188,10 @@ private fun GeometryActionRow(
             modifier = Modifier.sizeIn(minWidth = targetMin, minHeight = targetMin),
         )
         if (activeTool == GeometryToolKind.COMPASS) {
-            listOf(
-                QUARTER_SWEEP_DEGREES to R.string.board_geometry_sweep_90,
-                HALF_SWEEP_DEGREES to R.string.board_geometry_sweep_180,
-                FULL_SWEEP_DEGREES to R.string.board_geometry_sweep_360,
-            ).forEach { (deg, labelRes) ->
-                FilterChip(
-                    selected = kotlin.math.abs(sweepDegrees - deg) < 1.0,
-                    onClick = { actions.onSetCompassSweep(deg) },
-                    label = { Text(text = stringResource(labelRes)) },
-                    modifier = Modifier.sizeIn(minWidth = targetMin, minHeight = targetMin),
-                )
-            }
+            CompassSweepChips(sweepDegrees = sweepDegrees, onSetSweep = actions.onSetCompassSweep)
+        }
+        if (activeTool == GeometryToolKind.SET_SQUARE) {
+            SetSquarePresetChips(preset = setSquarePreset, onSetPreset = actions.onSetSquarePreset)
         }
         Button(
             onClick = actions.onCommit,
@@ -206,6 +211,39 @@ private fun GeometryActionRow(
     }
 }
 
+@Composable
+private fun CompassSweepChips(sweepDegrees: Double, onSetSweep: (Double) -> Unit) {
+    val targetMin = ChalkmateDimensions.TouchTargetMin
+    listOf(
+        QUARTER_SWEEP_DEGREES to R.string.board_geometry_sweep_90,
+        HALF_SWEEP_DEGREES to R.string.board_geometry_sweep_180,
+        FULL_SWEEP_DEGREES to R.string.board_geometry_sweep_360,
+    ).forEach { (deg, labelRes) ->
+        FilterChip(
+            selected = kotlin.math.abs(sweepDegrees - deg) < 1.0,
+            onClick = { onSetSweep(deg) },
+            label = { Text(text = stringResource(labelRes)) },
+            modifier = Modifier.sizeIn(minWidth = targetMin, minHeight = targetMin),
+        )
+    }
+}
+
+@Composable
+private fun SetSquarePresetChips(preset: SetSquarePreset, onSetPreset: (SetSquarePreset) -> Unit) {
+    val targetMin = ChalkmateDimensions.TouchTargetMin
+    listOf(
+        SetSquarePreset.SQUARE_45 to R.string.board_geometry_set_square_45,
+        SetSquarePreset.SQUARE_30_60 to R.string.board_geometry_set_square_30_60,
+    ).forEach { (item, labelRes) ->
+        FilterChip(
+            selected = preset == item,
+            onClick = { onSetPreset(item) },
+            label = { Text(text = stringResource(labelRes)) },
+            modifier = Modifier.sizeIn(minWidth = targetMin, minHeight = targetMin),
+        )
+    }
+}
+
 private fun commitLabelRes(tool: GeometryToolKind, sweepDegrees: Double): Int = when (tool) {
     GeometryToolKind.RULER -> R.string.board_geometry_action_draw_edge
 
@@ -216,6 +254,8 @@ private fun commitLabelRes(tool: GeometryToolKind, sweepDegrees: Double): Int = 
     } else {
         R.string.board_geometry_action_draw_arc
     }
+
+    GeometryToolKind.SET_SQUARE -> R.string.board_geometry_action_stamp_triangle
 }
 
 internal fun BoardViewModel.asGeometryActions(): BoardGeometryActions = BoardGeometryActions(
@@ -224,6 +264,7 @@ internal fun BoardViewModel.asGeometryActions(): BoardGeometryActions = BoardGeo
     onStateChange = ::onGeometryToolboxChange,
     onToggleSnap = ::onToggleGeometrySnap,
     onSetCompassSweep = ::onSetCompassSweep,
+    onSetSquarePreset = ::onSetSquarePreset,
     onCommit = ::onCommitGeometry,
     onClose = ::onCloseGeometryToolbox,
 )

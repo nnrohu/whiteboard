@@ -17,6 +17,8 @@ import com.chalkmate.core.designsystem.ChalkmateTheme
 import com.chalkmate.core.domain.api.CompassState
 import com.chalkmate.core.domain.api.GeometryToolKind
 import com.chalkmate.core.domain.api.GeometryToolboxState
+import com.chalkmate.core.domain.api.SetSquarePreset
+import com.chalkmate.core.domain.api.SetSquareState
 import com.chalkmate.feature.board.R
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.captureScreenRoboImage
@@ -52,6 +54,7 @@ class BoardScreenGeometryTest {
         var snapCount = 0
         val selectedTools = mutableListOf<GeometryToolKind>()
         val selectedSweeps = mutableListOf<Double>()
+        val selectedPresets = mutableListOf<SetSquarePreset>()
 
         composeTestRule.setContent {
             ChalkmateTheme(darkTheme = darkTheme) {
@@ -74,6 +77,10 @@ class BoardScreenGeometryTest {
                             selectedSweeps += it
                             toolbox = toolbox.copy(compass = toolbox.compass.copy(sweepAngleDegrees = it))
                         },
+                        onSetSquarePreset = {
+                            selectedPresets += it
+                            toolbox = toolbox.copy(setSquare = toolbox.setSquare.copy(preset = it))
+                        },
                         onCommit = { commitCount++ },
                         onClose = {
                             closeCount++
@@ -92,11 +99,10 @@ class BoardScreenGeometryTest {
         assertMinHeight(closeBtn.getBoundsInRoot())
         closeBtn.performClick()
 
-        assertEquals(1, commitCount)
-        assertEquals(1, snapCount)
-        assertEquals(listOf(GeometryToolKind.PERIGON, GeometryToolKind.COMPASS), selectedTools)
-        assertEquals(listOf(90.0), selectedSweeps)
-        assertEquals(1, closeCount)
+        val expectedTools = listOf(GeometryToolKind.PERIGON, GeometryToolKind.COMPASS, GeometryToolKind.SET_SQUARE)
+        assertEquals(listOf(1, 1, 1), listOf(commitCount, snapCount, closeCount))
+        assertEquals(expectedTools, selectedTools)
+        assertEquals(listOf(90.0) to listOf(SetSquarePreset.SQUARE_30_60), selectedSweeps to selectedPresets)
     }
 
     private fun openGeometryAndCheckPrimaryControls(res: android.content.res.Resources) {
@@ -120,6 +126,10 @@ class BoardScreenGeometryTest {
         composeTestRule.onNodeWithText(res.getString(R.string.board_geometry_action_draw_circle)).assertIsDisplayed()
         composeTestRule.onNodeWithText(res.getString(R.string.board_geometry_sweep_90)).performClick()
         composeTestRule.onNodeWithText(res.getString(R.string.board_geometry_action_draw_arc)).assertIsDisplayed()
+        composeTestRule.onNodeWithText(res.getString(R.string.board_geometry_set_square)).performClick()
+        composeTestRule.onNodeWithText(res.getString(R.string.board_geometry_set_square_30_60)).performClick()
+        composeTestRule.onNodeWithText(res.getString(R.string.board_geometry_action_stamp_triangle))
+            .assertIsDisplayed()
         listOf(false, true).forEach { dark ->
             setDark(dark)
             composeTestRule.waitForIdle()
@@ -158,6 +168,26 @@ class BoardScreenGeometryTest {
         state = GeometryToolboxState(
             activeTool = GeometryToolKind.COMPASS,
             compass = CompassState(sweepAngleDegrees = 180.0),
+        ),
+    )
+
+    @Test
+    fun `geometry set square tray screenshot light`() = capture(
+        name = "board_geometry_set_square_light",
+        darkTheme = false,
+        state = GeometryToolboxState(
+            activeTool = GeometryToolKind.SET_SQUARE,
+            setSquare = SetSquareState(preset = SetSquarePreset.SQUARE_30_60),
+        ),
+    )
+
+    @Test
+    fun `geometry set square tray screenshot dark`() = capture(
+        name = "board_geometry_set_square_dark",
+        darkTheme = true,
+        state = GeometryToolboxState(
+            activeTool = GeometryToolKind.SET_SQUARE,
+            setSquare = SetSquareState(preset = SetSquarePreset.SQUARE_30_60),
         ),
     )
 
