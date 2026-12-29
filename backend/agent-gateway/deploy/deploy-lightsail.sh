@@ -37,7 +37,14 @@ sudo caddy validate --config /etc/caddy/Caddyfile
 sudo systemctl daemon-reload
 sudo systemctl restart chalkmate-gateway.service
 sudo systemctl reload caddy.service
-sleep 3
-curl -sf http://127.0.0.1:8080/healthz
-echo ""
+for attempt in $(seq 1 15); do
+  if body="$(curl -sf --max-time 2 http://127.0.0.1:8080/healthz)"; then
+    echo "${body}"
+    exit 0
+  fi
+  sleep 1
+done
+echo "ERROR: chalkmate-gateway did not become healthy within 15s" >&2
+sudo systemctl status --no-pager chalkmate-gateway.service >&2 || true
+exit 1
 '
