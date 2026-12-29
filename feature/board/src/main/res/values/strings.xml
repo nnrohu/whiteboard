@@ -276,4 +276,22 @@
     <string name="board_graph_param_decrease_desc">Decrease %1$s by 0.5</string>
     <string name="board_graph_param_increase_desc">Increase %1$s by 0.5</string>
     <string name="board_graph_insert">Insert graph</string>
+
+    <string name="board_calc_title">Calculator</string>
+    <string name="board_calc_empty_expression">0</string>
+    <string name="board_calc_insert">Insert result</string>
+    <string name="board_calc_backspace_desc">Backspace</string>
+    <string name="board_calc_clear_desc">All clear</string>
+    <string name="board_calc_equals_desc">Evaluate expression</string>
+    <string name="board_calc_negate_desc">Toggle sign</string>
+    <string name="board_calc_sqrt_desc">Square root</string>
+    <string name="board_calc_square_desc">Square</string>
+    <string name="board_calc_abs_desc">Absolute value</string>
+    <string name="board_calc_reciprocal_desc">Reciprocal</string>
+    <string name="board_calc_power_desc">Exponent</string>
+    <string name="board_calc_pi_desc">Pi</string>
+    <string name="board_calc_e_desc">Euler number e</string>
+    <string name="board_calc_ans_desc">Previous answer</string>
+    <string name="board_calc_drag_hint">Drag header to move calculator</string>
+    <string name="board_calc_history_entry">%1$s = %2$s</string>
 </resources>
