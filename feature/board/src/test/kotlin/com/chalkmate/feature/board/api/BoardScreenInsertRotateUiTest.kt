@@ -135,7 +135,16 @@ class BoardScreenInsertRotateUiTest {
     fun `compact lasso bar collapses z-order and rotation into Arrange menu with 48dp targets and a11y`() {
         composeTestRule.enableAccessibilityChecks()
         var darkTheme by mutableStateOf(false)
-        val counts = mutableMapOf("front" to 0, "back" to 0, "left" to 0, "right" to 0, "qtr" to 0, "reset" to 0)
+        val counts = mutableMapOf(
+            "front" to 0,
+            "back" to 0,
+            "left" to 0,
+            "right" to 0,
+            "qtr" to 0,
+            "reset" to 0,
+            "flipH" to 0,
+            "flipV" to 0,
+        )
         val base = BoardScreenTestFixtures.sampleUiState(isLassoActive = true)
         val unrotatedStroke = base.currentStrokes.first()
         val rotatedStroke = unrotatedStroke.copy(rotation = 30.0)
@@ -153,17 +162,13 @@ class BoardScreenInsertRotateUiTest {
                     onRotateRight = { counts["right"] = counts.getValue("right") + 1 },
                     onRotate90 = { counts["qtr"] = counts.getValue("qtr") + 1 },
                     onResetRotation = { counts["reset"] = counts.getValue("reset") + 1 },
+                    onFlipHorizontal = { counts["flipH"] = counts.getValue("flipH") + 1 },
+                    onFlipVertical = { counts["flipV"] = counts.getValue("flipV") + 1 },
                 ) { slotState -> TestStrokeCanvasStandIn(slotState) }
             }
         }
 
-        assertCompactArrangeCollapsedAndReachable(res)
-        clickArrangeAction(res, R.string.board_lasso_bring_to_front)
-        clickArrangeAction(res, R.string.board_lasso_send_to_back)
-        clickArrangeAction(res, R.string.board_lasso_rotate_left)
-        clickArrangeAction(res, R.string.board_lasso_rotate_right)
-        clickArrangeAction(res, R.string.board_lasso_rotate_90)
-        assertEquals(mapOf("front" to 1, "back" to 1, "left" to 1, "right" to 1, "qtr" to 1, "reset" to 0), counts)
+        verifyCompactArrangeClicksAndCounts(res, counts)
 
         state = base.copy(
             pages = base.pages.map { if (it.id == rotatedPage.id) rotatedPage else it },
@@ -182,10 +187,76 @@ class BoardScreenInsertRotateUiTest {
 
         state = base.copy(selectedElementIds = base.currentStrokes.take(2).map { it.id })
         composeTestRule.waitForIdle()
+        verifyMultiSelectionArrangeMenu(res)
+    }
+
+    private fun verifyCompactArrangeClicksAndCounts(res: android.content.res.Resources, counts: Map<String, Int>) {
+        assertCompactArrangeCollapsedAndReachable(res)
+        clickArrangeAction(res, R.string.board_lasso_bring_to_front)
+        clickArrangeAction(res, R.string.board_lasso_send_to_back)
+        clickArrangeAction(res, R.string.board_lasso_rotate_left)
+        clickArrangeAction(res, R.string.board_lasso_rotate_right)
+        clickArrangeAction(res, R.string.board_lasso_rotate_90)
+        clickArrangeAction(res, R.string.board_lasso_flip_horizontal)
+        clickArrangeAction(res, R.string.board_lasso_flip_vertical)
+        val expected = mapOf(
+            "front" to 1,
+            "back" to 1,
+            "left" to 1,
+            "right" to 1,
+            "qtr" to 1,
+            "reset" to 0,
+            "flipH" to 1,
+            "flipV" to 1,
+        )
+        assertEquals(expected, counts)
+    }
+
+    private fun verifyMultiSelectionArrangeMenu(res: android.content.res.Resources) {
         composeTestRule.onNodeWithContentDescription(res.getString(R.string.board_lasso_arrange))
             .performScrollTo().performClick()
         composeTestRule.onNodeWithText(res.getString(R.string.board_lasso_bring_to_front)).assertIsDisplayed()
+        composeTestRule.onNodeWithText(res.getString(R.string.board_lasso_flip_horizontal)).assertIsEnabled()
+        composeTestRule.onNodeWithText(res.getString(R.string.board_lasso_flip_vertical)).assertIsEnabled()
         composeTestRule.onNodeWithText(res.getString(R.string.board_lasso_rotate_left)).assertDoesNotExist()
+    }
+
+    @Config(qualifiers = "w360dp-h800dp-port-xhdpi")
+    @Test
+    fun `compact arrange menu disables flip with talkback reason for lone shape`() {
+        composeTestRule.enableAccessibilityChecks()
+        val res = composeTestRule.activity.resources
+        val shape = com.chalkmate.core.model.Element.Shape(
+            id = com.chalkmate.core.testing.api.FakeIdGenerator().nextElementId(),
+            shape = ShapeKind.RECTANGLE,
+            bounds = com.chalkmate.core.model.Bounds(100.0, 100.0, 200.0, 120.0),
+            style = com.chalkmate.core.model.ShapeStyle(
+                stroke = com.chalkmate.core.model.ColorToken("ink.default"),
+                strokeWidth = 4.0,
+            ),
+        )
+        val base = BoardScreenTestFixtures.sampleUiState(isLassoActive = true)
+        val page = base.currentPage!!.copy(elements = listOf(shape))
+        val state = base.copy(
+            pages = base.pages.map { if (it.id == page.id) page else it },
+            currentPage = page,
+            selectedElementIds = listOf(shape.id),
+        )
+        composeTestRule.setContent {
+            ChalkmateTheme(darkTheme = false) {
+                BoardScreen(uiState = state) { slotState -> TestStrokeCanvasStandIn(slotState) }
+            }
+        }
+        composeTestRule.onNodeWithContentDescription(res.getString(R.string.board_lasso_arrange))
+            .performScrollTo().performClick()
+        val expectedReason = res.getString(R.string.board_lasso_flip_disabled_reason)
+        listOf(R.string.board_lasso_flip_horizontal, R.string.board_lasso_flip_vertical).forEach { labelRes ->
+            composeTestRule.onNodeWithText(res.getString(labelRes))
+                .assertIsDisplayed()
+                .assertIsNotEnabled()
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, expectedReason))
+        }
+        composeTestRule.onAllNodes(isRoot()).tryPerformAccessibilityChecks()
     }
 
     @Config(qualifiers = "w1280dp-h800dp-land-xhdpi")
@@ -207,6 +278,8 @@ class BoardScreenInsertRotateUiTest {
             R.string.board_lasso_rotate_right,
             R.string.board_lasso_rotate_90,
             R.string.board_lasso_rotate_reset,
+            R.string.board_lasso_flip_horizontal,
+            R.string.board_lasso_flip_vertical,
         ).forEach { descRes ->
             composeTestRule.onNodeWithContentDescription(res.getString(descRes)).assertIsDisplayed()
         }
@@ -220,6 +293,8 @@ class BoardScreenInsertRotateUiTest {
             R.string.board_lasso_rotate_right,
             R.string.board_lasso_rotate_90,
             R.string.board_lasso_rotate_reset,
+            R.string.board_lasso_flip_horizontal,
+            R.string.board_lasso_flip_vertical,
         ).forEach { descRes ->
             composeTestRule.onNodeWithContentDescription(res.getString(descRes)).assertDoesNotExist()
         }
