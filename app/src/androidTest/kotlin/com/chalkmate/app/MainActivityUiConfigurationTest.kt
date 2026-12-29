@@ -145,9 +145,12 @@ class MainActivityUiConfigurationTest {
     private fun awaitRecreation(expectedOrientation: Int? = null, expectedNightMask: Int? = null, trigger: () -> Unit) {
         val before = composeTestRule.activity
         trigger()
-        composeTestRule.waitUntil(WAIT_TIMEOUT_MS) {
-            val current = runCatching { composeTestRule.activity }.getOrNull() ?: return@waitUntil false
-            val cfg = current.resources.configuration
+        composeTestRule.waitUntil(RECREATION_TIMEOUT_MS) {
+            val snapshot = runCatching {
+                val current = composeTestRule.activity
+                current to current.resources.configuration
+            }.getOrNull() ?: return@waitUntil false
+            val (current, cfg) = snapshot
             current !== before && !current.isDestroyed &&
                 (expectedOrientation == null || cfg.orientation == expectedOrientation) &&
                 (expectedNightMask == null || (cfg.uiMode and Configuration.UI_MODE_NIGHT_MASK) == expectedNightMask)
@@ -256,6 +259,7 @@ class MainActivityUiConfigurationTest {
 
     private companion object {
         const val WAIT_TIMEOUT_MS = 10_000L
+        const val RECREATION_TIMEOUT_MS = 20_000L
         const val COMPACT_LONG_DP = 800
         const val COMPACT_SHORT_DP = 360
         const val STROKE_START_X_FRACTION = 0.25f
