@@ -143,7 +143,17 @@ private fun drawAngleTool(canvas: Canvas, state: GeometryOverlayState, style: Ge
         fillPaint(style.surfaceColor.toArgb(), PROTRACTOR_FILL_ALPHA),
     )
     canvas.drawArc(rect, startSweep, maxSweep, true, strokePaint(style.borderColor.toArgb(), STROKE_WIDTH_MAIN))
-    drawAngleTicks(canvas, cx, cy, r, if (isPerigon) FULL_ANGLE_INT else HALF_ANGLE_INT, startSweep, style)
+    drawAngleTicks(
+        canvas = canvas,
+        spec = AngleTicksSpec(
+            cx = cx,
+            cy = cy,
+            radius = r,
+            spanDegrees = if (isPerigon) FULL_ANGLE_INT else HALF_ANGLE_INT,
+            baseAngleDeg = startSweep,
+        ),
+        style = style,
+    )
 
     val deg = GeometryOverlayMath.displayAngleDegrees(state)
     canvas.drawArc(
@@ -167,25 +177,24 @@ private fun drawAngleTool(canvas: Canvas, state: GeometryOverlayState, style: Ge
     )
 }
 
-@Suppress("LongParameterList")
-private fun drawAngleTicks(
-    canvas: Canvas,
-    cx: Float,
-    cy: Float,
-    radius: Float,
-    spanDegrees: Int,
-    baseAngleDeg: Float,
-    style: GeometryOverlayStyle,
-) {
+private data class AngleTicksSpec(
+    val cx: Float,
+    val cy: Float,
+    val radius: Float,
+    val spanDegrees: Int,
+    val baseAngleDeg: Float,
+)
+
+private fun drawAngleTicks(canvas: Canvas, spec: AngleTicksSpec, style: GeometryOverlayStyle) {
     val tickPaint = strokePaint(style.labelColor.toArgb(), STROKE_WIDTH_TICK)
-    for (deg in 0..spanDegrees step MINOR_ANGLE_STEP) {
-        val rad = Math.toRadians((baseAngleDeg - deg).toDouble())
+    for (deg in 0..spec.spanDegrees step MINOR_ANGLE_STEP) {
+        val rad = Math.toRadians((spec.baseAngleDeg - deg).toDouble())
         val factor = if (deg % MAJOR_ANGLE_STEP == 0) TICK_INNER_FACTOR else TICK_MINOR_INNER_FACTOR
         canvas.drawLine(
-            (cx + cos(rad) * radius * factor).toFloat(),
-            (cy + sin(rad) * radius * factor).toFloat(),
-            (cx + cos(rad) * radius).toFloat(),
-            (cy + sin(rad) * radius).toFloat(),
+            (spec.cx + cos(rad) * spec.radius * factor).toFloat(),
+            (spec.cy + sin(rad) * spec.radius * factor).toFloat(),
+            (spec.cx + cos(rad) * spec.radius).toFloat(),
+            (spec.cy + sin(rad) * spec.radius).toFloat(),
             tickPaint,
         )
     }

@@ -18,6 +18,7 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.IntSize
 import com.chalkmate.core.ink.internal.GeometryDragHandle
+import com.chalkmate.core.ink.internal.GeometryDragSample
 import com.chalkmate.core.ink.internal.GeometryOverlayMath
 import com.chalkmate.core.ink.internal.buildPointerToPageMatrix
 import com.chalkmate.core.ink.internal.buildViewportPageToCanvasMatrix
@@ -142,10 +143,7 @@ private suspend fun AwaitPointerEventScope.handleGeometryPointerDown(
             current = GeometryOverlayMath.applyDrag(
                 state = current,
                 handle = active,
-                pageX = px,
-                pageY = py,
-                deltaX = px - lastX,
-                deltaY = py - lastY,
+                sample = GeometryDragSample(pageX = px, pageY = py, deltaX = px - lastX, deltaY = py - lastY),
             )
             lastX = px
             lastY = py
