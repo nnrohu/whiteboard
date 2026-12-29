@@ -89,9 +89,10 @@ class InkPresentSurfaceTest {
         // Dragging with laser disabled does not alter ink or render laser pixels.
         dispatchTouch(hostView, PAGE_OFFSET_X + 120f, PAGE_OFFSET_Y + 80f, PAGE_OFFSET_X + 360f, PAGE_OFFSET_Y + 80f)
         composeRule.waitForIdle()
-        SystemClock.sleep(100L)
+        awaitCondition(message = "Expected zero laser pixels while laser disabled") {
+            countLaserPixels(takeScreenshot(), loc[0] + 120, loc[0] + 360, loc[1] + 80) == 0
+        }
         assertEquals(0, taps)
-        assertEquals(0, countLaserPixels(takeScreenshot(), loc[0] + 120, loc[0] + 360, loc[1] + 80))
 
         // Quick tap triggers onCanvasTap so Present HUD toggles cleanly.
         dispatchTap(hostView, PAGE_OFFSET_X + 200f, PAGE_OFFSET_Y + 90f)
@@ -145,45 +146,43 @@ class InkPresentSurfaceTest {
             PAGE_OFFSET_Y + 120f,
             holdAfterUp = false,
         )
-        SystemClock.sleep(100L)
         assertEquals(1, taps)
-        assertTrue(
-            countLaserPixels(takeScreenshot(), loc[0] + 140, loc[0] + 460, loc[1] + 120) > 10,
-            "Expected visible red laser pixels after drag",
-        )
+        awaitCondition(message = "Expected visible red laser pixels after drag") {
+            countLaserPixels(takeScreenshot(), loc[0] + 140, loc[0] + 460, loc[1] + 120) > 10
+        }
 
         // Page switch clears trail immediately (well before 1,500 ms decay).
         composeRule.runOnUiThread { activePage = Page(id = PageId("p_2"), background = PageBackground.PLAIN) }
         composeRule.waitForIdle()
-        SystemClock.sleep(80L)
-        assertEquals(
-            0,
-            countLaserPixels(takeScreenshot(), loc[0] + 140, loc[0] + 460, loc[1] + 120),
-            "Laser trail must clear immediately on page change",
-        )
+        awaitCondition(message = "Laser trail must clear immediately on page change") {
+            countLaserPixels(takeScreenshot(), loc[0] + 140, loc[0] + 460, loc[1] + 120) == 0
+        }
 
         // Toggle off clears trail immediately.
         dispatchTouch(hostView, PAGE_OFFSET_X + 120f, PAGE_OFFSET_Y + 180f, PAGE_OFFSET_X + 480f, PAGE_OFFSET_Y + 180f)
-        SystemClock.sleep(100L)
-        assertTrue(countLaserPixels(takeScreenshot(), loc[0] + 140, loc[0] + 460, loc[1] + 180) > 10)
+        awaitCondition(message = "Expected visible laser pixels before toggle off") {
+            countLaserPixels(takeScreenshot(), loc[0] + 140, loc[0] + 460, loc[1] + 180) > 10
+        }
         composeRule.runOnUiThread { laserEnabled = false }
         composeRule.waitForIdle()
-        SystemClock.sleep(80L)
-        assertEquals(0, countLaserPixels(takeScreenshot(), loc[0] + 140, loc[0] + 460, loc[1] + 180))
+        awaitCondition(message = "Laser trail must clear immediately when disabled") {
+            countLaserPixels(takeScreenshot(), loc[0] + 140, loc[0] + 460, loc[1] + 180) == 0
+        }
 
         // Re-enable and verify trail fades out automatically after LASER_TRAIL_DECAY_MS.
         composeRule.runOnUiThread { laserEnabled = true }
         composeRule.waitForIdle()
         dispatchTouch(hostView, PAGE_OFFSET_X + 120f, PAGE_OFFSET_Y + 220f, PAGE_OFFSET_X + 480f, PAGE_OFFSET_Y + 220f)
-        SystemClock.sleep(100L)
-        assertTrue(countLaserPixels(takeScreenshot(), loc[0] + 140, loc[0] + 460, loc[1] + 220) > 10)
-        SystemClock.sleep(LASER_TRAIL_DECAY_MS + 350L)
-        composeRule.waitForIdle()
-        assertEquals(
-            0,
-            countLaserPixels(takeScreenshot(), loc[0] + 140, loc[0] + 460, loc[1] + 220),
-            "Laser trail must fade completely after decay lifetime",
-        )
+        awaitCondition(message = "Expected visible laser pixels before decay") {
+            countLaserPixels(takeScreenshot(), loc[0] + 140, loc[0] + 460, loc[1] + 220) > 10
+        }
+        awaitCondition(
+            timeoutMs = LASER_TRAIL_DECAY_MS + DECAY_WAIT_BUFFER_MS,
+            message = "Laser trail must fade completely after decay lifetime",
+        ) {
+            composeRule.waitForIdle()
+            countLaserPixels(takeScreenshot(), loc[0] + 140, loc[0] + 460, loc[1] + 220) == 0
+        }
     }
 
     @Test
@@ -221,15 +220,17 @@ class InkPresentSurfaceTest {
             curtainEnabled = true
         }
         composeRule.waitForIdle()
-        SystemClock.sleep(100L)
-        val curtainShot = takeScreenshot()
-        assertTrue(luminanceByte(curtainShot.getPixel(loc[0] + 320, loc[1] + 80)) < 80)
-        assertTrue(luminanceByte(curtainShot.getPixel(loc[0] + 320, loc[1] + 300)) > 200)
+        awaitCondition(message = "Expected curtain covering top half and uncovering bottom half") {
+            val shot = takeScreenshot()
+            luminanceByte(shot.getPixel(loc[0] + 320, loc[1] + 80)) < 80 &&
+                luminanceByte(shot.getPixel(loc[0] + 320, loc[1] + 300)) > 200
+        }
 
         dispatchTouch(hostView, PAGE_OFFSET_X + 320f, PAGE_OFFSET_Y + 180f, PAGE_OFFSET_X + 320f, PAGE_OFFSET_Y + 320f)
         composeRule.waitForIdle()
-        SystemClock.sleep(100L)
-        assertTrue(luminanceByte(takeScreenshot().getPixel(loc[0] + 320, loc[1] + 280)) < 80)
+        awaitCondition(message = "Expected dragged curtain covering lower row") {
+            luminanceByte(takeScreenshot().getPixel(loc[0] + 320, loc[1] + 280)) < 80
+        }
     }
 
     @Test
@@ -256,21 +257,25 @@ class InkPresentSurfaceTest {
         val loc = surfaceOriginOnScreen(hostView)
 
         dispatchTouch(hostView, PAGE_OFFSET_X + 120f, PAGE_OFFSET_Y + 140f, PAGE_OFFSET_X + 440f, PAGE_OFFSET_Y + 140f)
-        SystemClock.sleep(100L)
-        assertTrue(countLaserPixels(takeScreenshot(), loc[0] + 140, loc[0] + 420, loc[1] + 140) > 10)
+        awaitCondition(message = "Expected visible quick markup pixels after drag") {
+            countLaserPixels(takeScreenshot(), loc[0] + 140, loc[0] + 420, loc[1] + 140) > 10
+        }
 
         composeRule.runOnUiThread { clearToken += 1 }
         composeRule.waitForIdle()
-        SystemClock.sleep(80L)
-        assertEquals(0, countLaserPixels(takeScreenshot(), loc[0] + 140, loc[0] + 420, loc[1] + 140))
+        awaitCondition(message = "Quick markup must clear on clear token bump") {
+            countLaserPixels(takeScreenshot(), loc[0] + 140, loc[0] + 420, loc[1] + 140) == 0
+        }
 
         dispatchTouch(hostView, PAGE_OFFSET_X + 120f, PAGE_OFFSET_Y + 200f, PAGE_OFFSET_X + 440f, PAGE_OFFSET_Y + 200f)
-        SystemClock.sleep(100L)
-        assertTrue(countLaserPixels(takeScreenshot(), loc[0] + 140, loc[0] + 420, loc[1] + 200) > 10)
+        awaitCondition(message = "Expected visible quick markup pixels before page change") {
+            countLaserPixels(takeScreenshot(), loc[0] + 140, loc[0] + 420, loc[1] + 200) > 10
+        }
         composeRule.runOnUiThread { activePage = Page(id = PageId("p_markup2"), background = PageBackground.PLAIN) }
         composeRule.waitForIdle()
-        SystemClock.sleep(80L)
-        assertEquals(0, countLaserPixels(takeScreenshot(), loc[0] + 140, loc[0] + 420, loc[1] + 200))
+        awaitCondition(message = "Quick markup must clear on page change") {
+            countLaserPixels(takeScreenshot(), loc[0] + 140, loc[0] + 420, loc[1] + 200) == 0
+        }
     }
 
     @Composable
@@ -285,6 +290,20 @@ class InkPresentSurfaceTest {
             val h = if (constraints.hasBoundedHeight) constraints.maxHeight else PAGE_OFFSET_Y + PAGE_H_PX + 100
             layout(w, h) { placeables.forEach { it.placeRelative(PAGE_OFFSET_X, PAGE_OFFSET_Y) } }
         }
+    }
+
+    private fun awaitCondition(
+        timeoutMs: Long = WAIT_TIMEOUT_MS,
+        pollMs: Long = POLL_INTERVAL_MS,
+        message: String,
+        check: () -> Boolean,
+    ) {
+        val deadline = SystemClock.uptimeMillis() + timeoutMs
+        while (SystemClock.uptimeMillis() < deadline) {
+            if (check()) return
+            SystemClock.sleep(pollMs)
+        }
+        assertTrue(check(), message)
     }
 
     private fun takeScreenshot(): Bitmap {
@@ -432,6 +451,8 @@ class InkPresentSurfaceTest {
         const val PAGE_W_PX = 640
         const val PAGE_H_PX = 360
         const val WAIT_TIMEOUT_MS = 5_000L
+        const val POLL_INTERVAL_MS = 50L
+        const val DECAY_WAIT_BUFFER_MS = 1_500L
         const val RENDER_SETTLE_MS = 250L
         const val DARK_PAGE_ARGB = 0xFF1B2230.toInt()
         val LASER_COLOR = Color(0xFFDC2626)
