@@ -244,4 +244,13 @@
     <string name="board_move_down">Move page down</string>
     <string name="board_move_left">Move page left</string>
     <string name="board_move_right">Move page right</string>
+
+    <string name="board_formulas_open">Formulas</string>
+    <string name="board_formulas_dialog_title">Formula library</string>
+    <string name="board_formulas_search_label">Search formulas or topics</string>
+    <string name="board_formulas_subject_math">Mathematics</string>
+    <string name="board_formulas_subject_physics">Physics</string>
+    <string name="board_formulas_subject_chemistry">Chemistry</string>
+    <string name="board_formulas_insert">Insert formula</string>
+    <string name="board_formulas_empty">No formulas match your search.</string>
 </resources>
