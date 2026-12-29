@@ -6,6 +6,7 @@ import com.chalkmate.core.domain.api.MAX_MATH_EXPRESSION_LENGTH
 import com.chalkmate.core.domain.api.MathOperation
 import com.chalkmate.core.domain.api.MathSolveRequest
 import com.chalkmate.core.domain.api.MathSolver
+import com.chalkmate.core.domain.api.SolvedStepsInsertRequest
 import com.chalkmate.core.domain.api.UpdateEquationUseCase
 import com.chalkmate.core.model.BoardId
 import com.chalkmate.core.model.Bounds
@@ -121,12 +122,14 @@ internal class BoardEquationController {
             ?: page.elements.firstOrNull { it.id == editingElementId }?.bounds
             ?: computeEquationInsertBounds(Viewport.FIT)
         useCase(
-            boardId = boardId,
-            pageId = pageId,
-            anchorBounds = anchor,
-            result = result,
-            color = color,
-            equationSize = size,
+            SolvedStepsInsertRequest(
+                boardId = boardId,
+                pageId = pageId,
+                anchorBounds = anchor,
+                result = result,
+                color = color,
+                equationSize = size,
+            ),
         )
         dismissDialog()
         awaitNext()

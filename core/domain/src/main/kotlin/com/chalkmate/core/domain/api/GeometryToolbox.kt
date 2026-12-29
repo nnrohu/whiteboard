@@ -56,6 +56,16 @@ data class CompassState(
     }
 }
 
+/** Parameters describing an arc sampled into page-space [StrokePoint] coordinates (`S23-02`, `S24-03`). */
+data class ArcSamplingSpec(
+    val cx: Double,
+    val cy: Double,
+    val radius: Double,
+    val startAngleDeg: Double,
+    val sweepAngleDeg: Double,
+    val stepDegrees: Double = DEFAULT_ARC_STEP_DEGREES,
+)
+
 /** Combined ephemeral Geometry Box state held by the board screen (`S23-02`–`S23-04`). */
 data class GeometryToolboxState(
     val activeTool: GeometryToolKind? = null,
@@ -168,22 +178,14 @@ object GeometryToolboxMath {
         return baseEnd to measureEnd
     }
 
-    /** Samples an arc centered at `(cx, cy)` with positive sweeps going counter-clockwise in math space. */
-    @Suppress("LongParameterList")
-    fun sampleArcPoints(
-        cx: Double,
-        cy: Double,
-        radius: Double,
-        startAngleDeg: Double,
-        sweepAngleDeg: Double,
-        stepDegrees: Double = DEFAULT_ARC_STEP_DEGREES,
-    ): List<StrokePoint> {
-        val safeStep = stepDegrees.coerceAtLeast(MIN_ARC_STEP_DEGREES)
-        val segments = (abs(sweepAngleDeg) / safeStep).roundToInt().coerceAtLeast(1)
+    /** Samples an arc described by [spec] with positive sweeps going counter-clockwise in math space. */
+    fun sampleArcPoints(spec: ArcSamplingSpec): List<StrokePoint> {
+        val safeStep = spec.stepDegrees.coerceAtLeast(MIN_ARC_STEP_DEGREES)
+        val segments = (abs(spec.sweepAngleDeg) / safeStep).roundToInt().coerceAtLeast(1)
         return (0..segments).map { idx ->
             val fraction = idx.toDouble() / segments.toDouble()
-            val rad = (startAngleDeg - sweepAngleDeg * fraction) * RADIANS_PER_DEGREE
-            val (px, py) = clampPoint(cx + cos(rad) * radius, cy + sin(rad) * radius)
+            val rad = (spec.startAngleDeg - spec.sweepAngleDeg * fraction) * RADIANS_PER_DEGREE
+            val (px, py) = clampPoint(spec.cx + cos(rad) * spec.radius, spec.cy + sin(rad) * spec.radius)
             StrokePoint(x = px, y = py, p = 0.5, t = idx * POINT_TIME_STEP_MS)
         }
     }

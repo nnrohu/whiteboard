@@ -97,11 +97,13 @@ class CommitGeometryUseCase(
         val now = clock.now()
 
         val arcPoints = GeometryToolboxMath.sampleArcPoints(
-            cx = origin.first,
-            cy = origin.second,
-            radius = angleTool.radius * ANGLE_ARC_RADIUS_FACTOR,
-            startAngleDeg = angleTool.baseAngleDegrees,
-            sweepAngleDeg = displayDeg,
+            ArcSamplingSpec(
+                cx = origin.first,
+                cy = origin.second,
+                radius = angleTool.radius * ANGLE_ARC_RADIUS_FACTOR,
+                startAngleDeg = angleTool.baseAngleDegrees,
+                sweepAngleDeg = displayDeg,
+            ),
         )
         val midRad = (angleTool.baseAngleDegrees - displayDeg / HALF_DIVISOR) * RADIANS_PER_DEGREE
         val labelCenterX = origin.first + cos(midRad) * angleTool.radius * ANGLE_LABEL_RADIUS_FACTOR
@@ -162,11 +164,13 @@ class CommitGeometryUseCase(
             )
         } else {
             val points = GeometryToolboxMath.sampleArcPoints(
-                cx = compass.pivotX,
-                cy = compass.pivotY,
-                radius = compass.radius,
-                startAngleDeg = compass.startAngleDegrees,
-                sweepAngleDeg = compass.sweepAngleDegrees,
+                ArcSamplingSpec(
+                    cx = compass.pivotX,
+                    cy = compass.pivotY,
+                    radius = compass.radius,
+                    startAngleDeg = compass.startAngleDegrees,
+                    sweepAngleDeg = compass.sweepAngleDegrees,
+                ),
             )
             Element.Stroke(
                 id = idGenerator.nextElementId(),

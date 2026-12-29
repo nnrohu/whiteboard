@@ -35,11 +35,13 @@ class InsertSolvedStepsUseCaseTest {
         )
 
         val ops = useCase(
-            boardId = boardId,
-            pageId = pageId,
-            anchorBounds = Bounds(120.0, 820.0, 520.0, 140.0),
-            result = result,
-            color = ColorToken("ink.blue"),
+            SolvedStepsInsertRequest(
+                boardId = boardId,
+                pageId = pageId,
+                anchorBounds = Bounds(120.0, 820.0, 520.0, 140.0),
+                result = result,
+                color = ColorToken("ink.blue"),
+            ),
         )
         assertEquals(2, ops.size)
         assertNotNull(ops[0].groupId)
