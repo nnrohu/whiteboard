@@ -103,4 +103,57 @@ class GeometryToolboxTest {
         undo(boardId)
         assertEquals(0, repo.getBoard(boardId)!!.pages.first().elements.size)
     }
+
+    @Test
+    fun `set square vertices match 45 and 30-60 presets and commit as one undoable group`() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val ids = FakeIdGenerator()
+        val repo = FakeBoardRepository()
+        val teacher = FakeTeacherIdProvider()
+        val open = OpenOrCreateBoardUseCase(repo, repo, ids)
+        val undo = UndoUseCase(repo, repo, ids, FakeDispatcherProvider(dispatcher), teacherIdProvider = teacher)
+        val commit = CommitGeometryUseCase(repo, repo, teacher, ids)
+        val boardId = open(null).id
+        val pageId = repo.getBoard(boardId)!!.pages.first().id
+        val blue = ColorToken("ink.blue")
+
+        val sq45 = SetSquareState(
+            originX = 400.0,
+            originY = 600.0,
+            baseLength = 300.0,
+            preset = SetSquarePreset.SQUARE_45,
+        )
+        val (r45, b45, p45) = SetSquareMath.vertices(sq45)
+        assertEquals(400.0 to 600.0, r45)
+        assertEquals(700.0, b45.first, 0.001)
+        assertEquals(300.0, p45.second, 0.001)
+        assertEquals(Triple(90, 45, 45), SetSquareMath.angles(SetSquarePreset.SQUARE_45))
+
+        val sq30 = SetSquareState(
+            originX = 1480.0,
+            originY = 100.0,
+            baseLength = 300.0,
+            preset = SetSquarePreset.SQUARE_30_60,
+        )
+        val (_, b30, p30) = SetSquareMath.vertices(sq30)
+        assertEquals(Page.WIDTH, b30.first, 0.001)
+        assertEquals(0.0, p30.second, 0.001)
+        assertEquals(Triple(90, 30, 60), SetSquareMath.angles(SetSquarePreset.SQUARE_30_60))
+
+        val ops = commit.commitSetSquareTriangle(boardId, pageId, sq30, blue)
+        assertEquals(6, ops.size)
+        val groupId = ops.first().groupId
+        assertNotNull(groupId)
+        assertTrue(ops.all { it.groupId == groupId })
+        val labels = ops.mapNotNull { (it.element as? Element.Text)?.text }
+        assertEquals(listOf("90°", "30°", "60°"), labels)
+        ops.forEach { op ->
+            val bounds = op.element.bounds
+            assertTrue(bounds.x >= 0.0 && bounds.y >= 0.0)
+            assertTrue(bounds.x + bounds.w <= Page.WIDTH + 0.001)
+            assertTrue(bounds.y + bounds.h <= Page.HEIGHT + 0.001)
+        }
+        undo(boardId)
+        assertEquals(0, repo.getBoard(boardId)!!.pages.first().elements.size)
+    }
 }

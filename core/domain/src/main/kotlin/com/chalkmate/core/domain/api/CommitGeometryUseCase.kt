@@ -28,6 +28,8 @@ private const val ANGLE_LABEL_RADIUS_FACTOR = 0.52
 private const val ANGLE_LABEL_WIDTH = 92.0
 private const val ANGLE_LABEL_HEIGHT = 44.0
 private const val ANGLE_LABEL_FONT_SIZE = 28.0
+private const val SET_SQUARE_LABEL_INSET_RATIO = 0.22
+private const val TRIANGLE_VERTEX_COUNT = 3.0
 private const val HALF_CIRCLE_DEGREES = 180.0
 private const val RADIANS_PER_DEGREE = PI / HALF_CIRCLE_DEGREES
 private const val SECOND_POINT_TIME_MS = 8L
@@ -189,6 +191,71 @@ class CommitGeometryUseCase(
         )
         opLogWriter.append(op)
         return op
+    }
+
+    /**
+     * Commits the 3 crisp edges and 3 interior-angle labels of [setSquare] sharing one
+     * undoable `GroupId`, clamped inside `1600×900` (`S24-04`, ADR 0002).
+     */
+    suspend fun commitSetSquareTriangle(
+        boardId: BoardId,
+        pageId: PageId,
+        setSquare: SetSquareState,
+        color: ColorToken,
+        strokeWidth: Double = DEFAULT_GEOMETRY_STROKE_WIDTH,
+    ): List<CanvasOp.AddElement> {
+        requireExistingPage(boardId, pageId)
+        val (right, base, perp) = SetSquareMath.vertices(setSquare)
+        val (rightDeg, baseDeg, perpDeg) = SetSquareMath.angles(setSquare.preset)
+        val brush = Brush(BrushFamily.PEN, strokeWidth, color)
+        val centroidX = (right.first + base.first + perp.first) / TRIANGLE_VERTEX_COUNT
+        val centroidY = (right.second + base.second + perp.second) / TRIANGLE_VERTEX_COUNT
+        val elements = listOf(
+            straightStroke(right, base, brush),
+            straightStroke(base, perp, brush),
+            straightStroke(perp, right, brush),
+            angleCornerLabel(right, centroidX, centroidY, "$rightDeg°", color),
+            angleCornerLabel(base, centroidX, centroidY, "$baseDeg°", color),
+            angleCornerLabel(perp, centroidX, centroidY, "$perpDeg°", color),
+        )
+        val groupId = idGenerator.nextGroupId()
+        val author = Author.Teacher(teacherIdProvider.getOrCreateTeacherId())
+        val now = clock.now()
+        val ops = elements.map { element ->
+            CanvasOp.AddElement(
+                opId = idGenerator.nextOpId(),
+                boardId = boardId,
+                pageId = pageId,
+                author = author,
+                element = element,
+                createdAt = now,
+                groupId = groupId,
+            )
+        }
+        opLogWriter.appendAll(ops)
+        return ops
+    }
+
+    private fun angleCornerLabel(
+        vertex: Pair<Double, Double>,
+        centroidX: Double,
+        centroidY: Double,
+        text: String,
+        color: ColorToken,
+    ): Element.Text {
+        val labelCenterX = vertex.first + (centroidX - vertex.first) * SET_SQUARE_LABEL_INSET_RATIO
+        val labelCenterY = vertex.second + (centroidY - vertex.second) * SET_SQUARE_LABEL_INSET_RATIO
+        return Element.Text(
+            id = idGenerator.nextElementId(),
+            bounds = Bounds(
+                x = (labelCenterX - ANGLE_LABEL_WIDTH / HALF_DIVISOR).coerceIn(0.0, Page.WIDTH - ANGLE_LABEL_WIDTH),
+                y = (labelCenterY - ANGLE_LABEL_HEIGHT / HALF_DIVISOR).coerceIn(0.0, Page.HEIGHT - ANGLE_LABEL_HEIGHT),
+                w = ANGLE_LABEL_WIDTH,
+                h = ANGLE_LABEL_HEIGHT,
+            ),
+            text = text,
+            style = TextStyle(TextFont.PRINT, color, ANGLE_LABEL_FONT_SIZE),
+        )
     }
 
     private suspend fun requireExistingPage(boardId: BoardId, pageId: PageId) {

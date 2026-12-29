@@ -66,13 +66,35 @@ data class ArcSamplingSpec(
     val stepDegrees: Double = DEFAULT_ARC_STEP_DEGREES,
 )
 
-/** Combined ephemeral Geometry Box state held by the board screen (`S23-02`–`S23-04`). */
+/** Right-triangle presets supported by the offline Set Square drafting tool (`S24-04`). */
+enum class SetSquarePreset {
+    SQUARE_45,
+    SQUARE_30_60,
+}
+
+/** Page-space state for the interactive Set Square right-triangle tool (`S24-04`). */
+data class SetSquareState(
+    val originX: Double = DEFAULT_CENTER_X,
+    val originY: Double = DEFAULT_ANGLE_CENTER_Y,
+    val baseLength: Double = DEFAULT_SET_SQUARE_BASE_LENGTH,
+    val angleDegrees: Double = 0.0,
+    val preset: SetSquarePreset = SetSquarePreset.SQUARE_45,
+) {
+    init {
+        require(baseLength.isFinite() && baseLength >= MIN_SET_SQUARE_BASE_LENGTH) {
+            "Set square base length must be >= $MIN_SET_SQUARE_BASE_LENGTH"
+        }
+    }
+}
+
+/** Combined ephemeral Geometry Box state held by the board screen (`S23-02`–`S23-04`, `S24-04`). */
 data class GeometryToolboxState(
     val activeTool: GeometryToolKind? = null,
     val snapEnabled: Boolean = true,
     val ruler: RulerState = RulerState(),
     val angleTool: AngleToolState = AngleToolState(),
     val compass: CompassState = CompassState(),
+    val setSquare: SetSquareState = SetSquareState(),
 )
 
 private const val DEFAULT_CENTER_X = 800.0
@@ -81,9 +103,16 @@ private const val DEFAULT_ANGLE_CENTER_Y = 540.0
 private const val DEFAULT_RULER_LENGTH = 600.0
 private const val DEFAULT_ANGLE_RADIUS = 220.0
 private const val DEFAULT_COMPASS_RADIUS = 180.0
+private const val DEFAULT_SET_SQUARE_BASE_LENGTH = 320.0
 private const val DEFAULT_MEASURE_ANGLE_DEGREES = 60.0
 private const val MIN_RULER_LENGTH = 120.0
+private const val MIN_SET_SQUARE_BASE_LENGTH = 80.0
 private const val MIN_TOOL_RADIUS = 40.0
+private const val RIGHT_ANGLE_DEGREES = 90
+private const val HALF_RIGHT_ANGLE_DEGREES = 45
+private const val ACUTE_30_DEGREES = 30
+private const val ACUTE_60_DEGREES = 60
+private const val SQRT_3 = 1.7320508075688772
 private const val FULL_CIRCLE_DEGREES = 360.0
 private const val HALF_CIRCLE_DEGREES = 180.0
 private const val RADIANS_PER_DEGREE = PI / HALF_CIRCLE_DEGREES
@@ -202,6 +231,37 @@ object GeometryToolboxMath {
     /** Clamps a single page-space coordinate pair inside `[0, Page.WIDTH] × [0, Page.HEIGHT]`. */
     fun clampPoint(x: Double, y: Double): Pair<Double, Double> =
         x.coerceIn(0.0, Page.WIDTH) to y.coerceIn(0.0, Page.HEIGHT)
+}
+
+/** Pure-Kotlin geometry calculations for the interactive Set Square right-triangle tool (`S24-04`). */
+object SetSquareMath {
+    /** Computes clamped `(rightVertex, baseVertex, perpVertex)` page-space points for [state]. */
+    fun vertices(state: SetSquareState): Triple<Pair<Double, Double>, Pair<Double, Double>, Pair<Double, Double>> {
+        val rad = state.angleDegrees * RADIANS_PER_DEGREE
+        val height = height(state)
+        val rightVertex = GeometryToolboxMath.clampPoint(state.originX, state.originY)
+        val baseVertex = GeometryToolboxMath.clampPoint(
+            state.originX + cos(rad) * state.baseLength,
+            state.originY + sin(rad) * state.baseLength,
+        )
+        val perpVertex = GeometryToolboxMath.clampPoint(
+            state.originX + sin(rad) * height,
+            state.originY - cos(rad) * height,
+        )
+        return Triple(rightVertex, baseVertex, perpVertex)
+    }
+
+    /** Returns the perpendicular leg length for [state]. */
+    fun height(state: SetSquareState): Double = when (state.preset) {
+        SetSquarePreset.SQUARE_45 -> state.baseLength
+        SetSquarePreset.SQUARE_30_60 -> state.baseLength / SQRT_3
+    }
+
+    /** Returns interior angles `(right, baseVertex, perpVertex)` in degrees for [preset]. */
+    fun angles(preset: SetSquarePreset): Triple<Int, Int, Int> = when (preset) {
+        SetSquarePreset.SQUARE_45 -> Triple(RIGHT_ANGLE_DEGREES, HALF_RIGHT_ANGLE_DEGREES, HALF_RIGHT_ANGLE_DEGREES)
+        SetSquarePreset.SQUARE_30_60 -> Triple(RIGHT_ANGLE_DEGREES, ACUTE_30_DEGREES, ACUTE_60_DEGREES)
+    }
 }
 
 /** Computes axis-aligned [Bounds] containing all [points]. */
