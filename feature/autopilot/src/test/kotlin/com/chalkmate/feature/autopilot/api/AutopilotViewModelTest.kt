@@ -321,6 +321,19 @@ class AutopilotViewModelTest {
         AiStreamEvent.Completed(runId, "Draft ready"),
     )
 
+    @Test
+    fun `applyInitialPromptIfEmpty pre-fills once without auto-sending or overwriting`() = runTest(testDispatcher) {
+        seedBoard()
+        val vm = createViewModel()
+        vm.applyInitialPromptIfEmpty("   ")
+        assertEquals("", vm.uiState.value.prompt)
+        vm.applyInitialPromptIfEmpty("Explain step by step how to factor x^2 - 5*x + 6")
+        assertEquals("Explain step by step how to factor x^2 - 5*x + 6", vm.uiState.value.prompt)
+        assertEquals(0, aiProvider.requests.size)
+        vm.applyInitialPromptIfEmpty("Should not overwrite")
+        assertEquals("Explain step by step how to factor x^2 - 5*x + 6", vm.uiState.value.prompt)
+    }
+
     private suspend fun seedBoard() {
         boardRepo.append(
             CanvasOp.CreatePage(

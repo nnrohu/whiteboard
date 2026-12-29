@@ -100,7 +100,7 @@ sealed interface ChalkmateRoute : NavKey {
     data class Share(val boardId: String, val initialPageId: String? = null) : ChalkmateRoute
 
     @Serializable
-    data class Autopilot(val boardId: String, val pageId: String) : ChalkmateRoute
+    data class Autopilot(val boardId: String, val pageId: String, val initialPrompt: String? = null) : ChalkmateRoute
 }
 
 /**
@@ -230,7 +230,7 @@ internal fun ChalkmateNavHost(
                 onOpenSettings = { backStack.add(ChalkmateRoute.Settings) },
                 onOpenPresent = { b, p -> backStack.add(ChalkmateRoute.Present(b, p)) },
                 onOpenShare = { b, p -> backStack.add(ChalkmateRoute.Share(b, p)) },
-                onOpenAutopilot = { b, p -> backStack.add(ChalkmateRoute.Autopilot(b, p)) },
+                onOpenAutopilot = { b, p, prompt -> backStack.add(ChalkmateRoute.Autopilot(b, p, prompt)) },
                 onBack = navigateBack,
                 onAutopilotAppliedPage = { b, p ->
                     handleAutopilotAppliedPage(startViewModel, backStack, b, p, navigateBack)
@@ -299,7 +299,7 @@ private fun resolveChalkmateNavEntry(
     onOpenSettings: () -> Unit,
     onOpenPresent: (String, String?) -> Unit,
     onOpenShare: (String, String?) -> Unit,
-    onOpenAutopilot: (String, String) -> Unit,
+    onOpenAutopilot: (String, String, String?) -> Unit,
     onBack: () -> Unit,
     onAutopilotAppliedPage: (BoardId, PageId?) -> Unit,
 ): NavEntry<ChalkmateRoute> = when (key) {
@@ -342,6 +342,7 @@ private fun resolveChalkmateNavEntry(
         AutopilotRoute(
             boardId = BoardId(key.boardId),
             pageId = PageId(key.pageId),
+            initialPrompt = key.initialPrompt,
             onBackClick = onBack,
             onDraftApplied = onBack,
             onDraftAppliedPage = { createdPageId ->
@@ -397,7 +398,7 @@ private fun boardNavEntry(
     onAllBoardsClick: () -> Unit,
     onOpenPresent: (String, String?) -> Unit,
     onOpenShare: (String, String?) -> Unit,
-    onOpenAutopilot: (String, String) -> Unit,
+    onOpenAutopilot: (String, String, String?) -> Unit,
     onOpenSettings: () -> Unit,
 ): NavEntry<ChalkmateRoute> = NavEntry(key) {
     val boardViewModel: BoardViewModel = hiltViewModel()
@@ -427,7 +428,12 @@ private fun boardNavEntry(
         onAutopilotClick = {
             val state = boardViewModel.uiState.value
             val targetPageId = state.activePageId?.value ?: return@BoardRoute
-            onOpenAutopilot(state.boardId?.value ?: key.boardId, targetPageId)
+            onOpenAutopilot(state.boardId?.value ?: key.boardId, targetPageId, null)
+        },
+        onAskAutopilotClick = { prompt ->
+            val state = boardViewModel.uiState.value
+            val targetPageId = state.activePageId?.value ?: return@BoardRoute
+            onOpenAutopilot(state.boardId?.value ?: key.boardId, targetPageId, prompt)
         },
         onPresentClick = {
             val state = boardViewModel.uiState.value

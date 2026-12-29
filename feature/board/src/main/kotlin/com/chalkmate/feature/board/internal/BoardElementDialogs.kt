@@ -68,6 +68,7 @@ internal fun BoardElementDialogHost(
     onSolveExpression: (String) -> Unit = {},
     onSolverInputChanged: () -> Unit = {},
     onInsertSolvedSteps: (ColorToken, Double) -> Unit = { _, _ -> },
+    onAskAutopilotClick: (String) -> Unit = {},
 ) {
     if (uiState.isCorrupt || !uiState.isReady) return
     val editingText = uiState.editingTextElement
@@ -97,6 +98,7 @@ internal fun BoardElementDialogHost(
         onSolveExpression = onSolveExpression,
         onSolverInputChanged = onSolverInputChanged,
         onInsertSolvedSteps = onInsertSolvedSteps,
+        onAskAutopilotClick = onAskAutopilotClick,
     )
     val editingImage = uiState.editingImageElement
     if (editingImage != null || uiState.hasPendingImageInsert) {
@@ -123,6 +125,7 @@ private fun EquationDialogHostSlot(
     onSolveExpression: (String) -> Unit,
     onSolverInputChanged: () -> Unit,
     onInsertSolvedSteps: (ColorToken, Double) -> Unit,
+    onAskAutopilotClick: (String) -> Unit,
 ) {
     if (editingEquation != null || insertBounds != null) {
         EquationElementDialog(
@@ -138,6 +141,7 @@ private fun EquationDialogHostSlot(
             onSolveExpression = onSolveExpression,
             onSolverInputChanged = onSolverInputChanged,
             onInsertSolvedSteps = onInsertSolvedSteps,
+            onAskAutopilotClick = onAskAutopilotClick,
         )
     }
 }

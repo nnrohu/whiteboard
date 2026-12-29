@@ -56,6 +56,7 @@ class BoardScreenEquationSolverTest {
         var solveCount = 0
         var insertCount = 0
         var selectedOp: MathOperation? = null
+        var askedPrompt: String? = null
         val sampleResult = sampleResult()
         val eq = sampleEquation("e_eqSolve")
         val base = BoardScreenTestFixtures.sampleUiState()
@@ -76,7 +77,9 @@ class BoardScreenEquationSolverTest {
                         solverState = solverState.copy(operation = it)
                     },
                     onSolveExpression = { solveCount++ },
+                    onSolverInputChanged = { solverState = solverState.copy(result = null) },
                     onInsertSolvedSteps = { _, _ -> insertCount++ },
+                    onAskAutopilotClick = { askedPrompt = it },
                 ) { slotState -> TestStrokeCanvasStandIn(slotState) }
             }
         }
@@ -86,32 +89,76 @@ class BoardScreenEquationSolverTest {
             open = true
             advanceFrames()
             val res = composeTestRule.activity.resources
-            composeTestRule.onNodeWithText(res.getString(R.string.board_equation_solver_op_simplify)).performClick()
-            advanceFrames()
-            assertEquals(MathOperation.SIMPLIFY, selectedOp)
-
-            val solveBtn = composeTestRule.onNodeWithText(res.getString(R.string.board_equation_solver_action))
-                .assertIsEnabled()
-            assertMinHeight(solveBtn.getBoundsInRoot())
-            solveBtn.performClick()
-            advanceFrames()
-            assertEquals(1, solveCount)
-
-            val insertBtn = composeTestRule.onNodeWithText(res.getString(R.string.board_equation_solver_insert))
-                .assertIsDisplayed()
-            assertMinHeight(insertBtn.getBoundsInRoot())
-            insertBtn.performClick()
-            advanceFrames()
-            assertEquals(1, insertCount)
-
-            listOf(false, true).forEach { dark ->
-                darkTheme = dark
-                advanceFrames()
-                composeTestRule.onAllNodes(isRoot()).tryPerformAccessibilityChecks()
-            }
+            assertEquals(MathOperation.SIMPLIFY, clickSolverOperations(res) { selectedOp })
+            assertEquals(1, solveAndInsert(res, { solveCount }, { insertCount }))
+            val prompt = checkActionButtonsAndA11y(
+                res = res,
+                setDark = { darkTheme = it },
+                resetResult = { solverState = EquationSolverUiState(result = sampleResult) },
+                getPrompt = { askedPrompt },
+            )
+            assertTrue(prompt.contains("x = 6"))
+            assertEquals(null, solverState.result)
         } finally {
             composeTestRule.mainClock.autoAdvance = true
         }
+    }
+
+    private fun clickSolverOperations(
+        res: android.content.res.Resources,
+        getSelectedOp: () -> MathOperation?,
+    ): MathOperation? {
+        composeTestRule.onNodeWithText(res.getString(R.string.board_equation_solver_op_factor)).performClick()
+        advanceFrames()
+        assertEquals(MathOperation.FACTOR, getSelectedOp())
+        composeTestRule.onNodeWithText(res.getString(R.string.board_equation_solver_op_expand)).performClick()
+        advanceFrames()
+        assertEquals(MathOperation.EXPAND, getSelectedOp())
+        composeTestRule.onNodeWithText(res.getString(R.string.board_equation_solver_op_simplify)).performClick()
+        advanceFrames()
+        return getSelectedOp()
+    }
+
+    private fun solveAndInsert(res: android.content.res.Resources, getSolve: () -> Int, getInsert: () -> Int): Int {
+        val solveBtn = composeTestRule.onNodeWithText(res.getString(R.string.board_equation_solver_action))
+            .assertIsEnabled()
+        assertMinHeight(solveBtn.getBoundsInRoot())
+        solveBtn.performClick()
+        advanceFrames()
+        assertEquals(1, getSolve())
+        val insertBtn = composeTestRule.onNodeWithText(res.getString(R.string.board_equation_solver_insert))
+            .assertIsDisplayed()
+        assertMinHeight(insertBtn.getBoundsInRoot())
+        insertBtn.performClick()
+        advanceFrames()
+        return getInsert()
+    }
+
+    private fun checkActionButtonsAndA11y(
+        res: android.content.res.Resources,
+        setDark: (Boolean) -> Unit,
+        resetResult: () -> Unit,
+        getPrompt: () -> String?,
+    ): String {
+        val askBtn = composeTestRule.onNodeWithText(res.getString(R.string.board_equation_solver_ask_autopilot))
+            .assertIsDisplayed()
+        assertMinHeight(askBtn.getBoundsInRoot())
+        val useBtn = composeTestRule.onNodeWithText(res.getString(R.string.board_equation_solver_use_as_input))
+            .assertIsDisplayed()
+        assertMinHeight(useBtn.getBoundsInRoot())
+        listOf(false, true).forEach { dark ->
+            setDark(dark)
+            advanceFrames()
+            composeTestRule.onAllNodes(isRoot()).tryPerformAccessibilityChecks()
+        }
+        askBtn.performClick()
+        advanceFrames()
+        val prompt = requireNotNull(getPrompt())
+        resetResult()
+        advanceFrames()
+        useBtn.performClick()
+        advanceFrames()
+        return prompt
     }
 
     private fun advanceFrames(count: Int = SOLVER_DIALOG_FRAME_ADVANCES) {

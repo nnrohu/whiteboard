@@ -173,12 +173,17 @@
     <string name="board_equation_solver_label">Math solver (SymPy)</string>
     <string name="board_equation_solver_op_solve">Solve</string>
     <string name="board_equation_solver_op_simplify">Simplify</string>
+    <string name="board_equation_solver_op_factor">Factor</string>
+    <string name="board_equation_solver_op_expand">Expand</string>
     <string name="board_equation_solver_op_evaluate">Evaluate</string>
     <string name="board_equation_solver_op_differentiate">Differentiate</string>
     <string name="board_equation_solver_op_integrate">Integrate</string>
     <string name="board_equation_solver_action">Solve with SymPy</string>
     <string name="board_equation_solver_working">Solving…</string>
     <string name="board_equation_solver_insert">Insert result &amp; steps</string>
+    <string name="board_equation_solver_use_as_input">Use as input</string>
+    <string name="board_equation_solver_ask_autopilot">Ask Autopilot to explain</string>
+    <string name="board_equation_solver_autopilot_prompt">Explain step by step how to %1$s %2$s (verified SymPy result: %3$s).</string>
     <string name="board_equation_solver_result_label">Result: %1$s</string>
 
     <string name="board_image_alt_dialog_add_title">Describe image</string>
