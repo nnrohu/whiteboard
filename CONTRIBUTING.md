@@ -33,13 +33,15 @@ git remote add upstream https://github.com/nnrohu/whiteboard.git
 
 ### Branches and commits
 
-- Create a focused branch off `main`, e.g. `feat/42-lasso-select` or `<role>/<issue>-<short-name>` (matching [AGENTS.md](AGENTS.md)).
-- Use [Conventional Commits](https://www.conventionalcommits.org/) for commit messages and PR titles, with the module name as scope:
+- Create a focused branch off `main`:
+  - Issue-backed PRs (contributors): `<role>/<issue>-<short-name>`, e.g. `a5/42-lasso-select` (matching [AGENTS.md](AGENTS.md)).
+  - Maintainer sprint PRs linked to an approved sprint plan: `<role>/s<sprint>-<task>-<short-name>`, e.g. `a5/s23-04-geometry-box-ui`.
+- Use single-scope [Conventional Commits](https://www.conventionalcommits.org/) for commit messages and PR titles, with one primary module name as scope (no comma-separated scopes or types):
   - `feat(board): add lasso selection`
   - `fix(data): handle empty board summary rebuild`
   - `test(app): scroll toolbar rail before colour assertion`
   - `docs(readme): document local setup`
-- Keep pull requests small (ideally under ~400 changed lines) and focused on one concern.
+- Keep pull requests small (ideally under ~400 changed non-generated lines) and focused on one concern.
 - Breaking changes to schemas in `contracts/` require bumping the major version and adding an ADR in [docs/adr/](docs/adr/).
 
 ### Architecture and style rules
@@ -105,10 +107,12 @@ Fill out the **Dependency proposal** table in the pull request template. Note th
 
 ## Pull request checklist
 
-- Fill in every section of [`.github/PULL_REQUEST_TEMPLATE.md`](.github/PULL_REQUEST_TEMPLATE.md) (write `None` rather than deleting sections).
-- Reference official documentation or changelogs under **References**.
+- Keep every heading in [`.github/PULL_REQUEST_TEMPLATE.md`](.github/PULL_REQUEST_TEMPLATE.md) (`What changed`, `Architecture impact`, `References`, `Skills updated`, `Dependency proposal`, `How I tested`, `Screenshots`, `Checklist`) — write `None` rather than deleting sections.
+- Link an issue (`Closes #…`) or, for maintainer sprint PRs, record `Sprint task: S<n>-<id>`.
+- Reference public official documentation URLs or changelogs under **References** (never private `kb://` URIs); internal ADRs/specs may be listed alongside them.
+- Record `Skills updated` (write `None (checked)` after verifying, or list updates).
 - Never commit secrets, API keys, signing keystores, or real student data.
-- Make sure GitHub Actions CI passes.
+- Make sure GitHub Actions CI (`Check`, `Backend`, and `PR Hygiene`) passes. Once multiple contributors collaborate on `main`, enable required approvals (≥ 1) and code-owner reviews in GitHub branch protection.
 
 ## License
 

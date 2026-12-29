@@ -5,7 +5,7 @@ Deterministic server-side helper library planned in [ADR 0005](../../docs/adr/00
 ## Math solver (`chalkmate_tools.math_solver`)
 
 - Uses **SymPy** (`>= 1.14.0`, BSD-3-Clause) strictly behind a Python `ast.parse(..., mode="eval")` whitelist compiler (never `eval()` or unsafe `sympy.sympify()`).
-- Operations: `evaluate`, `simplify`, `solve`, `differentiate`, `integrate`.
+- Operations: `evaluate`, `simplify`, `factor`, `expand`, `solve`, `differentiate`, `integrate`.
 - Safety guardrails: `MAX_EXPRESSION_LENGTH = 200`, `MAX_AST_NODES = 64`, `MAX_EXPONENT = 12`, allow-listed symbols (`x, y, z, t, a, b, c`), constants (`pi`, `e`, `E`), and single-argument functions (`sin`, `cos`, `tan`, `sqrt`, `log`, `exp`, `abs`/`Abs`).
 
 ## Checks
