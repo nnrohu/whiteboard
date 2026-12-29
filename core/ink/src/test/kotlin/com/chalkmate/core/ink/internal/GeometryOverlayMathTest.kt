@@ -61,7 +61,11 @@ class GeometryOverlayMathTest {
             snapEnabled = true,
         )
         assertEquals(GeometryDragHandle.PRIMARY_KNOB, GeometryOverlayMath.hitTestHandle(start, 950.0, 450.0))
-        val expanded = GeometryOverlayMath.applyDrag(start, GeometryDragHandle.PRIMARY_KNOB, 1100.0, 450.0, 150.0, 0.0)
+        val expanded = GeometryOverlayMath.applyDrag(
+            start,
+            GeometryDragHandle.PRIMARY_KNOB,
+            GeometryDragSample(pageX = 1100.0, pageY = 450.0, deltaX = 150.0, deltaY = 0.0),
+        )
         assertEquals(300.0, expanded.primarySize, 0.01)
         assertTrue(GeometryOverlayMath.formatReadout(expanded).contains("r = 3.0 cm"))
         assertTrue(GeometryOverlayMath.formatReadout(expanded).contains("d = 6.0 cm"))

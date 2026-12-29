@@ -40,6 +40,9 @@ internal enum class GeometryDragHandle {
     SECONDARY_KNOB,
 }
 
+/** Sampled page-space drag position and delta from the previous pointer event (`S23-03`, `S24-03`). */
+internal data class GeometryDragSample(val pageX: Double, val pageY: Double, val deltaX: Double, val deltaY: Double)
+
 /** Pure hit-test, drag, and live calculation readout helpers for `InkGeometryOverlay` (`S23-03`). */
 internal object GeometryOverlayMath {
     fun hitTestHandle(state: GeometryOverlayState, pageX: Double, pageY: Double): GeometryDragHandle =
@@ -49,25 +52,21 @@ internal object GeometryOverlayMath {
             GeometryOverlayTool.COMPASS -> hitTestCompass(state, pageX, pageY)
         }
 
-    @Suppress("LongParameterList")
     fun applyDrag(
         state: GeometryOverlayState,
         handle: GeometryDragHandle,
-        pageX: Double,
-        pageY: Double,
-        deltaX: Double,
-        deltaY: Double,
+        sample: GeometryDragSample,
     ): GeometryOverlayState = when (handle) {
         GeometryDragHandle.NONE -> state
 
         GeometryDragHandle.BODY -> state.copy(
-            centerX = (state.centerX + deltaX).coerceIn(0.0, Page.WIDTH),
-            centerY = (state.centerY + deltaY).coerceIn(0.0, Page.HEIGHT),
+            centerX = (state.centerX + sample.deltaX).coerceIn(0.0, Page.WIDTH),
+            centerY = (state.centerY + sample.deltaY).coerceIn(0.0, Page.HEIGHT),
         )
 
-        GeometryDragHandle.PRIMARY_KNOB -> applyPrimaryKnobDrag(state, pageX, pageY)
+        GeometryDragHandle.PRIMARY_KNOB -> applyPrimaryKnobDrag(state, sample.pageX, sample.pageY)
 
-        GeometryDragHandle.SECONDARY_KNOB -> applySecondaryKnobDrag(state, pageX, pageY)
+        GeometryDragHandle.SECONDARY_KNOB -> applySecondaryKnobDrag(state, sample.pageX, sample.pageY)
     }
 
     /** Formats the primary live readout badge displayed directly on the active drafting tool. */
