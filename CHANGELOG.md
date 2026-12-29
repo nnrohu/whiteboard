@@ -6,6 +6,24 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-12-29
+
+### Added
+- **Interactive Geometry Toolbox (`S23-01`–`S23-04`, 100% offline):**
+  - Pure-Kotlin models, snapping, and grouped commit use case (`GeometryToolbox.kt`, `CommitGeometryUseCase.kt` in `core:domain`) + viewport-scaled native overlay (`InkGeometryOverlay` in `core:ink`) with live metric readouts (`100 page units = 1.0 cm`):
+    - **Ruler:** drag/rotate straightedge with metric ticks, gentle snap (`0°/15°/45°/90°`), live `L = cm · °` readout, and **`Draw edge`** (`Element.Stroke`).
+    - **Protractor (`180°`) & Perigon (`360°`):** drag pivot & angle arm with live `θ = ° · rad · r = cm` readout and **`Stamp angle`** committing 2 rays + arc + degree label (`Element.Text`) in one undoable `GroupId`.
+    - **Compass:** drag needle pivot & pencil arm with quick sweep presets (`90°`/`180°`/`360°`), live `r = cm · d = cm · C = cm` (or `r = cm · θ = ° · s = cm` for arcs) readout, committing crisp `ShapeKind.ELLIPSE` (`>= 359.5°`) or sampled arc stroke in one undoable `GroupId`.
+  - Floating **Geometry Box** tray wired from `Shapes` (and compact `"Insert"` menu) via `app/BoardInkSurfaceMapping.kt` (`ADR 0007` preserved; zero `core:ink` dependency in `feature:board`).
+- **Math Solver v2 & Autopilot Handoff (`S23-05`–`S23-06`):**
+  - AST-whitelisted **`factor`** (`sympy.factor`) and **`expand`** (`sympy.expand`) operations added to `backend/tools/` (`chalkmate-tools`), `backend/agent-gateway/` (`POST /v1/tools/math/solve` + server-only `verify_math`, deployed live to `https://3.6.120.164.sslip.io` with zero raw expression logging), and `core:domain` `MathOperation`.
+  - **`Factor`** and **`Expand`** chips in the Equation dialog, **`Use as input`** (chains results back into the LaTeX field and clears stale feedback), and **`Ask Autopilot to explain`** navigating to `ChalkmateRoute.Autopilot(boardId, pageId, initialPrompt)` with a pre-filled prompt and **zero auto-send**.
+- **`OfflineV14GeometryToolboxE2eTest` (`S23-08`)** covering `Ruler`, `Perigon 360°`, `Compass` single-step undo, horizontal tray scroll `Close`, loopback `Factor`, `Use as input`, and `Ask Autopilot to explain` (asserting 0 `/v1/agent/runs` calls).
+
+### Changed
+- **Test reliability (`S23-07`):** replaced fixed `100 ms`/`80 ms` pixel-check sleeps in `InkPresentSurfaceTest` with bounded `awaitCondition` polling; extended `MainActivityUiConfigurationTest.awaitRecreation` to `20 s` with `runCatching` configuration guard for slower OEM theme switches.
+- **Verification (`S23-08`):** `SM-M526B` (USB Android 13: **`142/142`** — `:core:data` `16/16`, `:core:ink` `49/49`, `:core:recognition` `1/1`, `:app` `18/18`, `:e2e` `58/58`), `Pixel_Tablet` (API 36: **`142/142`** — `16/16`, `49/49`, `1/1`, `18/18`, `58/58`), `Api24_Tablet` (API 24: `16/16`, `48/48`, `1/1`, `18/18`, `55/58` + `1/1` solo, `2` known `am kill` skips, `OfflineV14` `59.740 s`). Release APK: **`38,931,828 B`** (`+40,700 B` vs `v0.14.0`), exact 6 allow-listed permissions (`status: OK`), `allowBackup="false"`, `FORBIDDEN_HITS = {}`.
+
 ## [0.14.0] - 2026-12-29
 
 ### Added
