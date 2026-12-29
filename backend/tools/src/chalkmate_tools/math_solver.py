@@ -13,7 +13,7 @@ from typing import Any, Literal
 
 import sympy
 
-MathOperation = Literal["evaluate", "simplify", "solve", "differentiate", "integrate"]
+MathOperation = Literal["evaluate", "simplify", "factor", "expand", "solve", "differentiate", "integrate"]
 
 MAX_EXPRESSION_LENGTH = 200
 MAX_AST_NODES = 64
@@ -81,6 +81,10 @@ def solve_math(
         return _handle_evaluate(cleaned, expr)
     if operation == "simplify":
         return _handle_simplify(cleaned, expr)
+    if operation == "factor":
+        return _handle_factor(cleaned, expr)
+    if operation == "expand":
+        return _handle_expand(cleaned, expr)
     if operation == "differentiate":
         target = _select_variable(expr, variable)
         diff_expr = sympy.simplify(sympy.diff(expr, target))
@@ -147,6 +151,30 @@ def _handle_simplify(cleaned: str, expr: Any) -> MathSolveResult:
         result=str(simplified),
         latex=sympy.latex(simplified),
         steps=(f"Expression: {cleaned}", f"Simplified: {simplified}"),
+    )
+
+
+def _handle_factor(cleaned: str, expr: Any) -> MathSolveResult:
+    factored = sympy.factor(expr)
+    return MathSolveResult(
+        operation="factor",
+        input_expression=cleaned,
+        variable=None,
+        result=str(factored),
+        latex=sympy.latex(factored),
+        steps=(f"Expression: {cleaned}", f"Factored: {factored}"),
+    )
+
+
+def _handle_expand(cleaned: str, expr: Any) -> MathSolveResult:
+    expanded = sympy.expand(expr)
+    return MathSolveResult(
+        operation="expand",
+        input_expression=cleaned,
+        variable=None,
+        result=str(expanded),
+        latex=sympy.latex(expanded),
+        steps=(f"Expression: {cleaned}", f"Expanded: {expanded}"),
     )
 
 

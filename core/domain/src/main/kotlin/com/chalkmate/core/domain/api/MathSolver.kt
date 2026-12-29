@@ -7,6 +7,8 @@ const val MAX_MATH_EXPRESSION_LENGTH: Int = 200
 enum class MathOperation {
     EVALUATE,
     SIMPLIFY,
+    FACTOR,
+    EXPAND,
     SOLVE,
     DIFFERENTIATE,
     INTEGRATE,
