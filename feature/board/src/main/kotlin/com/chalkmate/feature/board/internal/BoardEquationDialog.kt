@@ -73,6 +73,7 @@ internal fun EquationElementDialog(
     onSolveExpression: (String) -> Unit = {},
     onSolverInputChanged: () -> Unit = {},
     onInsertSolvedSteps: (ColorToken, Double) -> Unit = { _, _ -> },
+    onAskAutopilotClick: (String) -> Unit = {},
 ) {
     var latex by remember(dialogKey) { mutableStateOf(initialLatex) }
     var color by remember(dialogKey) { mutableStateOf(initialColor) }
@@ -83,37 +84,29 @@ internal fun EquationElementDialog(
     } else {
         null
     }
+    val onAsk: (String) -> Unit = { prompt ->
+        onDismiss()
+        onAskAutopilotClick(prompt)
+    }
+    val onLatex: (String) -> Unit = {
+        latex = it
+        onSolverInputChanged()
+    }
+    val titleRes = if (isEditing) {
+        R.string.board_equation_dialog_edit_title
+    } else {
+        R.string.board_equation_dialog_add_title
+    }
     val canSave = trimmedLength in 1..Element.Equation.MAX_LENGTH
-
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = {
-            Text(
-                text = stringResource(
-                    if (isEditing) {
-                        R.string.board_equation_dialog_edit_title
-                    } else {
-                        R.string.board_equation_dialog_add_title
-                    },
-                ),
-            )
-        },
+        title = { Text(text = stringResource(titleRes)) },
         text = {
             EquationDialogBody(
-                latex = latex,
-                color = color,
-                size = size,
-                errorText = errorText,
-                solverState = solverState,
-                onLatexChange = {
-                    latex = it
-                    onSolverInputChanged()
-                },
-                onSizeChange = { size = it },
-                onColorChange = { color = it },
-                onSelectSolverOperation = onSelectSolverOperation,
-                onSolveClick = { onSolveExpression(latex) },
-                onInsertResultClick = { onInsertSolvedSteps(color, size) },
+                latex = latex, color = color, size = size, errorText = errorText, solverState = solverState,
+                onLatexChange = onLatex, onSizeChange = { size = it }, onColorChange = { color = it },
+                onSelectSolverOperation = onSelectSolverOperation, onSolveClick = { onSolveExpression(latex) },
+                onInsertResultClick = { onInsertSolvedSteps(color, size) }, onAskAutopilotClick = onAsk,
             )
         },
         confirmButton = {
@@ -147,6 +140,7 @@ private fun EquationDialogBody(
     onSelectSolverOperation: (MathOperation) -> Unit,
     onSolveClick: () -> Unit,
     onInsertResultClick: () -> Unit,
+    onAskAutopilotClick: (String) -> Unit,
 ) {
     val sectionSpacing = dimensionResource(R.dimen.board_dialog_section_spacing)
     val itemSpacing = dimensionResource(R.dimen.board_dialog_item_spacing)
@@ -181,6 +175,8 @@ private fun EquationDialogBody(
             onOperationSelected = onSelectSolverOperation,
             onSolveClick = onSolveClick,
             onInsertResultClick = onInsertResultClick,
+            onUseAsInputClick = { nextLatex -> onLatexChange(nextLatex) },
+            onAskAutopilotClick = onAskAutopilotClick,
         )
         TextSizeSelectorRow(
             selectedSize = size,

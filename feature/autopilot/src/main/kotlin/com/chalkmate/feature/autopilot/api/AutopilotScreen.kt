@@ -63,6 +63,7 @@ fun AutopilotRoute(
     onBackClick: () -> Unit,
     onDraftApplied: () -> Unit,
     modifier: Modifier = Modifier,
+    initialPrompt: String? = null,
     onOpenSettingsClick: () -> Unit = {},
     onDraftAppliedPage: ((PageId?) -> Unit)? = null,
     viewModel: AutopilotViewModel = hiltViewModel(),
@@ -70,6 +71,9 @@ fun AutopilotRoute(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     LaunchedEffect(boardId, pageId) {
         viewModel.bindBoard(boardId, pageId)
+    }
+    LaunchedEffect(initialPrompt) {
+        viewModel.applyInitialPromptIfEmpty(initialPrompt)
     }
     LaunchedEffect(uiState.phase) {
         if (uiState.phase == AutopilotPhase.APPLIED) {

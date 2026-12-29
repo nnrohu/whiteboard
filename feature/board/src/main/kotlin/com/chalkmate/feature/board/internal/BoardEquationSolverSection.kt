@@ -17,6 +17,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -33,6 +34,8 @@ import com.chalkmate.feature.board.api.EquationSolverUiState
 private val SOLVER_OPERATIONS: List<Pair<MathOperation, Int>> = listOf(
     MathOperation.SOLVE to R.string.board_equation_solver_op_solve,
     MathOperation.SIMPLIFY to R.string.board_equation_solver_op_simplify,
+    MathOperation.FACTOR to R.string.board_equation_solver_op_factor,
+    MathOperation.EXPAND to R.string.board_equation_solver_op_expand,
     MathOperation.EVALUATE to R.string.board_equation_solver_op_evaluate,
     MathOperation.DIFFERENTIATE to R.string.board_equation_solver_op_differentiate,
     MathOperation.INTEGRATE to R.string.board_equation_solver_op_integrate,
@@ -47,6 +50,8 @@ internal fun EquationSolverSection(
     onOperationSelected: (MathOperation) -> Unit,
     onSolveClick: () -> Unit,
     onInsertResultClick: () -> Unit,
+    onUseAsInputClick: (String) -> Unit = {},
+    onAskAutopilotClick: (String) -> Unit = {},
 ) {
     val targetMin = ChalkmateDimensions.TouchTargetMin
     val canSolve = !solverState.isSolving && latex.trim().length in 1..MAX_MATH_EXPRESSION_LENGTH
@@ -89,14 +94,23 @@ internal fun EquationSolverSection(
             )
         }
         EquationSolverFeedbackCard(
+            latex = latex,
             solverState = solverState,
             onInsertResultClick = onInsertResultClick,
+            onUseAsInputClick = onUseAsInputClick,
+            onAskAutopilotClick = onAskAutopilotClick,
         )
     }
 }
 
 @Composable
-private fun EquationSolverFeedbackCard(solverState: EquationSolverUiState, onInsertResultClick: () -> Unit) {
+private fun EquationSolverFeedbackCard(
+    latex: String,
+    solverState: EquationSolverUiState,
+    onInsertResultClick: () -> Unit,
+    onUseAsInputClick: (String) -> Unit,
+    onAskAutopilotClick: (String) -> Unit,
+) {
     val error = solverState.errorMessage
     val result = solverState.result
     when {
@@ -107,38 +121,79 @@ private fun EquationSolverFeedbackCard(solverState: EquationSolverUiState, onIns
             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
         )
 
-        result != null -> Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(ChalkmateDimensions.BarCornerRadius),
-            color = MaterialTheme.colorScheme.surfaceVariant,
-            border = BorderStroke(ChalkmateDimensions.ToggleBorderStroke, MaterialTheme.colorScheme.outlineVariant),
+        result != null -> {
+            val explainPrompt = stringResource(
+                R.string.board_equation_solver_autopilot_prompt,
+                result.operation.name.lowercase(),
+                latex.trim(),
+                result.result,
+            )
+            EquationSolverResultCard(
+                resultText = result.result,
+                steps = result.steps,
+                onInsertResultClick = onInsertResultClick,
+                onUseAsInputClick = { onUseAsInputClick(result.result) },
+                onAskAutopilotClick = { onAskAutopilotClick(explainPrompt) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun EquationSolverResultCard(
+    resultText: String,
+    steps: List<String>,
+    onInsertResultClick: () -> Unit,
+    onUseAsInputClick: () -> Unit,
+    onAskAutopilotClick: () -> Unit,
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(ChalkmateDimensions.BarCornerRadius),
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        border = BorderStroke(ChalkmateDimensions.ToggleBorderStroke, MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(ChalkmateDimensions.AnnouncementHorizontalPadding),
+            verticalArrangement = Arrangement.spacedBy(ChalkmateDimensions.BarItemSpacing),
         ) {
-            Column(
+            Text(
+                text = stringResource(R.string.board_equation_solver_result_label, resultText),
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            )
+            steps.forEachIndexed { idx, step ->
+                Text(
+                    text = "${idx + 1}. $step",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Button(
+                onClick = onInsertResultClick,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(ChalkmateDimensions.AnnouncementHorizontalPadding),
-                verticalArrangement = Arrangement.spacedBy(ChalkmateDimensions.BarItemSpacing),
+                    .sizeIn(minHeight = ChalkmateDimensions.TouchTargetMin),
             ) {
-                Text(
-                    text = stringResource(R.string.board_equation_solver_result_label, result.result),
-                    style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                )
-                result.steps.forEachIndexed { idx, step ->
-                    Text(
-                        text = "${idx + 1}. $step",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Button(
-                    onClick = onInsertResultClick,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .sizeIn(minHeight = ChalkmateDimensions.TouchTargetMin),
-                ) {
-                    Text(text = stringResource(R.string.board_equation_solver_insert))
-                }
+                Text(text = stringResource(R.string.board_equation_solver_insert))
+            }
+            OutlinedButton(
+                onClick = onUseAsInputClick,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .sizeIn(minHeight = ChalkmateDimensions.TouchTargetMin),
+            ) {
+                Text(text = stringResource(R.string.board_equation_solver_use_as_input))
+            }
+            TextButton(
+                onClick = onAskAutopilotClick,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .sizeIn(minHeight = ChalkmateDimensions.TouchTargetMin),
+            ) {
+                Text(text = stringResource(R.string.board_equation_solver_ask_autopilot))
             }
         }
     }

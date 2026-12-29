@@ -67,6 +67,7 @@ class AutopilotViewModel internal constructor(
     private var activePageId: PageId? = null
     private var streamJob: Job? = null
     private var pageLabelsById: Map<PageId, String> = emptyMap()
+    private var appliedInitialPrompt: String? = null
 
     fun bindBoard(boardId: BoardId, activePageId: PageId) {
         this.boardId = boardId
@@ -79,6 +80,15 @@ class AutopilotViewModel internal constructor(
                 }?.toMap().orEmpty()
             }
             pageLabelsById = labels
+        }
+    }
+
+    /** Pre-fills [prompt] once when arriving from another screen (zero auto-send). */
+    fun applyInitialPromptIfEmpty(prompt: String?) {
+        val cleaned = prompt?.trim()?.takeIf { it.isNotEmpty() } ?: return
+        if (appliedInitialPrompt != cleaned && _uiState.value.prompt.isBlank()) {
+            appliedInitialPrompt = cleaned
+            onPromptChanged(cleaned)
         }
     }
 
