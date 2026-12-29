@@ -25,6 +25,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import com.chalkmate.core.designsystem.ChalkmateDimensions
 import com.chalkmate.core.designsystem.ChalkmateIcons
 import com.chalkmate.core.designsystem.ChalkmateTheme
@@ -61,6 +62,10 @@ internal fun LassoSelectionBar(
     onRotateRight: () -> Unit = {},
     onRotate90: () -> Unit = {},
     onResetRotation: () -> Unit = {},
+    showFlip: Boolean = false,
+    canFlip: Boolean = false,
+    onFlipHorizontal: () -> Unit = {},
+    onFlipVertical: () -> Unit = {},
     compactArrangeMenu: Boolean = false,
 ) {
     Surface(
@@ -76,6 +81,7 @@ internal fun LassoSelectionBar(
             showConvertToText, onConvertToText,
             showZOrder, onBringToFront, onSendToBack, onCopy, onDuplicate, onDelete, onClear,
             showRotate, canResetRotation, onRotateLeft, onRotateRight, onRotate90, onResetRotation,
+            showFlip, canFlip, onFlipHorizontal, onFlipVertical,
             compactArrangeMenu,
         )
     }
@@ -105,6 +111,10 @@ private fun LassoSelectionRow(
     onRotateRight: () -> Unit,
     onRotate90: () -> Unit,
     onResetRotation: () -> Unit,
+    showFlip: Boolean,
+    canFlip: Boolean,
+    onFlipHorizontal: () -> Unit,
+    onFlipVertical: () -> Unit,
     compactArrangeMenu: Boolean,
 ) {
     val onSurface = MaterialTheme.colorScheme.onSurface
@@ -143,6 +153,7 @@ private fun LassoSelectionRow(
         LassoArrangeOrRotationControls(
             compactArrangeMenu, enabled, tint, showZOrder, onBringToFront, onSendToBack,
             showRotate, canResetRotation, onRotateLeft, onRotateRight, onRotate90, onResetRotation,
+            showFlip, canFlip, onFlipHorizontal, onFlipVertical,
         )
         LassoActionButton(
             icon = ChalkmateIcons.DeletePage,
@@ -170,17 +181,95 @@ private fun LassoArrangeOrRotationControls(
     onRotateRight: () -> Unit,
     onRotate90: () -> Unit,
     onResetRotation: () -> Unit,
+    showFlip: Boolean,
+    canFlip: Boolean,
+    onFlipHorizontal: () -> Unit,
+    onFlipVertical: () -> Unit,
 ) {
-    if (compactArrangeMenu && (showZOrder || showRotate)) {
+    val hasArrangeItems = showZOrder || showRotate || showFlip
+    if (compactArrangeMenu && hasArrangeItems) {
         LassoArrangeMenuButton(
             enabled = enabled, tint = tint, showZOrder = showZOrder,
             onBringToFront = onBringToFront, onSendToBack = onSendToBack,
             showRotate = showRotate, canResetRotation = canResetRotation,
             onRotateLeft = onRotateLeft, onRotateRight = onRotateRight,
             onRotate90 = onRotate90, onResetRotation = onResetRotation,
+            showFlip = showFlip, canFlip = canFlip,
+            onFlipHorizontal = onFlipHorizontal, onFlipVertical = onFlipVertical,
         )
-    } else if (showRotate) {
-        LassoRotationButtons(enabled, canResetRotation, tint, onRotateLeft, onRotateRight, onRotate90, onResetRotation)
+    } else {
+        if (showRotate) {
+            LassoRotationButtons(
+                enabled,
+                canResetRotation,
+                tint,
+                onRotateLeft,
+                onRotateRight,
+                onRotate90,
+                onResetRotation,
+            )
+        }
+        if (showFlip) {
+            LassoFlipButtons(enabled, canFlip, onFlipHorizontal, onFlipVertical)
+        }
+    }
+}
+
+@Composable
+private fun LassoFlipButtons(
+    enabled: Boolean,
+    canFlip: Boolean,
+    onFlipHorizontal: () -> Unit,
+    onFlipVertical: () -> Unit,
+) {
+    val onSurface = MaterialTheme.colorScheme.onSurface
+    val flipEnabled = enabled && canFlip
+    val tint = if (flipEnabled) onSurface else onSurface.copy(alpha = DISABLED_ACTION_ALPHA)
+    val disabledReason = stringResource(R.string.board_lasso_flip_disabled_reason)
+    LassoLabeledActionButton(
+        label = stringResource(R.string.board_lasso_flip_h_short),
+        contentDescription = stringResource(R.string.board_lasso_flip_horizontal),
+        enabled = flipEnabled,
+        disabledReason = if (!canFlip) disabledReason else null,
+        tint = tint,
+        onClick = onFlipHorizontal,
+    )
+    LassoLabeledActionButton(
+        label = stringResource(R.string.board_lasso_flip_v_short),
+        contentDescription = stringResource(R.string.board_lasso_flip_vertical),
+        enabled = flipEnabled,
+        disabledReason = if (!canFlip) disabledReason else null,
+        tint = tint,
+        onClick = onFlipVertical,
+    )
+}
+
+@Composable
+private fun LassoLabeledActionButton(
+    label: String,
+    contentDescription: String,
+    enabled: Boolean,
+    disabledReason: String?,
+    tint: Color,
+    onClick: () -> Unit,
+) {
+    val targetMin = ChalkmateDimensions.TouchTargetMin
+    IconButton(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = Modifier
+            .sizeIn(minWidth = targetMin, minHeight = targetMin)
+            .semantics {
+                this.contentDescription = contentDescription
+                if (disabledReason != null) stateDescription = disabledReason
+            },
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge,
+            color = tint,
+            maxLines = 1,
+        )
     }
 }
 

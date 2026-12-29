@@ -19,6 +19,8 @@ import com.chalkmate.core.domain.api.DuplicateElementsUseCase
 import com.chalkmate.core.domain.api.DuplicatePageUseCase
 import com.chalkmate.core.domain.api.ElementClipboard
 import com.chalkmate.core.domain.api.EraseStrokesUseCase
+import com.chalkmate.core.domain.api.FlipAxis
+import com.chalkmate.core.domain.api.FlipSelectionUseCase
 import com.chalkmate.core.domain.api.GeometryToolKind
 import com.chalkmate.core.domain.api.GeometryToolboxState
 import com.chalkmate.core.domain.api.ImportPdfPagesUseCase
@@ -147,6 +149,7 @@ class BoardViewModel(
     private val addEquation: AddEquationUseCase? = null,
     private val updateEquation: UpdateEquationUseCase? = null,
     private val rotateSelection: RotateSelectionUseCase? = null,
+    private val flipSelection: FlipSelectionUseCase? = null,
     private val pageThumbnailProvider: PageThumbnailProvider? = null,
     private val mathSolver: MathSolver? = null,
     private val insertSolvedSteps: InsertSolvedStepsUseCase? = null,
@@ -195,6 +198,7 @@ class BoardViewModel(
         addEquation = dependencies.addEquation,
         updateEquation = dependencies.updateEquation,
         rotateSelection = dependencies.rotateSelection,
+        flipSelection = dependencies.flipSelection,
         pageThumbnailProvider = dependencies.pageThumbnailProvider,
         mathSolver = dependencies.mathSolver,
         insertSolvedSteps = dependencies.insertSolvedSteps,
@@ -859,6 +863,24 @@ class BoardViewModel(
     /** Clears the one-shot rotation announcement after accessibility announces it (`RT1`). */
     fun onRotationFeedbackShown() {
         if (rotation.clearFeedback()) publishUiState(historySnapshots.value)
+    }
+
+    /** Flips the current lasso selection across [axis] in one undoable step (`S24-07`). */
+    fun onFlipSelection(axis: FlipAxis) {
+        val useCase = flipSelection
+        val elementIds = _uiState.value.selectedElementIds.toSet()
+        val pageId = selectedPageId
+        val eligible = !isWritingGroup && useCase != null && elementIds.isNotEmpty()
+        if (eligible && pageId != null) {
+            runReadyGroupCommand { boardId, previous ->
+                if (previous?.board?.pages?.none { it.id == pageId } == true) return@runReadyGroupCommand
+                val ops = useCase(boardId, pageId, elementIds, axis)
+                if (ops.isNotEmpty()) {
+                    val snap = awaitNextSnapshot(previous)
+                    lasso.selectCopiesInSnapshot(ops.map { it.elementId }, snap, pageId)
+                }
+            }
+        }
     }
 
     /** Converts the pure-stroke lasso selection into one editable text element (`HR2`). */
