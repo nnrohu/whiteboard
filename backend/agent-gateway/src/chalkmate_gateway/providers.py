@@ -22,9 +22,9 @@ GEMINI_INPUT_USD_PER_M = 0.30
 GEMINI_OUTPUT_USD_PER_M = 2.50
 MAX_VERIFY_MATH_CALLS = 4
 VERIFY_MATH_TOOL_NAME = "verify_math"
-MathOp = Literal["evaluate", "simplify", "solve", "differentiate", "integrate"]
+MathOp = Literal["evaluate", "simplify", "factor", "expand", "solve", "differentiate", "integrate"]
 ALLOWED_MATH_OPS: frozenset[str] = frozenset(
-    {"evaluate", "simplify", "solve", "differentiate", "integrate"}
+    {"evaluate", "simplify", "factor", "expand", "solve", "differentiate", "integrate"}
 )
 
 SYSTEM_INSTRUCTION = (
@@ -314,7 +314,15 @@ def _verify_math_declaration() -> dict[str, Any]:
                 "expression": {"type": "STRING"},
                 "operation": {
                     "type": "STRING",
-                    "enum": ["evaluate", "simplify", "solve", "differentiate", "integrate"],
+                    "enum": [
+                        "evaluate",
+                        "simplify",
+                        "factor",
+                        "expand",
+                        "solve",
+                        "differentiate",
+                        "integrate",
+                    ],
                 },
                 "variable": {"type": "STRING"},
             },

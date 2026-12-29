@@ -31,6 +31,23 @@ def test_simplify_expression() -> None:
     assert res.result == "x + 1"
 
 
+def test_factor_and_expand_expressions() -> None:
+    factored = solve_math("x^2 - 5*x + 6", operation="factor")
+    assert factored.operation == "factor"
+    assert factored.result == "(x - 3)*(x - 2)"
+    assert "x - 3" in factored.latex and "x - 2" in factored.latex
+
+    expanded = solve_math("(x + 2)^2", operation="expand")
+    assert expanded.operation == "expand"
+    assert expanded.result == "x**2 + 4*x + 4"
+    assert "x^{2}" in expanded.latex
+
+    with pytest.raises(MathSolveError, match="without '='"):
+        solve_math("x^2 - 1 = 0", operation="factor")
+    with pytest.raises(MathSolveError, match="without '='"):
+        solve_math("(x + 1)^2 = 0", operation="expand")
+
+
 def test_evaluate_exact_rational() -> None:
     res = solve_math("1/2 + 1/3", operation="evaluate")
     assert res.result == "5/6"

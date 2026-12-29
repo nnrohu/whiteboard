@@ -27,6 +27,8 @@ class MathSolverTest {
             override suspend fun solve(request: MathSolveRequest): Result<MathSolveResult> = Result.success(expected)
         }
         assertEquals(expected, okSolver.solve(MathSolveRequest("(x^2-1)/(x-1)", MathOperation.SIMPLIFY)).getOrThrow())
+        assertEquals(MathOperation.FACTOR, MathSolveRequest("x^2 - 5*x + 6", MathOperation.FACTOR).operation)
+        assertEquals(MathOperation.EXPAND, MathSolveRequest("(x + 2)^2", MathOperation.EXPAND).operation)
 
         val failSolver = object : MathSolver {
             override suspend fun solve(request: MathSolveRequest): Result<MathSolveResult> =

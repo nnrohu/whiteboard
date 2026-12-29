@@ -82,6 +82,37 @@ async def test_math_endpoint_rejects_unsafe_expression(tmp_path: Path) -> None:
 
 
 @pytest.mark.asyncio
+async def test_math_endpoint_supports_factor_and_expand_without_logging_expr(
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    app = create_app(settings=_settings(tmp_path))
+    factor_expr = "x^2 - 5*x + 6"
+    expand_expr = "(x + 3)^2"
+    with caplog.at_level(logging.INFO, logger="chalkmate_gateway"):
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            token = await _mint_token(client, device_id="dev_mathfact01")
+            headers = {"Authorization": f"Bearer {token}"}
+            r_factor = await client.post(
+                "/v1/tools/math/solve",
+                headers=headers,
+                json={"expression": factor_expr, "operation": "factor"},
+            )
+            r_expand = await client.post(
+                "/v1/tools/math/solve",
+                headers=headers,
+                json={"expression": expand_expr, "operation": "expand"},
+            )
+    assert r_factor.status_code == 200
+    assert r_factor.json()["result"] == "(x - 3)*(x - 2)"
+    assert r_expand.status_code == 200
+    assert r_expand.json()["result"] == "x**2 + 6*x + 9"
+    log_text = "\n".join(record.getMessage() for record in caplog.records)
+    assert factor_expr not in log_text
+    assert expand_expr not in log_text
+
+
+@pytest.mark.asyncio
 async def test_math_endpoint_enforces_rate_limit(tmp_path: Path) -> None:
     app = create_app(settings=_settings(tmp_path, rate_limit=2))
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:

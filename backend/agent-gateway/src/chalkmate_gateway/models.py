@@ -60,12 +60,16 @@ class AgentRunRequest(StrictModel):
 
 class MathSolveRequest(StrictModel):
     expression: str = Field(min_length=1, max_length=200)
-    operation: Literal["evaluate", "simplify", "solve", "differentiate", "integrate"] = "solve"
+    operation: Literal[
+        "evaluate", "simplify", "factor", "expand", "solve", "differentiate", "integrate"
+    ] = "solve"
     variable: str | None = Field(default=None, max_length=4)
 
 
 class MathSolveResponse(StrictModel):
-    operation: Literal["evaluate", "simplify", "solve", "differentiate", "integrate"]
+    operation: Literal[
+        "evaluate", "simplify", "factor", "expand", "solve", "differentiate", "integrate"
+    ]
     variable: str | None
     result: str
     latex: str
