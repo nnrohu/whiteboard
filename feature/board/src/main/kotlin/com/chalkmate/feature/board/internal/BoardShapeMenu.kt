@@ -74,6 +74,8 @@ internal fun ShapesToolPickerButton(
     onToggleFilled: () -> Unit,
     onInsertDiagram: (ClassroomDiagramKind) -> Unit = {},
     onOpenGeometryBox: () -> Unit = {},
+    onOpenGraphPlotter: () -> Unit = {},
+    onOpenCalculator: () -> Unit = {},
 ) {
     val colors = ChalkmateTheme.colors
     val targetMin = ChalkmateDimensions.TouchTargetMin
@@ -122,6 +124,8 @@ internal fun ShapesToolPickerButton(
             onToggleFilled = onToggleFilled,
             onInsertDiagram = onInsertDiagram,
             onOpenGeometryBox = onOpenGeometryBox,
+            onOpenGraphPlotter = onOpenGraphPlotter,
+            onOpenCalculator = onOpenCalculator,
         )
     }
 }
@@ -137,6 +141,8 @@ internal fun ShapesPickerMenu(
     onToggleFilled: () -> Unit,
     onInsertDiagram: (ClassroomDiagramKind) -> Unit = {},
     onOpenGeometryBox: () -> Unit = {},
+    onOpenGraphPlotter: () -> Unit = {},
+    onOpenCalculator: () -> Unit = {},
 ) {
     val minWidth = dimensionResource(R.dimen.board_shape_menu_min_width)
     var showDiagramsDialog by remember { mutableStateOf(false) }
@@ -168,12 +174,7 @@ internal fun ShapesPickerMenu(
                 },
             )
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            GeometryBoxMenuRow(
-                onClick = {
-                    onOpenGeometryBox()
-                    onDismiss()
-                },
-            )
+            StemToolMenuRows(onOpenGeometryBox, onOpenGraphPlotter, onOpenCalculator, onDismiss)
         }
     }
     if (showDiagramsDialog) {
@@ -185,7 +186,28 @@ internal fun ShapesPickerMenu(
 }
 
 @Composable
-private fun GeometryBoxMenuRow(onClick: () -> Unit) {
+private fun StemToolMenuRows(
+    onOpenGeometryBox: () -> Unit,
+    onOpenGraphPlotter: () -> Unit,
+    onOpenCalculator: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    GeometryBoxMenuRow(R.string.board_geometry_box) {
+        onOpenGeometryBox()
+        onDismiss()
+    }
+    GeometryBoxMenuRow(R.string.board_graph_open) {
+        onOpenGraphPlotter()
+        onDismiss()
+    }
+    GeometryBoxMenuRow(R.string.board_calc_open) {
+        onOpenCalculator()
+        onDismiss()
+    }
+}
+
+@Composable
+private fun GeometryBoxMenuRow(@StringRes labelRes: Int, onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -199,7 +221,7 @@ private fun GeometryBoxMenuRow(onClick: () -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(dimensionResource(R.dimen.board_page_list_item_spacing)),
     ) {
         Text(
-            text = stringResource(R.string.board_geometry_box),
+            text = stringResource(labelRes),
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.weight(1f),

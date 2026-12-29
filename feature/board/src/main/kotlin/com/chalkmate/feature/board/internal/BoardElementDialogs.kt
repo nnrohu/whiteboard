@@ -90,6 +90,7 @@ internal fun BoardElementDialogHost(
     EquationDialogHostSlot(
         editingEquation = editingEquation,
         insertBounds = insertEquationBounds,
+        initialInsertLatex = uiState.pendingEquationInitialLatex,
         defaultColor = uiState.penColor,
         solverState = uiState.equationSolver,
         onSave = onSaveEquation,
@@ -117,6 +118,7 @@ internal fun BoardElementDialogHost(
 private fun EquationDialogHostSlot(
     editingEquation: Element.Equation?,
     insertBounds: com.chalkmate.core.model.Bounds?,
+    initialInsertLatex: String,
     defaultColor: ColorToken,
     solverState: EquationSolverUiState,
     onSave: (String, ColorToken, Double) -> Unit,
@@ -129,11 +131,11 @@ private fun EquationDialogHostSlot(
 ) {
     if (editingEquation != null || insertBounds != null) {
         EquationElementDialog(
-            initialLatex = editingEquation?.latex.orEmpty(),
+            initialLatex = editingEquation?.latex ?: initialInsertLatex,
             initialColor = editingEquation?.style?.color ?: defaultColor,
             initialSize = editingEquation?.style?.size ?: DEFAULT_EQUATION_SIZE,
             isEditing = editingEquation != null,
-            dialogKey = editingEquation?.id ?: insertBounds ?: Unit,
+            dialogKey = editingEquation?.id ?: (insertBounds to initialInsertLatex),
             onSave = onSave,
             onDismiss = onDismiss,
             solverState = solverState,

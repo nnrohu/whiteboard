@@ -58,6 +58,8 @@ internal fun ToolInsertControls(
     onInsertImageClick: () -> Unit,
     onInsertDiagram: (ClassroomDiagramKind) -> Unit = {},
     onOpenGeometryBox: () -> Unit = {},
+    onOpenGraphPlotter: () -> Unit = {},
+    onOpenCalculator: () -> Unit = {},
 ) {
     if (compactInsertMenu) {
         CompactInsertMenuButton(
@@ -78,6 +80,8 @@ internal fun ToolInsertControls(
             onInsertImageClick = onInsertImageClick,
             onInsertDiagram = onInsertDiagram,
             onOpenGeometryBox = onOpenGeometryBox,
+            onOpenGraphPlotter = onOpenGraphPlotter,
+            onOpenCalculator = onOpenCalculator,
         )
     } else {
         ShapesToolPickerButton(
@@ -90,6 +94,8 @@ internal fun ToolInsertControls(
             onToggleFilled = onToggleShapeFilled,
             onInsertDiagram = onInsertDiagram,
             onOpenGeometryBox = onOpenGeometryBox,
+            onOpenGraphPlotter = onOpenGraphPlotter,
+            onOpenCalculator = onOpenCalculator,
         )
         ToolToggleButton(
             icon = ChalkmateIcons.TextTool,
@@ -132,6 +138,8 @@ internal fun CompactInsertMenuButton(
     onInsertImageClick: () -> Unit,
     onInsertDiagram: (ClassroomDiagramKind) -> Unit = {},
     onOpenGeometryBox: () -> Unit = {},
+    onOpenGraphPlotter: () -> Unit = {},
+    onOpenCalculator: () -> Unit = {},
 ) {
     val isInsertToolActive = activeShapeKind != null || isTextToolActive
     val activeToolState = when {
@@ -156,6 +164,8 @@ internal fun CompactInsertMenuButton(
             onSelectTextTool = onSelectTextTool,
             onInsertEquationClick = onInsertEquationClick,
             onInsertImageClick = onInsertImageClick,
+            onOpenGraphPlotter = onOpenGraphPlotter,
+            onOpenCalculator = onOpenCalculator,
         )
         ShapesPickerMenu(
             expanded = shapeMenuExpanded,
@@ -166,6 +176,8 @@ internal fun CompactInsertMenuButton(
             onToggleFilled = onToggleShapeFilled,
             onInsertDiagram = onInsertDiagram,
             onOpenGeometryBox = onOpenGeometryBox,
+            onOpenGraphPlotter = onOpenGraphPlotter,
+            onOpenCalculator = onOpenCalculator,
         )
     }
 }
@@ -218,6 +230,8 @@ private fun InsertActionsDropdownMenu(
     onSelectTextTool: () -> Unit,
     onInsertEquationClick: () -> Unit,
     onInsertImageClick: () -> Unit,
+    onOpenGraphPlotter: () -> Unit,
+    onOpenCalculator: () -> Unit,
 ) {
     val minWidth = dimensionResource(R.dimen.board_shape_menu_min_width)
     DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
@@ -262,8 +276,38 @@ private fun InsertActionsDropdownMenu(
                     onInsertImageClick()
                 },
             )
+            InsertStemToolRows(insertActionsEnabled, onDismiss, onOpenGraphPlotter, onOpenCalculator)
         }
     }
+}
+
+@Composable
+private fun InsertStemToolRows(
+    enabled: Boolean,
+    onDismiss: () -> Unit,
+    onOpenGraphPlotter: () -> Unit,
+    onOpenCalculator: () -> Unit,
+) {
+    InsertMenuRow(
+        icon = ChalkmateIcons.Shapes,
+        label = stringResource(R.string.board_graph_open),
+        selected = false,
+        enabled = enabled,
+        onClick = {
+            onDismiss()
+            onOpenGraphPlotter()
+        },
+    )
+    InsertMenuRow(
+        icon = ChalkmateIcons.Equation,
+        label = stringResource(R.string.board_calc_open),
+        selected = false,
+        enabled = enabled,
+        onClick = {
+            onDismiss()
+            onOpenCalculator()
+        },
+    )
 }
 
 @Composable

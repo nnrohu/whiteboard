@@ -90,6 +90,8 @@ internal fun BoardToolbar(
     onInsertImageClick: () -> Unit = {},
     onInsertDiagram: (ClassroomDiagramKind) -> Unit = {},
     onOpenGeometryBox: () -> Unit = {},
+    onOpenGraphPlotter: () -> Unit = {},
+    onOpenCalculator: () -> Unit = {},
     onSelectPenWidthPreset: (PenWidthPreset) -> Unit = {},
     onSelectHighlighterWidthPreset: (HighlighterWidthPreset) -> Unit = {},
     compactInsertMenu: Boolean = false,
@@ -144,6 +146,8 @@ internal fun BoardToolbar(
             onInsertImageClick = onInsertImageClick,
             onInsertDiagram = onInsertDiagram,
             onOpenGeometryBox = onOpenGeometryBox,
+            onOpenGraphPlotter = onOpenGraphPlotter,
+            onOpenCalculator = onOpenCalculator,
             onSelectPenWidthPreset = onSelectPenWidthPreset,
             onSelectHighlighterWidthPreset = onSelectHighlighterWidthPreset,
         )
@@ -240,6 +244,8 @@ private fun ToolbarItemsContent(
     onInsertImageClick: () -> Unit,
     onInsertDiagram: (ClassroomDiagramKind) -> Unit,
     onOpenGeometryBox: () -> Unit,
+    onOpenGraphPlotter: () -> Unit,
+    onOpenCalculator: () -> Unit,
     onSelectPenWidthPreset: (PenWidthPreset) -> Unit,
     onSelectHighlighterWidthPreset: (HighlighterWidthPreset) -> Unit,
 ) {
@@ -249,28 +255,19 @@ private fun ToolbarItemsContent(
         ToolbarDivider(isVertical = isVertical)
     }
     ToolSelectionGroup(
-        uiState = uiState,
-        isVertical = isVertical,
-        isShapeMenuOpen = isShapeMenuOpen,
-        onToggleShapeMenu = onToggleShapeMenu,
-        onDismissShapeMenu = onDismissShapeMenu,
-        compactInsertMenu = compactInsertMenu,
-        isInsertMenuOpen = isInsertMenuOpen,
-        onToggleInsertMenu = onToggleInsertMenu,
-        onDismissInsertMenu = onDismissInsertMenu,
-        onSelectTool = onSelectTool,
-        onSelectLasso = onSelectLasso,
-        onSelectShape = onSelectShape,
-        onToggleShapeFilled = onToggleShapeFilled,
+        uiState = uiState, isVertical = isVertical, isShapeMenuOpen = isShapeMenuOpen,
+        onToggleShapeMenu = onToggleShapeMenu, onDismissShapeMenu = onDismissShapeMenu,
+        compactInsertMenu = compactInsertMenu, isInsertMenuOpen = isInsertMenuOpen,
+        onToggleInsertMenu = onToggleInsertMenu, onDismissInsertMenu = onDismissInsertMenu,
+        onSelectTool = onSelectTool, onSelectLasso = onSelectLasso,
+        onSelectShape = onSelectShape, onToggleShapeFilled = onToggleShapeFilled,
         onSelectTextTool = onSelectTextTool,
         onInsertEquationClick = onInsertEquationClick, onInsertImageClick = onInsertImageClick,
         onInsertDiagram = onInsertDiagram, onOpenGeometryBox = onOpenGeometryBox,
+        onOpenGraphPlotter = onOpenGraphPlotter, onOpenCalculator = onOpenCalculator,
     )
     ToolbarDivider(isVertical = isVertical)
-    StylusOnlyToggle(
-        checked = uiState.stylusOnly,
-        onToggle = onToggleStylusOnly,
-    )
+    StylusOnlyToggle(checked = uiState.stylusOnly, onToggle = onToggleStylusOnly)
     ToolbarDivider(isVertical = isVertical)
     PaletteSection(
         uiState = uiState,
@@ -324,6 +321,8 @@ private fun ToolSelectionGroup(
     onInsertImageClick: () -> Unit,
     onInsertDiagram: (ClassroomDiagramKind) -> Unit,
     onOpenGeometryBox: () -> Unit,
+    onOpenGraphPlotter: () -> Unit,
+    onOpenCalculator: () -> Unit,
 ) {
     val itemSpacing = ChalkmateDimensions.BarItemSpacing
     val groupModifier = Modifier.selectableGroup()
@@ -346,6 +345,8 @@ private fun ToolSelectionGroup(
             onInsertImageClick = onInsertImageClick,
             onInsertDiagram = onInsertDiagram,
             onOpenGeometryBox = onOpenGeometryBox,
+            onOpenGraphPlotter = onOpenGraphPlotter,
+            onOpenCalculator = onOpenCalculator,
         )
     }
 
@@ -388,6 +389,8 @@ private fun ToolButtonsList(
     onInsertImageClick: () -> Unit,
     onInsertDiagram: (ClassroomDiagramKind) -> Unit,
     onOpenGeometryBox: () -> Unit,
+    onOpenGraphPlotter: () -> Unit,
+    onOpenCalculator: () -> Unit,
 ) {
     val drawingMode = !uiState.isLassoActive && uiState.activeShapeKind == null && !uiState.isTextToolActive
     ToolToggleButton(
@@ -428,6 +431,7 @@ private fun ToolButtonsList(
         onSelectTextTool = onSelectTextTool,
         onInsertEquationClick = onInsertEquationClick, onInsertImageClick = onInsertImageClick,
         onInsertDiagram = onInsertDiagram, onOpenGeometryBox = onOpenGeometryBox,
+        onOpenGraphPlotter = onOpenGraphPlotter, onOpenCalculator = onOpenCalculator,
     )
 }
 

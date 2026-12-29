@@ -8,10 +8,13 @@ import com.chalkmate.core.domain.api.AddPageUseCase
 import com.chalkmate.core.domain.api.AddShapeUseCase
 import com.chalkmate.core.domain.api.AddStrokeUseCase
 import com.chalkmate.core.domain.api.AddTextUseCase
+import com.chalkmate.core.domain.api.CalculatorState
 import com.chalkmate.core.domain.api.ClassroomDiagramKind
 import com.chalkmate.core.domain.api.ClearPageUseCase
 import com.chalkmate.core.domain.api.CommitGeometryUseCase
+import com.chalkmate.core.domain.api.CommitGraphPlotUseCase
 import com.chalkmate.core.domain.api.CorruptOpLogException
+import com.chalkmate.core.domain.api.DEFAULT_EQUATION_SIZE
 import com.chalkmate.core.domain.api.DeleteElementsUseCase
 import com.chalkmate.core.domain.api.DispatcherProvider
 import com.chalkmate.core.domain.api.DrawingTool
@@ -23,6 +26,7 @@ import com.chalkmate.core.domain.api.FlipAxis
 import com.chalkmate.core.domain.api.FlipSelectionUseCase
 import com.chalkmate.core.domain.api.GeometryToolKind
 import com.chalkmate.core.domain.api.GeometryToolboxState
+import com.chalkmate.core.domain.api.GraphPlotterState
 import com.chalkmate.core.domain.api.ImportPdfPagesUseCase
 import com.chalkmate.core.domain.api.InsertClassroomDiagramUseCase
 import com.chalkmate.core.domain.api.InsertImageUseCase
@@ -83,8 +87,10 @@ import com.chalkmate.feature.board.internal.BoardRotationController
 import com.chalkmate.feature.board.internal.BoardSavedState
 import com.chalkmate.feature.board.internal.BoardSessionHelpers
 import com.chalkmate.feature.board.internal.BoardShapeSnapController
+import com.chalkmate.feature.board.internal.BoardStemToolsController
 import com.chalkmate.feature.board.internal.BoardViewModelDependencies
 import com.chalkmate.feature.board.internal.NoOpPageOpReader
+import com.chalkmate.feature.board.internal.computeEquationInsertBounds
 import com.chalkmate.feature.board.internal.projectBoardUiState
 import com.chalkmate.feature.board.internal.readPageFirstPreviewSafely
 import com.chalkmate.feature.board.internal.readPageRevisionSafely
@@ -156,6 +162,7 @@ class BoardViewModel(
     private val insertSolvedSteps: InsertSolvedStepsUseCase? = null,
     private val insertDiagram: InsertClassroomDiagramUseCase? = null,
     private val commitGeometry: CommitGeometryUseCase? = null,
+    private val commitGraphPlot: CommitGraphPlotUseCase? = null,
 ) : ViewModel(CoroutineScope(SupervisorJob() + dispatchers.main)) {
 
     @Inject
@@ -205,6 +212,7 @@ class BoardViewModel(
         insertSolvedSteps = dependencies.insertSolvedSteps,
         insertDiagram = dependencies.insertDiagram,
         commitGeometry = dependencies.commitGeometry,
+        commitGraphPlot = dependencies.commitGraphPlot,
     )
 
     private val ioDispatcher = dispatchers.io
@@ -240,6 +248,7 @@ class BoardViewModel(
     private val equation = BoardEquationController()
     private val classroomV2 = BoardClassroomV2Controller()
     private val geometry = BoardGeometryController()
+    private val stemTools = BoardStemToolsController()
     private var hintBoardId: BoardId? = null
     private var currentSettings: SessionSettings = BoardSavedState.readInitialSettings(savedStateHandle)
 
@@ -525,6 +534,82 @@ class BoardViewModel(
     /** Closes the ephemeral Geometry Box overlay without modifying the board (`S23-04`). */
     fun onCloseGeometryToolbox() {
         geometry.close()
+        publishUiState(historySnapshots.value)
+    }
+
+    /** Opens the offline Function Graph Plotter dialog (`S25-07`). */
+    fun onOpenGraphPlotter() {
+        if (isCorruptFlow.value) return
+        lasso.exit()
+        elements.exitTools()
+        geometry.close()
+        stemTools.openGraphPlotter()
+        publishUiState(historySnapshots.value)
+    }
+
+    /** Updates ephemeral Function Graph Plotter state (`S25-07`). */
+    fun onGraphPlotterStateChange(state: GraphPlotterState) {
+        stemTools.updateGraph(state)
+        publishUiState(historySnapshots.value)
+    }
+
+    /** Stamps the plotted graph as one undoable `GroupId` and closes the plotter (`S25-07`). */
+    fun onInsertGraphPlot(state: GraphPlotterState) {
+        val useCase = commitGraphPlot ?: return
+        val pageId = selectedPageId ?: return
+        val axisColor = _uiState.value.penColor
+        stemTools.updateGraph(state)
+        stemTools.closeGraphPlotter()
+        runReadyGroupCommand { boardId, previous ->
+            if (useCase(boardId, pageId, state, axisColor).isNotEmpty()) {
+                waitForNextSnapshot(previous)
+            }
+        }
+    }
+
+    /** Hands the active graph expression off to `EquationElementDialog` with zero auto-send (`S25-07`). */
+    fun onSolveGraphWithSymPy(expression: String) {
+        if (isCorruptFlow.value) return
+        stemTools.closeGraphPlotter()
+        equation.openCreatorWithPrefill(currentViewport, expression)
+        publishUiState(historySnapshots.value)
+    }
+
+    /** Closes the Function Graph Plotter without modifying the board (`S25-07`). */
+    fun onCloseGraphPlotter() {
+        stemTools.closeGraphPlotter()
+        publishUiState(historySnapshots.value)
+    }
+
+    /** Opens the adaptive offline Scientific Calculator (`S25-07`). */
+    fun onOpenCalculator() {
+        if (isCorruptFlow.value) return
+        stemTools.openCalculator()
+        publishUiState(historySnapshots.value)
+    }
+
+    /** Updates ephemeral Scientific Calculator state (`S25-07`). */
+    fun onCalculatorStateChange(state: CalculatorState) {
+        stemTools.updateCalculator(state)
+        publishUiState(historySnapshots.value)
+    }
+
+    /** Inserts a formatted calculator equation via `addEquation` as one undoable step (`S25-07`). */
+    fun onInsertCalculatorResult(equationText: String) {
+        val useCase = addEquation ?: return
+        val pageId = selectedPageId ?: return
+        val color = _uiState.value.penColor
+        val bounds = computeEquationInsertBounds(currentViewport)
+        stemTools.closeCalculator()
+        runReadyGroupCommand { boardId, previous ->
+            useCase(boardId, pageId, bounds, equationText, color, DEFAULT_EQUATION_SIZE)
+            waitForNextSnapshot(previous)
+        }
+    }
+
+    /** Closes the offline Scientific Calculator without modifying the board (`S25-07`). */
+    fun onCloseCalculator() {
+        stemTools.closeCalculator()
         publishUiState(historySnapshots.value)
     }
 
@@ -1372,6 +1457,7 @@ class BoardViewModel(
         elements.exitTools()
         equation.dismissDialog()
         geometry.close()
+        stemTools.closeAll()
         pendingPageId = null
         pageFirstPreview = null
         currentPageRevision = null
@@ -1402,6 +1488,7 @@ class BoardViewModel(
             pendingTextInsertBounds = elements.pendingTextInsertBounds,
             editingTextElementId = elements.editingTextElementId,
             pendingEquationInsertBounds = equation.pendingInsertBounds,
+            pendingEquationInitialLatex = equation.pendingInitialLatex,
             editingEquationElementId = equation.editingElementId,
             editingImageAltElementId = elements.editingImageAltElementId,
             hasPendingImageInsert = elements.hasPendingImageInsert,
@@ -1415,6 +1502,10 @@ class BoardViewModel(
             rotationFeedback = rotation.feedback,
             equationSolver = equation.solverState,
             geometryToolbox = geometry.state,
+            isGraphPlotterOpen = stemTools.isGraphPlotterOpen,
+            graphPlotter = stemTools.graphPlotter,
+            isCalculatorOpen = stemTools.isCalculatorOpen,
+            calculator = stemTools.calculator,
         )
     }
 

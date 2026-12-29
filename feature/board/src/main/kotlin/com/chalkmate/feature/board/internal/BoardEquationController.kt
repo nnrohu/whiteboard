@@ -30,6 +30,9 @@ internal class BoardEquationController {
     var pendingInsertBounds: Bounds? = null
         private set
 
+    var pendingInitialLatex: String = ""
+        private set
+
     var editingElementId: ElementId? = null
         private set
 
@@ -38,18 +41,29 @@ internal class BoardEquationController {
 
     fun openCreator(viewport: Viewport) {
         editingElementId = null
+        pendingInitialLatex = ""
+        pendingInsertBounds = computeEquationInsertBounds(viewport)
+        solverState = EquationSolverUiState()
+    }
+
+    /** Opens the Equation dialog pre-filled with [initialLatex] without sending any network request (`S25-07`). */
+    fun openCreatorWithPrefill(viewport: Viewport, initialLatex: String) {
+        editingElementId = null
+        pendingInitialLatex = initialLatex
         pendingInsertBounds = computeEquationInsertBounds(viewport)
         solverState = EquationSolverUiState()
     }
 
     fun openEditor(elementId: ElementId) {
         pendingInsertBounds = null
+        pendingInitialLatex = ""
         editingElementId = elementId
         solverState = EquationSolverUiState()
     }
 
     fun dismissDialog() {
         pendingInsertBounds = null
+        pendingInitialLatex = ""
         editingElementId = null
         solverState = EquationSolverUiState()
     }

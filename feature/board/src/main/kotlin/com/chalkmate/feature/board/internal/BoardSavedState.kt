@@ -1,8 +1,10 @@
 package com.chalkmate.feature.board.internal
 
 import androidx.lifecycle.SavedStateHandle
+import com.chalkmate.core.domain.api.CalculatorState
 import com.chalkmate.core.domain.api.DrawingTool
 import com.chalkmate.core.domain.api.GeometryToolboxState
+import com.chalkmate.core.domain.api.GraphPlotterState
 import com.chalkmate.core.domain.api.PageOpReader
 import com.chalkmate.core.domain.api.PageRevision
 import com.chalkmate.core.domain.api.PageRevisionReader
@@ -203,6 +205,7 @@ internal fun projectBoardUiState(
     pendingTextInsertBounds: Bounds? = null,
     editingTextElementId: ElementId? = null,
     pendingEquationInsertBounds: Bounds? = null,
+    pendingEquationInitialLatex: String = "",
     editingEquationElementId: ElementId? = null,
     editingImageAltElementId: ElementId? = null,
     hasPendingImageInsert: Boolean = false,
@@ -216,6 +219,10 @@ internal fun projectBoardUiState(
     rotationFeedback: RotationFeedback? = null,
     equationSolver: EquationSolverUiState = EquationSolverUiState(),
     geometryToolbox: GeometryToolboxState = GeometryToolboxState(),
+    isGraphPlotterOpen: Boolean = false,
+    graphPlotter: GraphPlotterState = GraphPlotterState(),
+    isCalculatorOpen: Boolean = false,
+    calculator: CalculatorState = CalculatorState(),
 ): BoardUiState {
     val showPreview = snapshot == null && pageFirstPreview != null && !isCorrupt
     val (pages, resolvedIndex) = resolveVisiblePages(snapshot, pageFirstPreview, showPreview, selectedPageId)
@@ -252,6 +259,7 @@ internal fun projectBoardUiState(
         pendingTextInsertBounds = pendingTextInsertBounds,
         editingTextElementId = editingTextElementId,
         pendingEquationInsertBounds = pendingEquationInsertBounds,
+        pendingEquationInitialLatex = pendingEquationInitialLatex,
         editingEquationElementId = editingEquationElementId,
         editingImageAltElementId = editingImageAltElementId,
         hasPendingImageInsert = hasPendingImageInsert,
@@ -268,6 +276,10 @@ internal fun projectBoardUiState(
         aiAuthoredElementIds = snapshot?.aiAuthoredElementIds.orEmpty(),
         equationSolver = equationSolver,
         geometryToolbox = geometryToolbox,
+        isGraphPlotterOpen = isGraphPlotterOpen,
+        graphPlotter = graphPlotter,
+        isCalculatorOpen = isCalculatorOpen,
+        calculator = calculator,
     )
 }
 
