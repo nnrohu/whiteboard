@@ -27,4 +27,10 @@
     <dimen name="board_page_thumbnail_icon_size">16dp</dimen>
     <dimen name="board_dialog_section_spacing">12dp</dimen>
     <dimen name="board_dialog_item_spacing">8dp</dimen>
+    <dimen name="board_graph_preview_height">136dp</dimen>
+    <dimen name="board_graph_grid_stroke">1dp</dimen>
+    <dimen name="board_graph_axis_stroke">1.5dp</dimen>
+    <dimen name="board_graph_curve_stroke">2.5dp</dimen>
+    <dimen name="board_graph_param_label_width">52dp</dimen>
+    <dimen name="board_graph_body_max_height">660dp</dimen>
 </resources>
