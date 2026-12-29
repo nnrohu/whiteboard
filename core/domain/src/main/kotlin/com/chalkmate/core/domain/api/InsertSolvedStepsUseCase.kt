@@ -19,6 +19,16 @@ private const val STEPS_FONT_SIZE = 28.0
 private const val STEPS_MIN_WIDTH_PX = 640.0
 private const val MAX_STEPS_HEIGHT_PX = 360.0
 
+/** Request payload for [InsertSolvedStepsUseCase] (`S22-04`, `S24-03`). */
+data class SolvedStepsInsertRequest(
+    val boardId: BoardId,
+    val pageId: PageId,
+    val anchorBounds: Bounds,
+    val result: MathSolveResult,
+    val color: ColorToken,
+    val equationSize: Double = DEFAULT_EQUATION_SIZE,
+)
+
 /**
  * Inserts a solved [Element.Equation] together with an optional numbered-steps [Element.Text]
  * block as one atomic, single-step undoable [CanvasOp] group (`S22-04`, ADR 0002, ADR 0020).
@@ -31,47 +41,43 @@ class InsertSolvedStepsUseCase(
     private val clock: Clock = Clock.System,
 ) {
     /** Appends the solved equation and numbered steps sharing one `GroupId`, clamped inside `1600×900`. */
-    @Suppress("LongParameterList")
-    suspend operator fun invoke(
-        boardId: BoardId,
-        pageId: PageId,
-        anchorBounds: Bounds,
-        result: MathSolveResult,
-        color: ColorToken,
-        equationSize: Double = DEFAULT_EQUATION_SIZE,
-    ): List<CanvasOp.AddElement> {
-        val latex = result.latex.ifBlank { result.result }.trim()
+    suspend operator fun invoke(request: SolvedStepsInsertRequest): List<CanvasOp.AddElement> {
+        val latex = request.result.latex.ifBlank { request.result.result }.trim()
         require(latex.length in 1..Element.Equation.MAX_LENGTH) {
             "Equation LaTeX must be 1..${Element.Equation.MAX_LENGTH} characters."
         }
-        val board = requireNotNull(boardReader.getBoard(boardId)) { "Board ${boardId.value} does not exist" }
-        require(board.pages.any { it.id == pageId }) { "Page ${pageId.value} does not exist on board ${boardId.value}" }
+        val board = requireNotNull(boardReader.getBoard(request.boardId)) {
+            "Board ${request.boardId.value} does not exist"
+        }
+        require(board.pages.any { it.id == request.pageId }) {
+            "Page ${request.pageId.value} does not exist on board ${request.boardId.value}"
+        }
         val groupId = idGenerator.nextGroupId()
         val author = Author.Teacher(teacherIdProvider.getOrCreateTeacherId())
         val now = clock.now()
-        val eqBounds = clampBounds(anchorBounds)
+        val eqBounds = clampBounds(request.anchorBounds)
         val ops = mutableListOf(
             CanvasOp.AddElement(
                 opId = idGenerator.nextOpId(),
-                boardId = boardId,
-                pageId = pageId,
+                boardId = request.boardId,
+                pageId = request.pageId,
                 author = author,
                 element = Element.Equation(
                     id = idGenerator.nextElementId(),
                     bounds = eqBounds,
                     latex = latex,
-                    style = TextStyle(font = TextFont.PRINT, color = color, size = equationSize),
+                    style = TextStyle(font = TextFont.PRINT, color = request.color, size = request.equationSize),
                 ),
                 createdAt = now,
                 groupId = groupId,
             ),
         )
-        buildStepsElement(result.steps, eqBounds, color)?.let { textElement ->
+        buildStepsElement(request.result.steps, eqBounds, request.color)?.let { textElement ->
             ops.add(
                 CanvasOp.AddElement(
                     opId = idGenerator.nextOpId(),
-                    boardId = boardId,
-                    pageId = pageId,
+                    boardId = request.boardId,
+                    pageId = request.pageId,
                     author = author,
                     element = textElement,
                     createdAt = now,
