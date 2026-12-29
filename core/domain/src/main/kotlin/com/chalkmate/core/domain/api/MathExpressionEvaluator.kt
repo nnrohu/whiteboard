@@ -3,8 +3,11 @@ package com.chalkmate.core.domain.api
 import com.chalkmate.core.domain.internal.MathExprNode
 import com.chalkmate.core.domain.internal.MathExprParser
 import com.chalkmate.core.domain.internal.evalMathNode
-import java.util.Locale
 import kotlin.math.abs
+import kotlin.math.floor
+import kotlin.math.log10
+import kotlin.math.pow
+import kotlin.math.round
 
 /** Angle unit applied to trigonometric and inverse-trigonometric calls (`S25-02`). */
 enum class AngleUnit {
@@ -43,6 +46,13 @@ object MathExpressionEvaluator {
     private const val ZERO_SNAP_EPSILON: Double = 1e-12
     private const val INTEGER_EPSILON: Double = 1e-10
     private const val MAX_PLAIN_INTEGER: Double = 1e12
+    private const val SIGNIFICANT_DIGITS: Int = 8
+    private const val MANTISSA_MIN: Long = 10_000_000L
+    private const val MANTISSA_OVERFLOW: Long = 100_000_000L
+    private const val DECIMAL_MIN_EXP: Int = -4
+    private const val DECIMAL_MAX_EXP: Int = 11
+    private const val BASE_TEN: Double = 10.0
+    private const val LONG_TEN: Long = 10L
 
     val ALLOWED_VARIABLES: Set<String> = setOf("x", "a", "b", "c", "ans")
 
@@ -73,13 +83,39 @@ object MathExpressionEvaluator {
 
             abs(value) < ZERO_SNAP_EPSILON -> "0"
 
-            abs(value) < MAX_PLAIN_INTEGER && abs(value - kotlin.math.round(value)) < INTEGER_EPSILON ->
-                kotlin.math.round(value).toLong().toString()
+            abs(value) < MAX_PLAIN_INTEGER && abs(value - round(value)) < INTEGER_EPSILON -> round(value).toLong()
+                .toString()
 
-            else -> String.format(Locale.US, "%.8g", value)
-                .replace(Regex("(\\.\\d*?[1-9])0+($|[eE])"), "$1$2")
-                .replace(Regex("\\.0+($|[eE])"), "$1")
+            else -> formatSignificant(value)
         }
         return if (formatted == "-0") "0" else formatted
+    }
+
+    private fun formatSignificant(value: Double): String {
+        val sign = if (value < 0.0) "-" else ""
+        val absVal = abs(value)
+        var exp = floor(log10(absVal)).toInt()
+        var scaled = round(absVal * BASE_TEN.pow(SIGNIFICANT_DIGITS - 1 - exp)).toLong()
+        if (scaled >= MANTISSA_OVERFLOW) {
+            scaled /= LONG_TEN
+            exp++
+        } else if (scaled < MANTISSA_MIN) {
+            scaled = MANTISSA_MIN
+        }
+        val digits = scaled.toString()
+        val body = if (exp in DECIMAL_MIN_EXP..DECIMAL_MAX_EXP) {
+            val decimalPos = exp + 1
+            val raw = when {
+                decimalPos <= 0 -> "0." + "0".repeat(-decimalPos) + digits
+                decimalPos >= digits.length -> digits + "0".repeat(decimalPos - digits.length)
+                else -> digits.substring(0, decimalPos) + "." + digits.substring(decimalPos)
+            }
+            if ('.' in raw) raw.trimEnd('0').trimEnd('.') else raw
+        } else {
+            val frac = digits.substring(1).trimEnd('0')
+            val mantissa = if (frac.isEmpty()) digits.substring(0, 1) else "${digits[0]}.$frac"
+            "${mantissa}e$exp"
+        }
+        return sign + body
     }
 }

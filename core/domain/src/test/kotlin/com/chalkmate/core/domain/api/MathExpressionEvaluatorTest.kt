@@ -74,6 +74,10 @@ class MathExpressionEvaluatorTest {
         assertEquals("0", MathExpressionEvaluator.formatNumber(1e-15))
         assertEquals("42", MathExpressionEvaluator.formatNumber(42.0))
         assertEquals("0.5", MathExpressionEvaluator.formatNumber(0.5))
+        assertEquals("0.3", MathExpressionEvaluator.formatNumber(0.1 + 0.2))
+        assertEquals("-3.1415927", MathExpressionEvaluator.formatNumber(-PI))
+        assertEquals("1e-5", MathExpressionEvaluator.formatNumber(1e-5))
+        assertEquals("1e15", MathExpressionEvaluator.formatNumber(1e15))
         assertEquals("Undefined", MathExpressionEvaluator.formatNumber(Double.NaN))
     }
 }
