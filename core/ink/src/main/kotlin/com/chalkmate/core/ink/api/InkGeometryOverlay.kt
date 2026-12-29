@@ -31,6 +31,7 @@ enum class GeometryOverlayTool {
     PROTRACTOR,
     PERIGON,
     COMPASS,
+    SET_SQUARE,
 }
 
 /**

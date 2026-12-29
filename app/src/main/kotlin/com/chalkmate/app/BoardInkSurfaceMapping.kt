@@ -18,6 +18,7 @@ import com.chalkmate.core.domain.api.DrawingTool
 import com.chalkmate.core.domain.api.GeometryToolKind
 import com.chalkmate.core.domain.api.GeometryToolboxState
 import com.chalkmate.core.domain.api.IdGenerator
+import com.chalkmate.core.domain.api.SetSquarePreset
 import com.chalkmate.core.ink.api.GeometryOverlayState
 import com.chalkmate.core.ink.api.GeometryOverlayStyle
 import com.chalkmate.core.ink.api.GeometryOverlayTool
@@ -160,6 +161,16 @@ private fun GeometryToolboxState.toOverlayStateOrNull(): GeometryOverlayState? =
         snapEnabled = snapEnabled,
     )
 
+    GeometryToolKind.SET_SQUARE -> GeometryOverlayState(
+        tool = GeometryOverlayTool.SET_SQUARE,
+        centerX = setSquare.originX,
+        centerY = setSquare.originY,
+        primarySize = setSquare.baseLength,
+        primaryAngleDegrees = setSquare.angleDegrees,
+        secondaryAngleDegrees = if (setSquare.preset == SetSquarePreset.SQUARE_30_60) 30.0 else 0.0,
+        snapEnabled = snapEnabled,
+    )
+
     null -> null
 }
 
@@ -192,6 +203,20 @@ private fun GeometryToolboxState.applyOverlayUpdate(updated: GeometryOverlayStat
                 radius = updated.primarySize,
                 startAngleDegrees = updated.primaryAngleDegrees,
                 sweepAngleDegrees = updated.secondaryAngleDegrees,
+            ),
+        )
+
+        GeometryOverlayTool.SET_SQUARE -> copy(
+            setSquare = setSquare.copy(
+                originX = updated.centerX,
+                originY = updated.centerY,
+                baseLength = updated.primarySize,
+                angleDegrees = updated.primaryAngleDegrees,
+                preset = if (updated.secondaryAngleDegrees >= 1.0) {
+                    SetSquarePreset.SQUARE_30_60
+                } else {
+                    SetSquarePreset.SQUARE_45
+                },
             ),
         )
     }

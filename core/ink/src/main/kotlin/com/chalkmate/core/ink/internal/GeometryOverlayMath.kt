@@ -50,23 +50,28 @@ internal object GeometryOverlayMath {
             GeometryOverlayTool.RULER -> hitTestRuler(state, pageX, pageY)
             GeometryOverlayTool.PROTRACTOR, GeometryOverlayTool.PERIGON -> hitTestAngleTool(state, pageX, pageY)
             GeometryOverlayTool.COMPASS -> hitTestCompass(state, pageX, pageY)
+            GeometryOverlayTool.SET_SQUARE -> SetSquareOverlayMath.hitTestHandle(state, pageX, pageY)
         }
 
     fun applyDrag(
         state: GeometryOverlayState,
         handle: GeometryDragHandle,
         sample: GeometryDragSample,
-    ): GeometryOverlayState = when (handle) {
-        GeometryDragHandle.NONE -> state
+    ): GeometryOverlayState = if (state.tool == GeometryOverlayTool.SET_SQUARE) {
+        SetSquareOverlayMath.applyDrag(state, handle, sample)
+    } else {
+        when (handle) {
+            GeometryDragHandle.NONE -> state
 
-        GeometryDragHandle.BODY -> state.copy(
-            centerX = (state.centerX + sample.deltaX).coerceIn(0.0, Page.WIDTH),
-            centerY = (state.centerY + sample.deltaY).coerceIn(0.0, Page.HEIGHT),
-        )
+            GeometryDragHandle.BODY -> state.copy(
+                centerX = (state.centerX + sample.deltaX).coerceIn(0.0, Page.WIDTH),
+                centerY = (state.centerY + sample.deltaY).coerceIn(0.0, Page.HEIGHT),
+            )
 
-        GeometryDragHandle.PRIMARY_KNOB -> applyPrimaryKnobDrag(state, sample.pageX, sample.pageY)
+            GeometryDragHandle.PRIMARY_KNOB -> applyPrimaryKnobDrag(state, sample.pageX, sample.pageY)
 
-        GeometryDragHandle.SECONDARY_KNOB -> applySecondaryKnobDrag(state, sample.pageX, sample.pageY)
+            GeometryDragHandle.SECONDARY_KNOB -> applySecondaryKnobDrag(state, sample.pageX, sample.pageY)
+        }
     }
 
     /** Formats the primary live readout badge displayed directly on the active drafting tool. */
@@ -94,6 +99,8 @@ internal object GeometryOverlayMath {
                 "r = ${fmt(rCm)} cm · θ = ${sweep.roundToInt()}° · s = ${fmt(arcLen)} cm"
             }
         }
+
+        GeometryOverlayTool.SET_SQUARE -> SetSquareOverlayMath.formatReadout(state)
     }
 
     fun rulerEndPoint(state: GeometryOverlayState): Pair<Double, Double> {
@@ -190,6 +197,8 @@ private fun applyPrimaryKnobDrag(state: GeometryOverlayState, pageX: Double, pag
             primarySize = dist.coerceIn(MIN_RADIUS_UNITS, MAX_RADIUS_UNITS),
             primaryAngleDegrees = if (state.snapEnabled) snapStep(rawDeg) else rawDeg,
         )
+
+        GeometryOverlayTool.SET_SQUARE -> state
     }
 }
 
