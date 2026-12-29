@@ -6,6 +6,25 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-29
+
+### Added
+- **Live SymPy math solver end-to-end (`S22-02`–`S22-04`, [ADR 0020](docs/adr/0020-sympy-math-solver-and-backend-tools.md)):**
+  - `KtorGatewayMathClient` (`core:network`) + Hilt `MathSolver` adapter (`app`) calling `POST /v1/tools/math/solve` with beta JWT auth, single HTTP `401` refresh retry, `10 s` timeout, FastAPI `detail` error parsing, and zero HTTP when cleared.
+  - Bounded 1-turn server-side `verify_math` tool loop inside `GeminiLlmProvider` (`backend/agent-gateway/`, `MAX_VERIFY_MATH_CALLS = 4`, never forwarded to clients, zero raw expression logging), deployed live to `https://3.6.120.164.sslip.io` without touching `sarkariai-*`.
+  - **`Solve / Simplify`** section in the **Equation dialog** (`feature:board`, `InsertSolvedStepsUseCase` in `core:domain`) supporting `Solve`, `Simplify`, `Evaluate`, `Differentiate`, and `Integrate` with numbered-steps preview, offline feedback, and atomic single-`GroupId` undoable insert.
+- **Offline classroom teaching tools (`S22-05`–`S22-06`, `canvas-ops` `1.6`):**
+  - **Diagram presets** (`Coordinate axes`, `Number line`, `3×3 Table`) inside `Shapes`, inserted as editable `add_shape`/`add_text` ops sharing one undoable `GroupId` (`InsertClassroomDiagramUseCase`).
+  - **`LINE` / `ARROW` angle snapping** (`ShapeAngleSnap` in `core:ink`) snapping drag previews and commits within `±5.5°` of `0°/±15°/±45°/±90°/±135°/±165°/±180°` (length `>= 6.0`).
+  - **Expandable `"Pages"` quick-search** (`BoardPageSearch` in `feature:board`) matching 1-based page number, `"page N"`, title, `Element.Text.text`, and `Element.Equation.latex`, with empty-match state, `>= 48 dp` clear button, and calm tap-to-expand trigger preventing API 24 autofocus / `Back`-swallow (`#342`).
+- **`OfflineV13MathSolverAndToolsE2eTest`** covering loopback SymPy solve + single-step undo, `Coordinate axes` insert + single-step undo, and `"Pages"` quick-search/clear.
+
+### Fixed
+- **`Pages` sheet API 24 Back-press regression (`#342`):** replaced the always-mounted `OutlinedTextField` with a calm clickable `"Search pages"` trigger (`PageSearchTrigger` using `ChalkmateIcons.Search`) that expands on tap and collapses on `Clear page search`, fixing `TeachingElementsE2eTest#reorderPagesPersistsAcrossForceStopAndSupportsUndo` on Android 7.0.
+
+### Changed
+- **Verification (`S22-07`):** `Pixel_Tablet` (API 36: `16/16`, `49/49`, `1/1`, `18/18`, `57/57` + `#342` targeted `2/2`), `Api24_Tablet` (API 24: `16/16`, `48/48`, `1/1`, `18/18`, `54/57` with `2` known `am kill` skips + `#342` fix targeted `2/2`), `vivo I2404` (wireless Android 16: live 4G `Solve with SymPy` `2*x+5=17` -> `Result: x = 6` in **`2 s`**, `:core:data` `16/16`, `:core:ink` `49/49`, `:app` `17/18`; `:core:recognition` GMS stall & `:e2e` wireless drop recorded honestly in `sprint-22-review.md`). Release APK: **`38,891,128 B`** (`+23,504 B` vs `v0.13.0`), exact 6 allow-listed permissions (`status: OK`), `allowBackup="false"`, zero secret/GenAI/SymPy hits.
+
 ## [0.13.0] - 2026-12-26
 
 ### Added

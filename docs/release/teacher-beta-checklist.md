@@ -1,6 +1,6 @@
 # Teacher-Beta Release Checklist
 
-Checklist for cutting, verifying, and sideloading a Chalkmate beta/release APK/AAB (`v0.13.0`, `versionCode = 12`, `S9-07`, `S12-08`, `S16-03`, `S17-07`, `S18-07`, `S19-06`, `S20-06`, `S21-05`, `RB1`, `RB2`, `S1`).
+Checklist for cutting, verifying, and sideloading a Chalkmate beta/release APK/AAB (`v0.14.0`, `versionCode = 13`, `S9-07`, `S12-08`, `S16-03`, `S17-07`, `S18-07`, `S19-06`, `S20-06`, `S21-05`, `S22-07`, `RB1`, `RB2`, `S1`).
 Starting in `v0.4.0` (Sprint 12, [ADR 0015](../adr/0015-mlkit-digital-ink-and-network-allowlist.md) &
 [ADR 0016](../adr/0016-mlkit-workmanager-transitive-permissions.md)), the app stays local-first with
 **zero accounts, zero board uploads, zero OS cloud Auto Backup (`allowBackup="false"`, `S16-04`), and zero ad/crash SDKs**, while bundling ML Kit Digital Ink
@@ -17,7 +17,7 @@ Run from the repository root before every beta cut:
   :architecture-tests:test --no-daemon
 ```
 
-Verified on `v0.12.0` (`S20-08` / `S20-09`; re-verify for `v0.13.0` in `S21-06`–`S21-07`):
+Verified on `v0.13.0` (`S21-06`; re-verified on `v0.14.0` in `S22-07` — see `docs/tasks/sprint-22/sprint-22-review.md`):
 
 - [x] `minifyReleaseWithR8` and `convertShrunkResourcesToBinaryRelease` succeed via signed GitHub Release workflow (`.github/workflows/release.yml`, `chalkmate-v0.12.0.apk` `38.9 MB`, `chalkmate-v0.12.0.aab` `23.5 MB`).
 - [x] `zipalign -c -P 16 -v 4` and 16 KB `LOAD` alignment verified on `arm64-v8a` and `x86_64` `.so` files (`S12-08`).
