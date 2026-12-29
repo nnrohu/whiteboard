@@ -2,6 +2,7 @@ package com.chalkmate.feature.board.internal
 
 import androidx.lifecycle.SavedStateHandle
 import com.chalkmate.core.domain.api.DrawingTool
+import com.chalkmate.core.domain.api.GeometryToolboxState
 import com.chalkmate.core.domain.api.PageOpReader
 import com.chalkmate.core.domain.api.PageRevision
 import com.chalkmate.core.domain.api.PageRevisionReader
@@ -214,6 +215,7 @@ internal fun projectBoardUiState(
     handwritingFeedback: HandwritingFeedback? = null,
     rotationFeedback: RotationFeedback? = null,
     equationSolver: EquationSolverUiState = EquationSolverUiState(),
+    geometryToolbox: GeometryToolboxState = GeometryToolboxState(),
 ): BoardUiState {
     val showPreview = snapshot == null && pageFirstPreview != null && !isCorrupt
     val (pages, resolvedIndex) = resolveVisiblePages(snapshot, pageFirstPreview, showPreview, selectedPageId)
@@ -265,6 +267,7 @@ internal fun projectBoardUiState(
         rotationFeedback = rotationFeedback,
         aiAuthoredElementIds = snapshot?.aiAuthoredElementIds.orEmpty(),
         equationSolver = equationSolver,
+        geometryToolbox = geometryToolbox,
     )
 }
 
