@@ -6,6 +6,27 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.16.0] - 2026-12-29
+
+### Added
+- **Set Square in offline Geometry Box (`S24-04`–`S24-06`):**
+  - Pure-Kotlin `SetSquarePreset` (`45°–45°–90°` & `30°–60°–90°`), `SetSquareState`, `SetSquareMath`, and `CommitGeometryUseCase.commitSetSquareTriangle` (3 edges + 3 angle labels in one undoable `GroupId` clamped inside `1600×900`).
+  - Interactive `SetSquareOverlayMath` / `drawSetSquareOverlay` wired into `InkGeometryOverlay`, `app/BoardInkSurfaceMapping.kt`, and `BoardGeometryBox` (`Set Square`, `45°`, `30°–60°`, `Stamp triangle`, `>= 48 dp`).
+- **Lasso Flip Horizontal & Vertical (`S24-07`):**
+  - Pure-Kotlin `FlipAxis`, `canFlipSelection`, and `FlipSelectionUseCase` mirroring `Element.Stroke` points or reflecting multi-element positions in one undoable `GroupId` under `canvas-ops` `1.6` without mirroring lone `Text`/`Equation`/`Image`/`Shape`.
+  - Wired into wide tablet lasso bars (`Flip H` / `Flip V`) and compact phone `Arrange` dropdown menu (`Flip horizontally` / `Flip vertically`) with TalkBack `stateDescription` when disabled.
+- **Offline Formula Reference Library (`S24-08`–`S24-09`):**
+  - Curated pure-Kotlin `FormulaLibrary` catalog of **110** cards (`47` Mathematics, `33` Physics, `30` Chemistry) validated against `backend/tools/` SymPy allow-listed symbols and functions.
+  - Searchable, subject-filtered `FormulaLibraryDialog` launched from `EquationElementDialog` (`Formulas`) with serif `EquationFormatter` preview, `Insert formula`, and non-auto-sending `Solve with SymPy` pre-fill.
+- **Expanded Offline Classroom Diagrams (`S24-10`–`S24-11`):**
+  - Expanded `ClassroomDiagramKind` from 3 to **15** editable templates across `MATH`, `ORGANIZERS`, and `SCIENCE` (adding `4-quadrant grid`, `2-circle Venn`, `3-circle Venn`, `Right triangle`, `Labeled circle (r/d)`, `Flowchart starter`, `T-chart`, `Timeline`, `4×4 Table`, `Bar chart frame`, `Bohr atom starter`, `Simple circuit frame`).
+  - Kept the 3 quick favorites directly in `Shapes` and added categorized `ClassroomDiagramsDialog` via `"More diagrams…"`.
+- **`OfflineV15StemLibraryAndSetSquareE2eTest` (`S24-12`)** covering `Set Square` stamp/undo, Lasso `Flip H`/`Flip V` undo, loopback `FormulaLibrary` pre-fill (zero `/v1/tools/math/solve` auto-send) + insert/undo, and `More diagrams…` `Science` filter (`Bohr atom starter`) + undo.
+
+### Changed
+- **Ops & code hygiene (`S24-02`, `S24-03`):** bounded `15 s` `/healthz` retry loop in `backend/agent-gateway/deploy/deploy-lightsail.sh`; removed `@Suppress("LongParameterList")` annotations in `core:domain` and `core:ink` using parameter objects (`ArcSamplingSpec`, `SolvedStepsInsertRequest`, `GeometryDragSample`, `AngleTicksSpec`).
+- **Verification (`S24-12`):** `SM-M526B` (USB Android 13: `:core:data` `16/16`, `:core:ink` `49/49`, `:core:recognition` `1/1`, `:app` `18/18`, `OfflineV15` `1/1`), `Pixel_Tablet` (API 36: `16/16`, `49/49`, `1/1`, `18/18`, `1/1`), `Api24_Tablet` (API 24: `16/16`, `48/48`, `1/1`, `18/18`, `1/1`). Release APK: **`38,962,820 B` (`37.16 MiB`)**, exact 6 allow-listed permissions, `allowBackup="false"`, zero secrets/`mpmath`/`.py` files (`2` lowercase `sympy` DEX hits are `FormulaCard.toString()` field names).
+
 ## [0.15.0] - 2026-12-29
 
 ### Added
