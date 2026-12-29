@@ -1,13 +1,13 @@
 # Chalkmate Threat Model (MASVS & DPDP Baseline)
 
-- **Applies to:** `v0.13.0` (`applicationId = com.advik.whiteboard`, `minSdk = 24`)
+- **Applies to:** `v0.14.0` (`applicationId = com.advik.whiteboard`, `minSdk = 24`)
 - **Owner:** A9 Security and privacy reviewer
-- **Last reviewed:** `2026-12-26` (`S14-03`, `S16-03`, `S17-07`, `S18-07`, `S19-06`, `S20-06`, `S21-05`, `SEC1`, `DOC2`)
+- **Last reviewed:** `2026-12-29` (`S14-03`, `S16-03`, `S17-07`, `S18-07`, `S19-06`, `S20-06`, `S21-05`, `S22-03`, `S22-07`, `SEC1`, `DOC2`)
 - **Related ADRs:** [ADR 0002](../adr/0002-canvas-ops-as-single-write-path.md), [ADR 0003](../adr/0003-ai-only-via-backend.md), [ADR 0015](../adr/0015-mlkit-digital-ink-and-network-allowlist.md), [ADR 0016](../adr/0016-mlkit-workmanager-transitive-permissions.md), [ADR 0017](../adr/0017-autopilot-v1-gemini-gateway-and-agent-tools.md), [ADR 0018](../adr/0018-ai-group-undo-redo-and-attribution.md), [ADR 0019](../adr/0019-agent-tools-1-1-temp-page-id-and-draft-selection.md), [ADR 0020](../adr/0020-sympy-math-solver-and-backend-tools.md), [ADR 0021](../adr/0021-default-beta-gateway-and-health-check.md)
 
 ## 1. Product posture & assets
 
-Chalkmate is a local-first Android whiteboard for classroom teachers with **zero user accounts, zero student rosters, zero cloud board sync, and zero ad/crash SDKs**. Starting in `v0.13.0` ([ADR 0021](../adr/0021-default-beta-gateway-and-health-check.md)), fresh installs pre-configure `https://3.6.120.164.sslip.io` (AWS Lightsail `ap-south-1`, Caddy Let's Encrypt HTTPS) as the built-in beta Autopilot gateway default. **Zero requests are sent on launch, drawing, or browsing**; network calls occur only when a teacher explicitly taps **`Test connection`** (`GET /healthz`) in `Settings` or **`Draft lesson`** in `Autopilot`. Tapping **`Clear`** writes an empty-string sentinel (`""`) so opting back into strictly offline mode persists across restarts. All Autopilot drafts run exclusively through `backend/agent-gateway/` (Google Gemini behind `LlmProvider`, short-lived beta JWT, `$1.00/device/UTC day` cap) with zero API keys inside the APK.
+Chalkmate is a local-first Android whiteboard for classroom teachers with **zero user accounts, zero student rosters, zero cloud board sync, and zero ad/crash SDKs**. Starting in `v0.13.0` ([ADR 0021](../adr/0021-default-beta-gateway-and-health-check.md)), fresh installs pre-configure `https://3.6.120.164.sslip.io` (AWS Lightsail `ap-south-1`, Caddy Let's Encrypt HTTPS) as the built-in beta Autopilot gateway default. **Zero requests are sent on launch, drawing, or browsing**; network calls occur only when a teacher explicitly taps **`Test connection`** (`GET /healthz`) in `Settings` or **`Draft lesson`** in `Autopilot`. Tapping **`Clear`** writes an empty-string sentinel (`""`) so opting back into strictly offline mode persists across restarts. All Autopilot drafts run exclusively through `backend/agent-gateway/` (Google Gemini behind `LlmProvider`, bounded 1-turn server-side SymPy `verify_math` loop with zero raw expression logging, short-lived beta JWT, `$1.00/device/UTC day` cap) with zero API keys or SymPy inside the APK.
 
 | Asset | Sensitivity | Storage location |
 | --- | --- | --- |
