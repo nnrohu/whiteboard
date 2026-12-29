@@ -57,6 +57,7 @@ internal fun ToolInsertControls(
     onInsertEquationClick: () -> Unit,
     onInsertImageClick: () -> Unit,
     onInsertDiagram: (ClassroomDiagramKind) -> Unit = {},
+    onOpenGeometryBox: () -> Unit = {},
 ) {
     if (compactInsertMenu) {
         CompactInsertMenuButton(
@@ -76,6 +77,7 @@ internal fun ToolInsertControls(
             onInsertEquationClick = onInsertEquationClick,
             onInsertImageClick = onInsertImageClick,
             onInsertDiagram = onInsertDiagram,
+            onOpenGeometryBox = onOpenGeometryBox,
         )
     } else {
         ShapesToolPickerButton(
@@ -87,6 +89,7 @@ internal fun ToolInsertControls(
             onSelectShape = onSelectShape,
             onToggleFilled = onToggleShapeFilled,
             onInsertDiagram = onInsertDiagram,
+            onOpenGeometryBox = onOpenGeometryBox,
         )
         ToolToggleButton(
             icon = ChalkmateIcons.TextTool,
@@ -128,6 +131,7 @@ internal fun CompactInsertMenuButton(
     onInsertEquationClick: () -> Unit,
     onInsertImageClick: () -> Unit,
     onInsertDiagram: (ClassroomDiagramKind) -> Unit = {},
+    onOpenGeometryBox: () -> Unit = {},
 ) {
     val isInsertToolActive = activeShapeKind != null || isTextToolActive
     val activeToolState = when {
@@ -161,6 +165,7 @@ internal fun CompactInsertMenuButton(
             onSelectShape = onSelectShape,
             onToggleFilled = onToggleShapeFilled,
             onInsertDiagram = onInsertDiagram,
+            onOpenGeometryBox = onOpenGeometryBox,
         )
     }
 }

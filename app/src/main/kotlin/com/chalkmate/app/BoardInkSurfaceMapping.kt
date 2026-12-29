@@ -1,6 +1,8 @@
 package com.chalkmate.app
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -13,8 +15,14 @@ import com.chalkmate.core.designsystem.ChalkmateDimensions
 import com.chalkmate.core.designsystem.ChalkmateTheme
 import com.chalkmate.core.domain.api.DEFAULT_SHAPE_STROKE_WIDTH
 import com.chalkmate.core.domain.api.DrawingTool
+import com.chalkmate.core.domain.api.GeometryToolKind
+import com.chalkmate.core.domain.api.GeometryToolboxState
 import com.chalkmate.core.domain.api.IdGenerator
+import com.chalkmate.core.ink.api.GeometryOverlayState
+import com.chalkmate.core.ink.api.GeometryOverlayStyle
+import com.chalkmate.core.ink.api.GeometryOverlayTool
 import com.chalkmate.core.ink.api.InkDrawingSurface
+import com.chalkmate.core.ink.api.InkGeometryOverlay
 import com.chalkmate.core.ink.api.InkImageProvider
 import com.chalkmate.core.ink.api.InkLassoStyle
 import com.chalkmate.core.ink.api.InkPlaceholderColors
@@ -46,41 +54,147 @@ internal fun BoardInkPageSlot(
     val resolvedProvider = remember(imageProvider, loadedRevision) {
         imageProvider?.let { store -> InkImageProvider { id -> store.getBitmap(id) } }
     }
-    InkDrawingSurface(
-        strokes = slotState.strokes,
-        tool = slotState.toInkSurfaceTool(),
-        palette = slotState.toInkSurfacePalette(),
-        onStrokesFinished = slotState.onStrokesFinished,
-        onEraseHits = slotState.onEraseHits,
-        modifier = modifier.fillMaxSize(),
-        pageId = activePageId,
-        idProvider = idProvider,
-        stylusOnly = slotState.stylusOnly,
-        onFingerIgnored = slotState.onFingerIgnored,
-        onDryPageDrawn = slotState.onDryPageDrawn,
-        boardId = slotState.boardId,
-        pageRevision = slotState.pageRevision,
-        strokesLoaded = slotState.strokesLoaded,
-        paletteVersion = slotState.paletteVersion,
+    val overlayState = slotState.geometryToolbox.toOverlayStateOrNull()
+    Box(modifier = modifier.fillMaxSize()) {
+        InkDrawingSurface(
+            strokes = slotState.strokes,
+            tool = slotState.toInkSurfaceTool(),
+            palette = slotState.toInkSurfacePalette(),
+            onStrokesFinished = slotState.onStrokesFinished,
+            onEraseHits = slotState.onEraseHits,
+            modifier = Modifier.fillMaxSize(),
+            pageId = activePageId,
+            idProvider = idProvider,
+            stylusOnly = slotState.stylusOnly,
+            onFingerIgnored = slotState.onFingerIgnored,
+            onDryPageDrawn = slotState.onDryPageDrawn,
+            boardId = slotState.boardId,
+            pageRevision = slotState.pageRevision,
+            strokesLoaded = slotState.strokesLoaded,
+            paletteVersion = slotState.paletteVersion,
+            viewport = slotState.viewport,
+            onViewportChange = slotState.onViewportChange,
+            pageBackground = slotState.pageBackground,
+            lassoEnabled = slotState.lassoEnabled,
+            selectedElementIds = slotState.selectedElementIds,
+            lassoStyle = lassoStyle,
+            onSelectionChanged = slotState.onSelectionChanged,
+            onMoveSelectionCommit = slotState.onMoveSelectionCommit,
+            elements = slotState.elements,
+            imageProvider = resolvedProvider,
+            shapeTool = slotState.toInkShapeTool(),
+            onShapeCreated = slotState.onShapeCreated,
+            textTapEnabled = slotState.textTapEnabled,
+            onPageTap = slotState.onPageTap,
+            onResizeSelectionCommit = slotState.onResizeSelectionCommit,
+            penWidth = slotState.penWidthPreset.widthPageUnits,
+            highlighterWidth = slotState.highlighterWidthPreset.widthPageUnits,
+        )
+        if (overlayState != null) {
+            GeometryOverlayLayer(overlayState = overlayState, slotState = slotState)
+        }
+    }
+}
+
+@Composable
+private fun GeometryOverlayLayer(overlayState: GeometryOverlayState, slotState: BoardPageSlotState) {
+    val colors = ChalkmateTheme.colors
+    val labelColor = MaterialTheme.colorScheme.onSurface
+    val previewColor = colors.strokeColor(slotState.selectedColor.value)
+    InkGeometryOverlay(
+        state = overlayState,
         viewport = slotState.viewport,
-        onViewportChange = slotState.onViewportChange,
-        pageBackground = slotState.pageBackground,
-        lassoEnabled = slotState.lassoEnabled,
-        selectedElementIds = slotState.selectedElementIds,
-        lassoStyle = lassoStyle,
-        onSelectionChanged = slotState.onSelectionChanged,
-        onMoveSelectionCommit = slotState.onMoveSelectionCommit,
-        elements = slotState.elements,
-        imageProvider = resolvedProvider,
-        shapeTool = slotState.toInkShapeTool(),
-        onShapeCreated = slotState.onShapeCreated,
-        textTapEnabled = slotState.textTapEnabled,
-        onPageTap = slotState.onPageTap,
-        onResizeSelectionCommit = slotState.onResizeSelectionCommit,
-        penWidth = slotState.penWidthPreset.widthPageUnits,
-        highlighterWidth = slotState.highlighterWidthPreset.widthPageUnits,
+        style = GeometryOverlayStyle(
+            accentColor = colors.board.selectionStroke,
+            surfaceColor = colors.board.presentHudSurface,
+            borderColor = colors.board.presentHudBorder,
+            labelColor = labelColor,
+            labelBackgroundColor = colors.board.presentHudSurface,
+            inkPreviewColor = previewColor,
+        ),
+        onStateChange = { updated ->
+            slotState.onGeometryToolboxChange(slotState.geometryToolbox.applyOverlayUpdate(updated))
+        },
+        modifier = Modifier.fillMaxSize(),
     )
 }
+
+private fun GeometryToolboxState.toOverlayStateOrNull(): GeometryOverlayState? = when (activeTool) {
+    GeometryToolKind.RULER -> GeometryOverlayState(
+        tool = GeometryOverlayTool.RULER,
+        centerX = ruler.centerX,
+        centerY = ruler.centerY,
+        primarySize = ruler.length,
+        primaryAngleDegrees = ruler.angleDegrees,
+        secondaryAngleDegrees = 0.0,
+        snapEnabled = snapEnabled,
+    )
+
+    GeometryToolKind.PROTRACTOR -> GeometryOverlayState(
+        tool = GeometryOverlayTool.PROTRACTOR,
+        centerX = angleTool.centerX,
+        centerY = angleTool.centerY,
+        primarySize = angleTool.radius,
+        primaryAngleDegrees = angleTool.baseAngleDegrees,
+        secondaryAngleDegrees = angleTool.measureAngleDegrees,
+        snapEnabled = snapEnabled,
+    )
+
+    GeometryToolKind.PERIGON -> GeometryOverlayState(
+        tool = GeometryOverlayTool.PERIGON,
+        centerX = angleTool.centerX,
+        centerY = angleTool.centerY,
+        primarySize = angleTool.radius,
+        primaryAngleDegrees = angleTool.baseAngleDegrees,
+        secondaryAngleDegrees = angleTool.measureAngleDegrees,
+        snapEnabled = snapEnabled,
+    )
+
+    GeometryToolKind.COMPASS -> GeometryOverlayState(
+        tool = GeometryOverlayTool.COMPASS,
+        centerX = compass.pivotX,
+        centerY = compass.pivotY,
+        primarySize = compass.radius,
+        primaryAngleDegrees = compass.startAngleDegrees,
+        secondaryAngleDegrees = compass.sweepAngleDegrees,
+        snapEnabled = snapEnabled,
+    )
+
+    null -> null
+}
+
+private fun GeometryToolboxState.applyOverlayUpdate(updated: GeometryOverlayState): GeometryToolboxState =
+    when (updated.tool) {
+        GeometryOverlayTool.RULER -> copy(
+            ruler = ruler.copy(
+                centerX = updated.centerX,
+                centerY = updated.centerY,
+                length = updated.primarySize,
+                angleDegrees = updated.primaryAngleDegrees,
+            ),
+        )
+
+        GeometryOverlayTool.PROTRACTOR, GeometryOverlayTool.PERIGON -> copy(
+            angleTool = angleTool.copy(
+                centerX = updated.centerX,
+                centerY = updated.centerY,
+                radius = updated.primarySize,
+                baseAngleDegrees = updated.primaryAngleDegrees,
+                measureAngleDegrees = updated.secondaryAngleDegrees,
+                isPerigon = updated.tool == GeometryOverlayTool.PERIGON,
+            ),
+        )
+
+        GeometryOverlayTool.COMPASS -> copy(
+            compass = compass.copy(
+                pivotX = updated.centerX,
+                pivotY = updated.centerY,
+                radius = updated.primarySize,
+                startAngleDegrees = updated.primaryAngleDegrees,
+                sweepAngleDegrees = updated.secondaryAngleDegrees,
+            ),
+        )
+    }
 
 /**
  * Connects [PresentPageSlotState] emitted by `feature:present` to `core:ink`'s read-only

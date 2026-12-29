@@ -69,6 +69,7 @@ internal fun ShapesToolPickerButton(
     onSelectShape: (ShapeKind) -> Unit,
     onToggleFilled: () -> Unit,
     onInsertDiagram: (ClassroomDiagramKind) -> Unit = {},
+    onOpenGeometryBox: () -> Unit = {},
 ) {
     val colors = ChalkmateTheme.colors
     val targetMin = ChalkmateDimensions.TouchTargetMin
@@ -116,6 +117,7 @@ internal fun ShapesToolPickerButton(
             onSelectShape = onSelectShape,
             onToggleFilled = onToggleFilled,
             onInsertDiagram = onInsertDiagram,
+            onOpenGeometryBox = onOpenGeometryBox,
         )
     }
 }
@@ -130,6 +132,7 @@ internal fun ShapesPickerMenu(
     onSelectShape: (ShapeKind) -> Unit,
     onToggleFilled: () -> Unit,
     onInsertDiagram: (ClassroomDiagramKind) -> Unit = {},
+    onOpenGeometryBox: () -> Unit = {},
 ) {
     val minWidth = dimensionResource(R.dimen.board_shape_menu_min_width)
     DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
@@ -155,7 +158,37 @@ internal fun ShapesPickerMenu(
                     onDismiss()
                 },
             )
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            GeometryBoxMenuRow(
+                onClick = {
+                    onOpenGeometryBox()
+                    onDismiss()
+                },
+            )
         }
+    }
+}
+
+@Composable
+private fun GeometryBoxMenuRow(onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .sizeIn(minHeight = ChalkmateDimensions.TouchTargetMin)
+            .selectable(selected = false, role = Role.Button, onClick = onClick)
+            .padding(
+                horizontal = ChalkmateDimensions.ListItemHorizontalPadding,
+                vertical = ChalkmateDimensions.ListItemVerticalPadding,
+            ),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(dimensionResource(R.dimen.board_page_list_item_spacing)),
+    ) {
+        Text(
+            text = stringResource(R.string.board_geometry_box),
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.weight(1f),
+        )
     }
 }
 

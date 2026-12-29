@@ -42,6 +42,7 @@ import com.chalkmate.core.designsystem.ChalkmateDimensions
 import com.chalkmate.core.designsystem.ChalkmateTheme
 import com.chalkmate.core.domain.api.ClassroomDiagramKind
 import com.chalkmate.core.domain.api.DrawingTool
+import com.chalkmate.core.domain.api.GeometryToolboxState
 import com.chalkmate.core.domain.api.MathOperation
 import com.chalkmate.core.model.BoardId
 import com.chalkmate.core.model.Bounds
@@ -66,11 +67,13 @@ import com.chalkmate.feature.board.internal.BoardLayoutSpec
 import com.chalkmate.feature.board.internal.BoardMovePageButtons
 import com.chalkmate.feature.board.internal.BoardPageBar
 import com.chalkmate.feature.board.internal.BoardToolbar
+import com.chalkmate.feature.board.internal.GeometryBoxTray
 import com.chalkmate.feature.board.internal.LassoSelectionBar
 import com.chalkmate.feature.board.internal.LayoutSpacingPx
 import com.chalkmate.feature.board.internal.PageBarPlacement
 import com.chalkmate.feature.board.internal.SafeEdgeInsetsPx
 import com.chalkmate.feature.board.internal.ToolbarPlacement
+import com.chalkmate.feature.board.internal.asGeometryActions
 import com.chalkmate.feature.board.internal.boardPageAreaDescription
 import com.chalkmate.feature.board.internal.boardPageScrollSemantics
 import com.chalkmate.feature.board.internal.boardZoomShortcuts
@@ -134,6 +137,8 @@ data class BoardPageSlotState(
     val imagePlaceholderIconColor: Color = Color.Unspecified,
     val penWidthPreset: PenWidthPreset = PenWidthPreset.MEDIUM,
     val highlighterWidthPreset: HighlighterWidthPreset = HighlighterWidthPreset.MEDIUM,
+    val geometryToolbox: GeometryToolboxState = GeometryToolboxState(),
+    val onGeometryToolboxChange: (GeometryToolboxState) -> Unit = {},
 )
 
 /**
@@ -154,6 +159,7 @@ fun BoardRoute(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val pageThumbnails by viewModel.pageThumbnails.collectAsStateWithLifecycle()
+    val geometryActions = remember(viewModel) { viewModel.asGeometryActions() }
     BoardScreen(
         uiState = uiState, modifier = modifier,
         pageThumbnails = pageThumbnails, onLoadPageThumbnails = viewModel::onLoadPageThumbnails,
@@ -179,7 +185,7 @@ fun BoardRoute(
         onEditSelectedElement = viewModel::onEditSelectedElement,
         onResizeSelectionCommit = viewModel::onResizeSelectionCommit,
         onSelectShape = viewModel::onSelectShape, onToggleShapeFilled = viewModel::onToggleShapeFilled,
-        onInsertDiagram = viewModel::onInsertDiagram,
+        onInsertDiagram = viewModel::onInsertDiagram, geometryActions = geometryActions,
         onShapeCreated = viewModel::onShapeCreated, onSelectTextTool = viewModel::onSelectTextTool,
         onPageTap = viewModel::onPageTap, onSaveText = viewModel::onSaveText,
         onDismissTextDialog = viewModel::onDismissTextDialog,
@@ -187,8 +193,8 @@ fun BoardRoute(
         onDismissEquationDialog = viewModel::onDismissEquationDialog,
         onSelectSolverOperation = viewModel::onSelectSolverOperation, onSolveExpression = viewModel::onSolveEquation,
         onSolverInputChanged = viewModel::onSolverInputChanged, onInsertSolvedSteps = viewModel::onInsertSolvedSteps,
-        onInsertImageClick = onInsertImageClick,
-        onConfirmImageAlt = viewModel::onConfirmImageAlt, onDismissImageAltDialog = viewModel::onDismissImageAltDialog,
+        onInsertImageClick = onInsertImageClick, onConfirmImageAlt = viewModel::onConfirmImageAlt,
+        onDismissImageAltDialog = viewModel::onDismissImageAltDialog,
         onSelectColor = viewModel::onSelectColor, onUndo = viewModel::onUndo, onRedo = viewModel::onRedo,
         onPreviousPage = viewModel::onPreviousPage, onNextPage = viewModel::onNextPage,
         onAddPage = viewModel::onAddPage, onDeletePage = viewModel::onDeletePage,
@@ -205,10 +211,9 @@ fun BoardRoute(
         onDeletedPageAnnouncementShown = viewModel::onDeletedPageAnnouncementShown,
         onPageJumpAnnouncementShown = viewModel::onPageJumpAnnouncementShown,
         onAllBoardsClick = onAllBoardsClick, onAutopilotClick = onAutopilotClick, onPresentClick = onPresentClick,
-        onShareClick = onShareClick, onSettingsClick = onSettingsClick,
-        onViewportChange = viewModel::onViewportChange, onZoomOut = viewModel::onZoomOut,
-        onFitPage = viewModel::onFitPage, onZoomIn = viewModel::onZoomIn, onMovePage = viewModel::onMovePage,
-        pageContent = pageContent,
+        onShareClick = onShareClick, onSettingsClick = onSettingsClick, onViewportChange = viewModel::onViewportChange,
+        onZoomOut = viewModel::onZoomOut, onFitPage = viewModel::onFitPage, onZoomIn = viewModel::onZoomIn,
+        onMovePage = viewModel::onMovePage, pageContent = pageContent,
     )
 }
 
@@ -255,6 +260,7 @@ fun BoardScreen(
     onDismissTextDialog: () -> Unit = {},
     onInsertEquationClick: () -> Unit = {},
     onInsertDiagram: (ClassroomDiagramKind) -> Unit = {},
+    geometryActions: BoardGeometryActions = BoardGeometryActions(),
     onSaveEquation: (String, ColorToken, Double) -> Unit = { _, _, _ -> },
     onDismissEquationDialog: () -> Unit = {},
     onSelectSolverOperation: (MathOperation) -> Unit = {},
@@ -313,6 +319,7 @@ fun BoardScreen(
         onShapeCreated = onShapeCreated,
         onPageTap = onPageTap,
         onResizeSelectionCommit = onResizeSelectionCommit,
+        onGeometryToolboxChange = geometryActions.onStateChange,
     )
     BoardScreenFrame(
         uiState = uiState,
@@ -320,7 +327,7 @@ fun BoardScreen(
         actions = BoardScreenActions(
             onSelectTool, onSelectLasso, onDuplicateSelection, onDeleteSelection, onClearSelection,
             onEditSelectedElement, onSelectShape, onToggleShapeFilled, onSelectTextTool,
-            onInsertEquationClick, onInsertImageClick, onInsertDiagram,
+            onInsertEquationClick, onInsertImageClick, onInsertDiagram, geometryActions,
             onSelectColor, onUndo, onRedo, onPreviousPage, onNextPage, onAddPage, onDeletePage,
             onPageBackgroundSelected, onJumpToPage, onSetPageTitle, onReorderPage, onDuplicatePage, onClearPage,
             onBringSelectionToFront, onSendSelectionToBack, onSelectPenWidthPreset, onSelectHighlighterWidthPreset,
@@ -367,6 +374,7 @@ private data class BoardScreenActions(
     val onInsertEquationClick: () -> Unit,
     val onInsertImageClick: () -> Unit,
     val onInsertDiagram: (ClassroomDiagramKind) -> Unit,
+    val geometryActions: BoardGeometryActions,
     val onSelectColor: (ColorToken) -> Unit,
     val onUndo: () -> Unit,
     val onRedo: () -> Unit,
@@ -508,6 +516,7 @@ private fun BoardScreenContent(
                 onInsertEquationClick = actions.onInsertEquationClick,
                 onInsertImageClick = actions.onInsertImageClick,
                 onInsertDiagram = actions.onInsertDiagram,
+                onOpenGeometryBox = actions.geometryActions.onOpenGeometryBox,
                 onSelectPenWidthPreset = actions.onSelectPenWidthPreset,
                 onSelectHighlighterWidthPreset = actions.onSelectHighlighterWidthPreset,
                 compactInsertMenu = layoutConfig.compactInsertMenu,
@@ -554,6 +563,7 @@ private fun rememberBoardPageSlotState(
     onShapeCreated: (ShapeKind, Bounds) -> Unit,
     onPageTap: (Double, Double, ElementId?) -> Unit,
     onResizeSelectionCommit: (List<ElementId>, Bounds, Bounds) -> Unit,
+    onGeometryToolboxChange: (GeometryToolboxState) -> Unit,
 ): BoardPageSlotState {
     val colors = ChalkmateTheme.colors
     val boardInteractive = uiState.isReady && !uiState.isCorrupt
@@ -598,6 +608,8 @@ private fun rememberBoardPageSlotState(
         imagePlaceholderIconColor = colors.board.imagePlaceholderIcon,
         penWidthPreset = uiState.penWidthPreset,
         highlighterWidthPreset = uiState.highlighterWidthPreset,
+        geometryToolbox = if (boardInteractive) uiState.geometryToolbox else GeometryToolboxState(),
+        onGeometryToolboxChange = onGeometryToolboxChange,
     )
 }
 
@@ -752,7 +764,16 @@ private fun androidx.compose.foundation.layout.BoxScope.BoardPageSurfaceBody(
         enabled = !uiState.isCorrupt,
         onMovePage = actions.onMovePage,
     )
-    if (uiState.hasSelection) {
+    if (uiState.geometryToolbox.activeTool != null) {
+        GeometryBoxTray(
+            state = uiState.geometryToolbox,
+            enabled = uiState.isReady && !uiState.isWritingGroup && !uiState.isCorrupt,
+            actions = actions.geometryActions,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(ChalkmateDimensions.AnnouncementMargin),
+        )
+    } else if (uiState.hasSelection) {
         LassoSelectionBar(
             selectedCount = uiState.selectedElementCount,
             enabled = uiState.isReady && !uiState.isWritingGroup && !uiState.isCorrupt,

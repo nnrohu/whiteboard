@@ -3,6 +3,8 @@ package com.chalkmate.feature.board.api
 import androidx.compose.runtime.Immutable
 import com.chalkmate.core.designsystem.ChalkmateStrokeTokens
 import com.chalkmate.core.domain.api.DrawingTool
+import com.chalkmate.core.domain.api.GeometryToolKind
+import com.chalkmate.core.domain.api.GeometryToolboxState
 import com.chalkmate.core.domain.api.HandwritingLanguage
 import com.chalkmate.core.domain.api.SessionSettings
 import com.chalkmate.core.model.BoardId
@@ -18,6 +20,17 @@ import com.chalkmate.core.model.PageId
 import com.chalkmate.core.model.PenWidthPreset
 import com.chalkmate.core.model.ShapeKind
 import com.chalkmate.core.model.Viewport
+
+/** Callbacks driving the ephemeral offline Geometry Box tray and overlay (`S23-04`). */
+data class BoardGeometryActions(
+    val onOpenGeometryBox: () -> Unit = {},
+    val onSelectTool: (GeometryToolKind) -> Unit = {},
+    val onStateChange: (GeometryToolboxState) -> Unit = {},
+    val onToggleSnap: () -> Unit = {},
+    val onSetCompassSweep: (Double) -> Unit = {},
+    val onCommit: () -> Unit = {},
+    val onClose: () -> Unit = {},
+)
 
 /** Polite announcement state for PDF import (`PI1`). */
 @Immutable
@@ -123,6 +136,7 @@ data class BoardUiState(
     val rotationFeedback: RotationFeedback? = null,
     val aiAuthoredElementIds: Set<ElementId> = emptySet(),
     val equationSolver: EquationSolverUiState = EquationSolverUiState(),
+    val geometryToolbox: GeometryToolboxState = GeometryToolboxState(),
 ) {
     init {
         require(lastInkingTool != DrawingTool.ERASER) {

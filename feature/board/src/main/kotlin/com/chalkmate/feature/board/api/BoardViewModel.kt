@@ -10,6 +10,7 @@ import com.chalkmate.core.domain.api.AddStrokeUseCase
 import com.chalkmate.core.domain.api.AddTextUseCase
 import com.chalkmate.core.domain.api.ClassroomDiagramKind
 import com.chalkmate.core.domain.api.ClearPageUseCase
+import com.chalkmate.core.domain.api.CommitGeometryUseCase
 import com.chalkmate.core.domain.api.CorruptOpLogException
 import com.chalkmate.core.domain.api.DeleteElementsUseCase
 import com.chalkmate.core.domain.api.DispatcherProvider
@@ -18,6 +19,8 @@ import com.chalkmate.core.domain.api.DuplicateElementsUseCase
 import com.chalkmate.core.domain.api.DuplicatePageUseCase
 import com.chalkmate.core.domain.api.ElementClipboard
 import com.chalkmate.core.domain.api.EraseStrokesUseCase
+import com.chalkmate.core.domain.api.GeometryToolKind
+import com.chalkmate.core.domain.api.GeometryToolboxState
 import com.chalkmate.core.domain.api.ImportPdfPagesUseCase
 import com.chalkmate.core.domain.api.InsertClassroomDiagramUseCase
 import com.chalkmate.core.domain.api.InsertImageUseCase
@@ -70,6 +73,7 @@ import com.chalkmate.core.model.Viewport
 import com.chalkmate.feature.board.internal.BoardClassroomV2Controller
 import com.chalkmate.feature.board.internal.BoardElementsController
 import com.chalkmate.feature.board.internal.BoardEquationController
+import com.chalkmate.feature.board.internal.BoardGeometryController
 import com.chalkmate.feature.board.internal.BoardHandwritingController
 import com.chalkmate.feature.board.internal.BoardLassoController
 import com.chalkmate.feature.board.internal.BoardRotationController
@@ -147,6 +151,7 @@ class BoardViewModel(
     private val mathSolver: MathSolver? = null,
     private val insertSolvedSteps: InsertSolvedStepsUseCase? = null,
     private val insertDiagram: InsertClassroomDiagramUseCase? = null,
+    private val commitGeometry: CommitGeometryUseCase? = null,
 ) : ViewModel(CoroutineScope(SupervisorJob() + dispatchers.main)) {
 
     @Inject
@@ -194,6 +199,7 @@ class BoardViewModel(
         mathSolver = dependencies.mathSolver,
         insertSolvedSteps = dependencies.insertSolvedSteps,
         insertDiagram = dependencies.insertDiagram,
+        commitGeometry = dependencies.commitGeometry,
     )
 
     private val ioDispatcher = dispatchers.io
@@ -228,6 +234,7 @@ class BoardViewModel(
     private val elements = BoardElementsController()
     private val equation = BoardEquationController()
     private val classroomV2 = BoardClassroomV2Controller()
+    private val geometry = BoardGeometryController()
     private var hintBoardId: BoardId? = null
     private var currentSettings: SessionSettings = BoardSavedState.readInitialSettings(savedStateHandle)
 
@@ -414,6 +421,7 @@ class BoardViewModel(
     fun onSelectLasso() {
         if (isCorruptFlow.value) return
         elements.exitTools()
+        geometry.close()
         if (lasso.activate() || !isCorruptFlow.value) publishUiState(historySnapshots.value)
     }
 
@@ -421,6 +429,7 @@ class BoardViewModel(
     fun onSelectShape(kind: ShapeKind) {
         if (isCorruptFlow.value) return
         lasso.exit()
+        geometry.close()
         elements.selectShape(kind)
         publishUiState(historySnapshots.value)
     }
@@ -455,10 +464,64 @@ class BoardViewModel(
         }
     }
 
+    /** Opens the offline Geometry Box overlay on its last active tool or Ruler (`S23-04`). */
+    fun onOpenGeometryBox() {
+        if (isCorruptFlow.value) return
+        lasso.exit()
+        elements.exitTools()
+        geometry.openDefault()
+        publishUiState(historySnapshots.value)
+    }
+
+    /** Switches the active drafting tool inside the Geometry Box (`S23-04`). */
+    fun onSelectGeometryTool(kind: GeometryToolKind) {
+        if (isCorruptFlow.value) return
+        geometry.selectTool(kind)
+        publishUiState(historySnapshots.value)
+    }
+
+    /** Updates ephemeral page-space coordinates/angles from `InkGeometryOverlay` (`S23-04`). */
+    fun onGeometryToolboxChange(state: GeometryToolboxState) {
+        if (isCorruptFlow.value) return
+        geometry.updateState(state)
+        publishUiState(historySnapshots.value)
+    }
+
+    /** Toggles `5°` snapping across Ruler, Protractor, Perigon, and Compass (`S23-04`). */
+    fun onToggleGeometrySnap() {
+        geometry.toggleSnap()
+        publishUiState(historySnapshots.value)
+    }
+
+    /** Sets the quick Compass sweep preset (`90°`, `180°`, or `360°`) (`S23-04`). */
+    fun onSetCompassSweep(sweepDegrees: Double) {
+        geometry.setCompassSweep(sweepDegrees)
+        publishUiState(historySnapshots.value)
+    }
+
+    /** Commits the active drafting tool mark as one undoable op group (`S23-04`). */
+    fun onCommitGeometry() {
+        val useCase = commitGeometry ?: return
+        val pageId = selectedPageId ?: return
+        val color = _uiState.value.selectedColor
+        runReadyGroupCommand { boardId, previous ->
+            if (geometry.commitActive(useCase, boardId, pageId, color)) {
+                waitForNextSnapshot(previous)
+            }
+        }
+    }
+
+    /** Closes the ephemeral Geometry Box overlay without modifying the board (`S23-04`). */
+    fun onCloseGeometryToolbox() {
+        geometry.close()
+        publishUiState(historySnapshots.value)
+    }
+
     /** Activates Text tool mode for tapping the page to add or edit text blocks (`EL2`). */
     fun onSelectTextTool() {
         if (isCorruptFlow.value) return
         lasso.exit()
+        geometry.close()
         elements.activateTextTool()
         publishUiState(historySnapshots.value)
     }
@@ -1279,6 +1342,7 @@ class BoardViewModel(
         lasso.exit()
         elements.exitTools()
         equation.dismissDialog()
+        geometry.close()
         pendingPageId = null
         pageFirstPreview = null
         currentPageRevision = null
@@ -1321,6 +1385,7 @@ class BoardViewModel(
             handwritingFeedback = handwriting.feedback,
             rotationFeedback = rotation.feedback,
             equationSolver = equation.solverState,
+            geometryToolbox = geometry.state,
         )
     }
 
