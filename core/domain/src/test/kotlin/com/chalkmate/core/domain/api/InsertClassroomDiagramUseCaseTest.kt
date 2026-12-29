@@ -15,7 +15,11 @@ import kotlin.test.assertTrue
 
 class InsertClassroomDiagramUseCaseTest {
     @Test
-    fun `inserts all three diagram presets inside page bounds as single undoable groups`() = runTest {
+    fun `inserts all 15 diagram presets inside page bounds as single undoable groups`() = runTest {
+        assertEquals(15, ClassroomDiagramKind.entries.size)
+        DiagramCategory.entries.forEach { category ->
+            assertTrue(ClassroomDiagramKind.entries.any { it.category == category }, "Missing diagrams for $category")
+        }
         val dispatcher = StandardTestDispatcher(testScheduler)
         val ids = FakeIdGenerator()
         val repo = FakeBoardRepository()

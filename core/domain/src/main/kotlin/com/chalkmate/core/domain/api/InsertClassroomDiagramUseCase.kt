@@ -1,5 +1,17 @@
 package com.chalkmate.core.domain.api
 
+import com.chalkmate.core.domain.internal.buildBarChartFrame
+import com.chalkmate.core.domain.internal.buildBohrAtom
+import com.chalkmate.core.domain.internal.buildFlowchartStarter
+import com.chalkmate.core.domain.internal.buildLabeledCircle
+import com.chalkmate.core.domain.internal.buildQuadrantGrid
+import com.chalkmate.core.domain.internal.buildRightTriangle
+import com.chalkmate.core.domain.internal.buildSimpleCircuit
+import com.chalkmate.core.domain.internal.buildTChart
+import com.chalkmate.core.domain.internal.buildTableGrid
+import com.chalkmate.core.domain.internal.buildTimeline
+import com.chalkmate.core.domain.internal.buildVenn2
+import com.chalkmate.core.domain.internal.buildVenn3
 import com.chalkmate.core.model.Author
 import com.chalkmate.core.model.BoardId
 import com.chalkmate.core.model.Bounds
@@ -29,27 +41,40 @@ private const val NUMBER_LINE_START_VALUE = -5
 private const val NUMBER_LINE_LABEL_WIDTH = 64.0
 private const val NUMBER_LINE_LABEL_HEIGHT = 48.0
 private const val NUMBER_LINE_LABEL_OFFSET_Y = 18.0
-private const val TABLE_LEFT = 340.0
-private const val TABLE_TOP = 210.0
-private const val TABLE_WIDTH = 920.0
-private const val TABLE_HEIGHT = 480.0
-private const val TABLE_ROWS = 3
-private const val TABLE_COLS = 3
 private const val LABEL_FONT_SIZE = 28.0
 private const val LABEL_BOX_W = 52.0
 private const val LABEL_BOX_H = 44.0
 private const val LABEL_OFFSET = 12.0
 
-/** Pre-built 100% offline classroom diagram templates (`S22-05`, `canvas-ops` `1.6`). */
-enum class ClassroomDiagramKind {
-    COORDINATE_AXES,
-    NUMBER_LINE,
-    TABLE_3X3,
+/** Subject category grouping for the offline classroom diagram picker (`S24-10`, `S24-11`). */
+enum class DiagramCategory {
+    MATH,
+    ORGANIZERS,
+    SCIENCE,
+}
+
+/** Pre-built 100% offline classroom diagram templates (`S22-05`, `S24-10`, `canvas-ops` `1.6`). */
+enum class ClassroomDiagramKind(val category: DiagramCategory) {
+    COORDINATE_AXES(DiagramCategory.MATH),
+    NUMBER_LINE(DiagramCategory.MATH),
+    QUADRANT_GRID(DiagramCategory.MATH),
+    RIGHT_TRIANGLE(DiagramCategory.MATH),
+    LABELED_CIRCLE(DiagramCategory.MATH),
+    BAR_CHART_FRAME(DiagramCategory.MATH),
+    TABLE_3X3(DiagramCategory.ORGANIZERS),
+    TABLE_4X4(DiagramCategory.ORGANIZERS),
+    VENN_2(DiagramCategory.ORGANIZERS),
+    VENN_3(DiagramCategory.ORGANIZERS),
+    FLOWCHART_STARTER(DiagramCategory.ORGANIZERS),
+    T_CHART(DiagramCategory.ORGANIZERS),
+    TIMELINE(DiagramCategory.ORGANIZERS),
+    BOHR_ATOM(DiagramCategory.SCIENCE),
+    SIMPLE_CIRCUIT(DiagramCategory.SCIENCE),
 }
 
 /**
- * Inserts editable offline classroom diagrams (`Coordinate axes`, `Number line`, `3×3 Table`)
- * using existing `add_shape` and `add_text` ops sharing one undoable `GroupId` (`S22-05`, ADR 0002).
+ * Inserts editable offline classroom diagrams (`15` templates across Math, Organizers, and
+ * Science) using existing `add_element` ops sharing one undoable `GroupId` (`S22-05`, `S24-10`).
  */
 class InsertClassroomDiagramUseCase(
     private val boardReader: BoardReader,
@@ -67,11 +92,7 @@ class InsertClassroomDiagramUseCase(
     ): List<CanvasOp.AddElement> {
         val board = requireNotNull(boardReader.getBoard(boardId)) { "Board ${boardId.value} does not exist" }
         require(board.pages.any { it.id == pageId }) { "Page ${pageId.value} does not exist on board ${boardId.value}" }
-        val elements = when (kind) {
-            ClassroomDiagramKind.COORDINATE_AXES -> buildCoordinateAxes(color)
-            ClassroomDiagramKind.NUMBER_LINE -> buildNumberLine(color)
-            ClassroomDiagramKind.TABLE_3X3 -> buildTable3x3(color)
-        }
+        val elements = buildElements(kind, color)
         val groupId = idGenerator.nextGroupId()
         val author = Author.Teacher(teacherIdProvider.getOrCreateTeacherId())
         val now = clock.now()
@@ -88,6 +109,39 @@ class InsertClassroomDiagramUseCase(
         }
         opLogWriter.appendAll(ops)
         return ops
+    }
+
+    private fun buildElements(kind: ClassroomDiagramKind, color: ColorToken): List<Element> = when (kind.category) {
+        DiagramCategory.MATH -> buildMathDiagram(kind, color)
+        DiagramCategory.ORGANIZERS -> buildOrganizerDiagram(kind, color)
+        DiagramCategory.SCIENCE -> buildScienceDiagram(kind, color)
+    }
+
+    private fun buildMathDiagram(kind: ClassroomDiagramKind, color: ColorToken): List<Element> = when (kind) {
+        ClassroomDiagramKind.COORDINATE_AXES -> buildCoordinateAxes(color)
+        ClassroomDiagramKind.NUMBER_LINE -> buildNumberLine(color)
+        ClassroomDiagramKind.QUADRANT_GRID -> buildQuadrantGrid(color, idGenerator)
+        ClassroomDiagramKind.RIGHT_TRIANGLE -> buildRightTriangle(color, idGenerator)
+        ClassroomDiagramKind.LABELED_CIRCLE -> buildLabeledCircle(color, idGenerator)
+        ClassroomDiagramKind.BAR_CHART_FRAME -> buildBarChartFrame(color, idGenerator)
+        else -> error("Unexpected math diagram $kind")
+    }
+
+    private fun buildOrganizerDiagram(kind: ClassroomDiagramKind, color: ColorToken): List<Element> = when (kind) {
+        ClassroomDiagramKind.TABLE_3X3 -> buildTableGrid(color, idGenerator, rows = 3, cols = 3)
+        ClassroomDiagramKind.TABLE_4X4 -> buildTableGrid(color, idGenerator, rows = 4, cols = 4)
+        ClassroomDiagramKind.VENN_2 -> buildVenn2(color, idGenerator)
+        ClassroomDiagramKind.VENN_3 -> buildVenn3(color, idGenerator)
+        ClassroomDiagramKind.FLOWCHART_STARTER -> buildFlowchartStarter(color, idGenerator)
+        ClassroomDiagramKind.T_CHART -> buildTChart(color, idGenerator)
+        ClassroomDiagramKind.TIMELINE -> buildTimeline(color, idGenerator)
+        else -> error("Unexpected organizer diagram $kind")
+    }
+
+    private fun buildScienceDiagram(kind: ClassroomDiagramKind, color: ColorToken): List<Element> = when (kind) {
+        ClassroomDiagramKind.BOHR_ATOM -> buildBohrAtom(color, idGenerator)
+        ClassroomDiagramKind.SIMPLE_CIRCUIT -> buildSimpleCircuit(color, idGenerator)
+        else -> error("Unexpected science diagram $kind")
     }
 
     private fun buildCoordinateAxes(color: ColorToken): List<Element> {
@@ -156,38 +210,6 @@ class InsertClassroomDiagramUseCase(
                         h = NUMBER_LINE_LABEL_HEIGHT,
                     ),
                     text = value.toString(),
-                    style = textStyle,
-                ),
-            )
-        }
-        return items
-    }
-
-    private fun buildTable3x3(color: ColorToken): List<Element> {
-        val stroke = ShapeStyle(stroke = color, fill = null, strokeWidth = DIAGRAM_STROKE_WIDTH)
-        val textStyle = TextStyle(font = TextFont.PRINT, color = color, size = LABEL_FONT_SIZE)
-        val colW = TABLE_WIDTH / TABLE_COLS
-        val rowH = TABLE_HEIGHT / TABLE_ROWS
-        val items = mutableListOf<Element>(
-            shape(Bounds(TABLE_LEFT, TABLE_TOP, TABLE_WIDTH, TABLE_HEIGHT), ShapeKind.RECTANGLE, stroke),
-        )
-        for (c in 1 until TABLE_COLS) {
-            items.add(shape(Bounds(TABLE_LEFT + c * colW, TABLE_TOP, 0.0, TABLE_HEIGHT), ShapeKind.LINE, stroke))
-        }
-        for (r in 1 until TABLE_ROWS) {
-            items.add(shape(Bounds(TABLE_LEFT, TABLE_TOP + r * rowH, TABLE_WIDTH, 0.0), ShapeKind.LINE, stroke))
-        }
-        for (c in 0 until TABLE_COLS) {
-            items.add(
-                Element.Text(
-                    id = idGenerator.nextElementId(),
-                    bounds = Bounds(
-                        x = TABLE_LEFT + c * colW + LABEL_OFFSET,
-                        y = TABLE_TOP + LABEL_OFFSET,
-                        w = colW - LABEL_OFFSET * 2.0,
-                        h = LABEL_BOX_H,
-                    ),
-                    text = "Col ${c + 1}",
                     style = textStyle,
                 ),
             )
