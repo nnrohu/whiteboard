@@ -63,6 +63,8 @@ import com.chalkmate.feature.board.internal.BoardAiBadgesOverlay
 import com.chalkmate.feature.board.internal.BoardAnnouncementsOverlay
 import com.chalkmate.feature.board.internal.BoardCorruptErrorContent
 import com.chalkmate.feature.board.internal.BoardElementDialogHost
+import com.chalkmate.feature.board.internal.BoardFloatingCalculatorSlot
+import com.chalkmate.feature.board.internal.BoardGraphPlotterSlot
 import com.chalkmate.feature.board.internal.BoardLayoutConfiguration
 import com.chalkmate.feature.board.internal.BoardLayoutSpec
 import com.chalkmate.feature.board.internal.BoardMovePageButtons
@@ -75,6 +77,7 @@ import com.chalkmate.feature.board.internal.PageBarPlacement
 import com.chalkmate.feature.board.internal.SafeEdgeInsetsPx
 import com.chalkmate.feature.board.internal.ToolbarPlacement
 import com.chalkmate.feature.board.internal.asGeometryActions
+import com.chalkmate.feature.board.internal.asStemToolsActions
 import com.chalkmate.feature.board.internal.boardPageAreaDescription
 import com.chalkmate.feature.board.internal.boardPageScrollSemantics
 import com.chalkmate.feature.board.internal.boardZoomShortcuts
@@ -162,6 +165,7 @@ fun BoardRoute(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val pageThumbnails by viewModel.pageThumbnails.collectAsStateWithLifecycle()
     val geometryActions = remember(viewModel) { viewModel.asGeometryActions() }
+    val stemToolsActions = remember(viewModel) { viewModel.asStemToolsActions() }
     val vm = viewModel
     BoardScreen(
         uiState = uiState, modifier = modifier, pageThumbnails = pageThumbnails,
@@ -186,7 +190,7 @@ fun BoardRoute(
         onDeleteSelection = vm::onDeleteSelection, onClearSelection = vm::onClearSelection,
         onEditSelectedElement = vm::onEditSelectedElement, onResizeSelectionCommit = vm::onResizeSelectionCommit,
         onSelectShape = vm::onSelectShape, onToggleShapeFilled = vm::onToggleShapeFilled,
-        onInsertDiagram = vm::onInsertDiagram, geometryActions = geometryActions,
+        onInsertDiagram = vm::onInsertDiagram, geometryActions = geometryActions, stemToolsActions = stemToolsActions,
         onShapeCreated = vm::onShapeCreated, onSelectTextTool = vm::onSelectTextTool,
         onPageTap = vm::onPageTap, onSaveText = vm::onSaveText, onDismissTextDialog = vm::onDismissTextDialog,
         onInsertEquationClick = vm::onInsertEquationClick, onSaveEquation = vm::onSaveEquation,
@@ -262,6 +266,7 @@ fun BoardScreen(
     onInsertEquationClick: () -> Unit = {},
     onInsertDiagram: (ClassroomDiagramKind) -> Unit = {},
     geometryActions: BoardGeometryActions = BoardGeometryActions(),
+    stemToolsActions: BoardStemToolsActions = BoardStemToolsActions(),
     onSaveEquation: (String, ColorToken, Double) -> Unit = { _, _, _ -> },
     onDismissEquationDialog: () -> Unit = {},
     onSelectSolverOperation: (MathOperation) -> Unit = {},
@@ -329,7 +334,7 @@ fun BoardScreen(
         actions = BoardScreenActions(
             onSelectTool, onSelectLasso, onDuplicateSelection, onDeleteSelection, onClearSelection,
             onEditSelectedElement, onSelectShape, onToggleShapeFilled, onSelectTextTool,
-            onInsertEquationClick, onInsertImageClick, onInsertDiagram, geometryActions,
+            onInsertEquationClick, onInsertImageClick, onInsertDiagram, geometryActions, stemToolsActions,
             onSelectColor, onUndo, onRedo, onPreviousPage, onNextPage, onAddPage, onDeletePage,
             onPageBackgroundSelected, onJumpToPage, onSetPageTitle, onReorderPage, onDuplicatePage, onClearPage,
             onBringSelectionToFront, onSendSelectionToBack, onSelectPenWidthPreset, onSelectHighlighterWidthPreset,
@@ -350,19 +355,14 @@ fun BoardScreen(
         pageContent = pageContent,
     )
     BoardElementDialogHost(
-        uiState = uiState,
-        onSaveText = onSaveText,
-        onDismissTextDialog = onDismissTextDialog,
-        onSaveEquation = onSaveEquation,
-        onDismissEquationDialog = onDismissEquationDialog,
-        onConfirmImageAlt = onConfirmImageAlt,
-        onDismissImageAltDialog = onDismissImageAltDialog,
-        onSelectSolverOperation = onSelectSolverOperation,
-        onSolveExpression = onSolveExpression,
-        onSolverInputChanged = onSolverInputChanged,
-        onInsertSolvedSteps = onInsertSolvedSteps,
+        uiState = uiState, onSaveText = onSaveText, onDismissTextDialog = onDismissTextDialog,
+        onSaveEquation = onSaveEquation, onDismissEquationDialog = onDismissEquationDialog,
+        onConfirmImageAlt = onConfirmImageAlt, onDismissImageAltDialog = onDismissImageAltDialog,
+        onSelectSolverOperation = onSelectSolverOperation, onSolveExpression = onSolveExpression,
+        onSolverInputChanged = onSolverInputChanged, onInsertSolvedSteps = onInsertSolvedSteps,
         onAskAutopilotClick = onAskAutopilotClick,
     )
+    BoardGraphPlotterSlot(uiState = uiState, actions = stemToolsActions)
 }
 
 private data class BoardScreenActions(
@@ -379,6 +379,7 @@ private data class BoardScreenActions(
     val onInsertImageClick: () -> Unit,
     val onInsertDiagram: (ClassroomDiagramKind) -> Unit,
     val geometryActions: BoardGeometryActions,
+    val stemToolsActions: BoardStemToolsActions,
     val onSelectColor: (ColorToken) -> Unit,
     val onUndo: () -> Unit,
     val onRedo: () -> Unit,
@@ -523,6 +524,8 @@ private fun BoardScreenContent(
                 onInsertImageClick = actions.onInsertImageClick,
                 onInsertDiagram = actions.onInsertDiagram,
                 onOpenGeometryBox = actions.geometryActions.onOpenGeometryBox,
+                onOpenGraphPlotter = actions.stemToolsActions.onOpenGraphPlotter,
+                onOpenCalculator = actions.stemToolsActions.onOpenCalculator,
                 onSelectPenWidthPreset = actions.onSelectPenWidthPreset,
                 onSelectHighlighterWidthPreset = actions.onSelectHighlighterWidthPreset,
                 compactInsertMenu = layoutConfig.compactInsertMenu,
@@ -535,6 +538,7 @@ private fun BoardScreenContent(
                 pageEdgeColor = pageEdgeColor,
                 pageDescription = pageDescription,
                 compactArrangeMenu = layoutConfig.compactArrangeMenu,
+                isCalculatorFloating = !layoutConfig.compactInsertMenu,
                 actions = actions,
                 pageContent = pageContent,
             )
@@ -691,6 +695,7 @@ private fun BoardPageSurfaceFrame(
     pageEdgeColor: Color,
     pageDescription: String,
     compactArrangeMenu: Boolean,
+    isCalculatorFloating: Boolean,
     actions: BoardScreenActions,
     pageContent: @Composable (BoardPageSlotState) -> Unit,
 ) {
@@ -712,7 +717,7 @@ private fun BoardPageSurfaceFrame(
         if (uiState.isCorrupt) {
             BoardCorruptErrorContent(modifier = Modifier.align(Alignment.Center))
         } else {
-            BoardPageSurfaceBody(uiState, slotState, compactArrangeMenu, actions, pageContent)
+            BoardPageSurfaceBody(uiState, slotState, compactArrangeMenu, isCalculatorFloating, actions, pageContent)
         }
         BoardAnnouncementsOverlay(
             deletedPageNumber = uiState.deletedPageNumber,
@@ -747,54 +752,47 @@ private fun androidx.compose.foundation.layout.BoxScope.BoardPageSurfaceBody(
     uiState: BoardUiState,
     slotState: BoardPageSlotState,
     compactArrangeMenu: Boolean,
+    isCalculatorFloating: Boolean,
     actions: BoardScreenActions,
     pageContent: @Composable (BoardPageSlotState) -> Unit,
 ) {
     pageContent(slotState)
     BoardAiBadgesOverlay(uiState = uiState)
+    BoardFloatingCalculatorSlot(
+        uiState,
+        isCalculatorFloating,
+        actions.stemToolsActions,
+        Modifier.align(Alignment.TopEnd).padding(ChalkmateDimensions.AnnouncementMargin),
+    )
     if (!uiState.isReady && uiState.strokesLoaded) {
         Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .pointerInput(Unit) {
-                    awaitPointerEventScope {
-                        while (true) {
-                            awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
-                        }
-                    }
-                },
+            Modifier.fillMaxSize().pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
+                }
+            },
         )
     }
-    BoardMovePageButtons(
-        viewport = uiState.viewport,
-        enabled = !uiState.isCorrupt,
-        onMovePage = actions.onMovePage,
-    )
+    BoardMovePageButtons(viewport = uiState.viewport, enabled = !uiState.isCorrupt, onMovePage = actions.onMovePage)
+    val bottomModifier = Modifier.align(Alignment.BottomCenter).padding(ChalkmateDimensions.AnnouncementMargin)
     if (uiState.geometryToolbox.activeTool != null) {
         GeometryBoxTray(
             state = uiState.geometryToolbox,
             enabled = uiState.isReady && !uiState.isWritingGroup && !uiState.isCorrupt,
             actions = actions.geometryActions,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(ChalkmateDimensions.AnnouncementMargin),
+            modifier = bottomModifier,
         )
     } else if (uiState.hasSelection) {
         LassoSelectionBar(
             selectedCount = uiState.selectedElementCount,
             enabled = uiState.isReady && !uiState.isWritingGroup && !uiState.isCorrupt,
-            onDuplicate = actions.onDuplicateSelection,
-            onDelete = actions.onDeleteSelection,
+            onDuplicate = actions.onDuplicateSelection, onDelete = actions.onDeleteSelection,
             onClear = actions.onClearSelection,
-            showEdit = uiState.singleSelectedEditableElement != null,
-            onEdit = actions.onEditSelectedElement,
-            showSnapToShape = uiState.singleSelectedStrokeId != null,
-            onSnapToShape = actions.onSnapToShape,
-            showConvertToText = uiState.selectedPureStrokeIds.isNotEmpty(),
-            onConvertToText = actions.onConvertToText,
+            showEdit = uiState.singleSelectedEditableElement != null, onEdit = actions.onEditSelectedElement,
+            showSnapToShape = uiState.singleSelectedStrokeId != null, onSnapToShape = actions.onSnapToShape,
+            showConvertToText = uiState.selectedPureStrokeIds.isNotEmpty(), onConvertToText = actions.onConvertToText,
             showZOrder = uiState.canReorderSelectedElements,
-            onBringToFront = actions.onBringSelectionToFront,
-            onSendToBack = actions.onSendSelectionToBack,
+            onBringToFront = actions.onBringSelectionToFront, onSendToBack = actions.onSendSelectionToBack,
             onCopy = actions.onCopySelection,
             showRotate = uiState.singleSelectedElementId != null,
             canResetRotation = uiState.canResetSelectedElementRotation,
@@ -802,10 +800,7 @@ private fun androidx.compose.foundation.layout.BoxScope.BoardPageSurfaceBody(
             onRotate90 = actions.onRotate90, onResetRotation = actions.onResetRotation,
             showFlip = true, canFlip = uiState.canFlipSelectedElements,
             onFlipHorizontal = actions.onFlipHorizontal, onFlipVertical = actions.onFlipVertical,
-            compactArrangeMenu = compactArrangeMenu,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(ChalkmateDimensions.AnnouncementMargin),
+            compactArrangeMenu = compactArrangeMenu, modifier = bottomModifier,
         )
     }
 }

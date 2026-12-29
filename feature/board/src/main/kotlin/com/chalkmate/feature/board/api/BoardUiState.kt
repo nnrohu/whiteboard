@@ -2,9 +2,11 @@ package com.chalkmate.feature.board.api
 
 import androidx.compose.runtime.Immutable
 import com.chalkmate.core.designsystem.ChalkmateStrokeTokens
+import com.chalkmate.core.domain.api.CalculatorState
 import com.chalkmate.core.domain.api.DrawingTool
 import com.chalkmate.core.domain.api.GeometryToolKind
 import com.chalkmate.core.domain.api.GeometryToolboxState
+import com.chalkmate.core.domain.api.GraphPlotterState
 import com.chalkmate.core.domain.api.HandwritingLanguage
 import com.chalkmate.core.domain.api.SessionSettings
 import com.chalkmate.core.domain.api.SetSquarePreset
@@ -33,6 +35,19 @@ data class BoardGeometryActions(
     val onSetSquarePreset: (SetSquarePreset) -> Unit = {},
     val onCommit: () -> Unit = {},
     val onClose: () -> Unit = {},
+)
+
+/** Callbacks driving the ephemeral Graph Plotter and Scientific Calculator (`S25-07`). */
+data class BoardStemToolsActions(
+    val onOpenGraphPlotter: () -> Unit = {},
+    val onGraphStateChange: (GraphPlotterState) -> Unit = {},
+    val onInsertGraph: (GraphPlotterState) -> Unit = {},
+    val onSolveGraphWithSymPy: (String) -> Unit = {},
+    val onCloseGraphPlotter: () -> Unit = {},
+    val onOpenCalculator: () -> Unit = {},
+    val onCalculatorStateChange: (CalculatorState) -> Unit = {},
+    val onInsertCalculatorResult: (String) -> Unit = {},
+    val onCloseCalculator: () -> Unit = {},
 )
 
 /** Polite announcement state for PDF import (`PI1`). */
@@ -124,6 +139,7 @@ data class BoardUiState(
     val pendingTextInsertBounds: Bounds? = null,
     val editingTextElementId: ElementId? = null,
     val pendingEquationInsertBounds: Bounds? = null,
+    val pendingEquationInitialLatex: String = "",
     val editingEquationElementId: ElementId? = null,
     val editingImageAltElementId: ElementId? = null,
     val hasPendingImageInsert: Boolean = false,
@@ -140,6 +156,10 @@ data class BoardUiState(
     val aiAuthoredElementIds: Set<ElementId> = emptySet(),
     val equationSolver: EquationSolverUiState = EquationSolverUiState(),
     val geometryToolbox: GeometryToolboxState = GeometryToolboxState(),
+    val isGraphPlotterOpen: Boolean = false,
+    val graphPlotter: GraphPlotterState = GraphPlotterState(),
+    val isCalculatorOpen: Boolean = false,
+    val calculator: CalculatorState = CalculatorState(),
 ) {
     init {
         require(lastInkingTool != DrawingTool.ERASER) {

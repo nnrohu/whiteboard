@@ -259,6 +259,7 @@
     <string name="board_formulas_empty">No formulas match your search.</string>
 
     <string name="board_graph_title">Graph plotter</string>
+    <string name="board_graph_open">Graph plotter</string>
     <string name="board_graph_preview_description">Live graph preview</string>
     <string name="board_graph_series_label">%1$s(x)</string>
     <string name="board_graph_add_series">+ Add curve</string>
@@ -278,6 +279,7 @@
     <string name="board_graph_insert">Insert graph</string>
 
     <string name="board_calc_title">Calculator</string>
+    <string name="board_calc_open">Calculator</string>
     <string name="board_calc_empty_expression">0</string>
     <string name="board_calc_insert">Insert result</string>
     <string name="board_calc_backspace_desc">Backspace</string>

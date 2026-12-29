@@ -8,6 +8,7 @@ import com.chalkmate.core.domain.api.AddTextUseCase
 import com.chalkmate.core.domain.api.BoardReader
 import com.chalkmate.core.domain.api.ClearPageUseCase
 import com.chalkmate.core.domain.api.CommitGeometryUseCase
+import com.chalkmate.core.domain.api.CommitGraphPlotUseCase
 import com.chalkmate.core.domain.api.DeleteElementsUseCase
 import com.chalkmate.core.domain.api.DeletePageUseCase
 import com.chalkmate.core.domain.api.DispatcherProvider
@@ -116,6 +117,7 @@ internal class BoardViewModelDependencies(
     val insertSolvedSteps: InsertSolvedStepsUseCase? = null,
     val insertDiagram: InsertClassroomDiagramUseCase? = null,
     val commitGeometry: CommitGeometryUseCase? = null,
+    val commitGraphPlot: CommitGraphPlotUseCase? = null,
 )
 
 @Module
@@ -226,6 +228,7 @@ internal abstract class BoardHiltModule {
                 insertSolvedSteps = InsertSolvedStepsUseCase(boardReader, opLogWriter, teacherIdProvider, ids),
                 insertDiagram = InsertClassroomDiagramUseCase(boardReader, opLogWriter, teacherIdProvider, ids),
                 commitGeometry = CommitGeometryUseCase(boardReader, opLogWriter, teacherIdProvider, ids),
+                commitGraphPlot = CommitGraphPlotUseCase(boardReader, opLogWriter, teacherIdProvider, ids),
             )
         }
     }
